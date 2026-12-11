@@ -1,0 +1,65 @@
+repositories:
+  DBoW2:
+    type: git
+    url: https://github.com/dorian3d/DBoW2.git
+    version: 3924753db6145f12618e7de09b7e6b258db93c6e
+  config_utilities:
+    type: git
+    url: https://github.com/MIT-SPARK/config_utilities.git
+    version: f64d6de8ed72c8045afcc942dda570e53b3b3863
+  hydra:
+    type: git
+    url: https://github.com/MIT-SPARK/Hydra.git
+    version: 2e58a35baea629eee8838409771876acff015daf
+  hydra_ros:
+    type: git
+    url: https://github.com/MIT-SPARK/Hydra-ROS.git
+    version: 8f3b7e369e2bda49d24eba889a5bd0dfc5903a62
+  ianvs:
+    type: git
+    url: https://github.com/MIT-SPARK/Ianvs.git
+    version: 562c47d881a85d410f2b46210d00a756eb769da5
+  isaac_ros_common:
+    type: git
+    url: https://github.com/NVIDIA-ISAAC-ROS/isaac_ros_common.git
+    version: fcf4d9e17f8f0a7f47f1d22d6a18421ce3768c01
+  isaac_ros_nitros:
+    type: git
+    url: https://github.com/NVIDIA-ISAAC-ROS/isaac_ros_nitros.git
+    version: e3a29804b6de38fefbf7040864124d983bfceb6a
+  kimera_pgmo:
+    type: git
+    url: https://github.com/MIT-SPARK/Kimera-PGMO.git
+    version: 382b1f3530f4df69347309687d6887ed2905446c
+  kimera_rpgo:
+    type: git
+    url: https://github.com/MIT-SPARK/Kimera-RPGO.git
+    version: 222ad5e863daa26419b3341ad62e44fb307cba14
+  llama.cpp:
+    type: git
+    url: https://github.com/ggml-org/llama.cpp.git
+    version: b03a763b5bb0d967ca55f371fc2e671c30615855
+  open_vins:
+    type: git
+    url: https://github.com/rpng/open_vins.git
+    version: 69488123ed9362dd44b6f28e7f4680abbff1442b
+  pose_graph_tools:
+    type: git
+    url: https://github.com/MIT-SPARK/pose_graph_tools.git
+    version: 965dfe864487be9040195c598fd89718563c348c
+  semantic_inference:
+    type: git
+    url: https://github.com/MIT-SPARK/semantic_inference.git
+    version: e5bf43d3d3cc69b18b13bb3e7d60252b5d0ca1bd
+  spark_dsg:
+    type: git
+    url: https://github.com/MIT-SPARK/Spark-DSG.git
+    version: 3c40997e4ae739c56ed3cdd6ef5e882d403d8b64
+  spatial_hash:
+    type: git
+    url: https://github.com/MIT-SPARK/Spatial-Hash.git
+    version: 8045892f34978d78870d806a50f8e5aefdbe52fc
+  teaser_plusplus:
+    type: git
+    url: https://github.com/MIT-SPARK/TEASER-plusplus.git
+    version: 52a9c52ee7d4c838c5e8a75458c33178be5bfb70

@@ -1,0 +1,14 @@
+std_msgs/Header header                  # frame_id fixed to "map"
+
+uint8 ACTION_GOTO_PLACE = 0
+uint8 ACTION_EXPLORE_FRONTIER = 1
+uint8 ACTION_STOP = 2
+uint8 ACTION_CLARIFY = 3
+
+uint8 action_type
+uint64 request_id
+uint64 target_place_id
+uint64[] anchor_object_ids
+geometry_msgs/Pose goal_pose_map
+float32 required_clearance_m
+string reason_summary

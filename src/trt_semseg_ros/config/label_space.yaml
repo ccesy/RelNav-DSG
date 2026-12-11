@@ -1,0 +1,24 @@
+# Mapping between YOLOv8-Seg (COCO 80) class_index and Hydra uint16 semantic_label_id.
+# Label 0 is reserved for background/unknown.
+background_label_id: 0
+
+labels:
+  - { class_index: 56, semantic_label_id: 1, name: "chair" }
+  - { class_index: 57, semantic_label_id: 2, name: "sofa" }
+  - { class_index: 58, semantic_label_id: 3, name: "potted_plant" }
+  - { class_index: 59, semantic_label_id: 4, name: "bed" }
+  - { class_index: 60, semantic_label_id: 5, name: "dining_table" }
+  - { class_index: 61, semantic_label_id: 6, name: "toilet" }
+  - { class_index: 62, semantic_label_id: 7, name: "tv_monitor" }
+  - { class_index: 63, semantic_label_id: 8, name: "laptop" }
+  - { class_index: 68, semantic_label_id: 9, name: "microwave" }
+  - { class_index: 69, semantic_label_id: 10, name: "oven" }
+  - { class_index: 71, semantic_label_id: 11, name: "sink" }
+  - { class_index: 72, semantic_label_id: 12, name: "refrigerator" }
+  - { class_index: 73, semantic_label_id: 13, name: "book" }
+  - { class_index: 75, semantic_label_id: 14, name: "vase" }
+  - { class_index: 39, semantic_label_id: 15, name: "bottle" }
+  - { class_index: 41, semantic_label_id: 16, name: "cup" }
+  - { class_index: 24, semantic_label_id: 17, name: "backpack" }
+  - { class_index: 28, semantic_label_id: 18, name: "suitcase" }
+  - { class_index: 13, semantic_label_id: 19, name: "bench" }

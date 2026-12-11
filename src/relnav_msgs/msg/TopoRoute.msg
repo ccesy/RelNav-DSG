@@ -1,0 +1,8 @@
+std_msgs/Header header                  # frame_id fixed to "map"
+uint64 request_id
+uint8 action_type
+uint64[] place_node_ids
+geometry_msgs/Point[] waypoints_map
+float32[] clearance_radii_m
+geometry_msgs/Pose final_goal_pose_map
+float32 total_length_m

@@ -1,0 +1,29 @@
+---
+# Hydra closed-set label space aligned 1:1 with trt_semseg_ros/config/label_space.yaml
+total_semantic_labels: 20
+dynamic_labels: []
+# Unknown semantics still carry valid depth for walls and floors.
+invalid_labels: []
+object_labels: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+surface_places_labels: []
+label_names:
+  - {label: 0, name: unknown}
+  - {label: 1, name: chair}
+  - {label: 2, name: sofa}
+  - {label: 3, name: potted_plant}
+  - {label: 4, name: bed}
+  - {label: 5, name: dining_table}
+  - {label: 6, name: toilet}
+  - {label: 7, name: tv_monitor}
+  - {label: 8, name: laptop}
+  - {label: 9, name: microwave}
+  - {label: 10, name: oven}
+  - {label: 11, name: sink}
+  - {label: 12, name: refrigerator}
+  - {label: 13, name: book}
+  - {label: 14, name: vase}
+  - {label: 15, name: bottle}
+  - {label: 16, name: cup}
+  - {label: 17, name: backpack}
+  - {label: 18, name: suitcase}
+  - {label: 19, name: bench}
