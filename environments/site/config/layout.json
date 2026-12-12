@@ -1,0 +1,8578 @@
+{
+  "world": "indoor_site",
+  "units": "metres",
+  "size": [
+    60,
+    40
+  ],
+  "area_m2": 2400,
+  "wall_height": 3.0,
+  "spawn": {
+    "x": 0,
+    "y": 0,
+    "z": 0.05,
+    "yaw": 0
+  },
+  "corridor_widths": {
+    "main": 5,
+    "spine": 6,
+    "service": 3
+  },
+  "rooms": [
+    {
+      "id": "room_1_1",
+      "label": "Archive",
+      "kind": "storage",
+      "bounds": [
+        -30,
+        -20,
+        -21,
+        -12
+      ],
+      "waypoint": [
+        -25.5,
+        -16.0
+      ]
+    },
+    {
+      "id": "room_1_2",
+      "label": "Server room",
+      "kind": "utility",
+      "bounds": [
+        -21,
+        -20,
+        -12,
+        -12
+      ],
+      "waypoint": [
+        -16.5,
+        -16.0
+      ]
+    },
+    {
+      "id": "room_1_3",
+      "label": "Electronics lab",
+      "kind": "lab",
+      "bounds": [
+        -12,
+        -20,
+        -3,
+        -12
+      ],
+      "waypoint": [
+        -7.5,
+        -16.0
+      ]
+    },
+    {
+      "id": "room_1_4",
+      "label": "Training",
+      "kind": "meeting",
+      "bounds": [
+        3,
+        -20,
+        12,
+        -12
+      ],
+      "waypoint": [
+        8.3,
+        -16.0
+      ]
+    },
+    {
+      "id": "room_1_5",
+      "label": "Cafeteria",
+      "kind": "lounge",
+      "bounds": [
+        12,
+        -20,
+        21,
+        -12
+      ],
+      "waypoint": [
+        16.5,
+        -16.0
+      ]
+    },
+    {
+      "id": "room_1_6",
+      "label": "Project office",
+      "kind": "office",
+      "bounds": [
+        21,
+        -20,
+        30,
+        -12
+      ],
+      "waypoint": [
+        25.5,
+        -16.0
+      ]
+    },
+    {
+      "id": "room_2_1",
+      "label": "Office A",
+      "kind": "office",
+      "bounds": [
+        -30,
+        -9,
+        -21,
+        -2.5
+      ],
+      "waypoint": [
+        -25.5,
+        -5.75
+      ]
+    },
+    {
+      "id": "room_2_2",
+      "label": "Meeting A",
+      "kind": "meeting",
+      "bounds": [
+        -21,
+        -9,
+        -12,
+        -2.5
+      ],
+      "waypoint": [
+        -15.7,
+        -5.75
+      ]
+    },
+    {
+      "id": "room_2_3",
+      "label": "Reception",
+      "kind": "lounge",
+      "bounds": [
+        -12,
+        -9,
+        -3,
+        -2.5
+      ],
+      "waypoint": [
+        -7.5,
+        -5.75
+      ]
+    },
+    {
+      "id": "room_2_4",
+      "label": "Office B",
+      "kind": "office",
+      "bounds": [
+        3,
+        -9,
+        12,
+        -2.5
+      ],
+      "waypoint": [
+        7.5,
+        -5.75
+      ]
+    },
+    {
+      "id": "room_2_5",
+      "label": "Robotics lab",
+      "kind": "lab",
+      "bounds": [
+        12,
+        -9,
+        21,
+        -2.5
+      ],
+      "waypoint": [
+        16.5,
+        -5.75
+      ]
+    },
+    {
+      "id": "room_2_6",
+      "label": "Maintenance",
+      "kind": "utility",
+      "bounds": [
+        21,
+        -9,
+        30,
+        -2.5
+      ],
+      "waypoint": [
+        25.5,
+        -5.75
+      ]
+    },
+    {
+      "id": "room_3_1",
+      "label": "Metrology lab",
+      "kind": "lab",
+      "bounds": [
+        -30,
+        2.5,
+        -21,
+        9
+      ],
+      "waypoint": [
+        -25.5,
+        5.75
+      ]
+    },
+    {
+      "id": "room_3_2",
+      "label": "Office C",
+      "kind": "office",
+      "bounds": [
+        -21,
+        2.5,
+        -12,
+        9
+      ],
+      "waypoint": [
+        -16.5,
+        5.75
+      ]
+    },
+    {
+      "id": "room_3_3",
+      "label": "Meeting B",
+      "kind": "meeting",
+      "bounds": [
+        -12,
+        2.5,
+        -3,
+        9
+      ],
+      "waypoint": [
+        -6.7,
+        5.75
+      ]
+    },
+    {
+      "id": "room_3_4",
+      "label": "Breakout",
+      "kind": "lounge",
+      "bounds": [
+        3,
+        2.5,
+        12,
+        9
+      ],
+      "waypoint": [
+        7.5,
+        5.75
+      ]
+    },
+    {
+      "id": "room_3_5",
+      "label": "Office D",
+      "kind": "office",
+      "bounds": [
+        12,
+        2.5,
+        21,
+        9
+      ],
+      "waypoint": [
+        16.5,
+        5.75
+      ]
+    },
+    {
+      "id": "room_3_6",
+      "label": "Prototype lab",
+      "kind": "lab",
+      "bounds": [
+        21,
+        2.5,
+        30,
+        9
+      ],
+      "waypoint": [
+        25.5,
+        5.75
+      ]
+    },
+    {
+      "id": "room_4_1",
+      "label": "Parts store",
+      "kind": "storage",
+      "bounds": [
+        -30,
+        12,
+        -21,
+        20
+      ],
+      "waypoint": [
+        -25.5,
+        16.0
+      ]
+    },
+    {
+      "id": "room_4_2",
+      "label": "Office E",
+      "kind": "office",
+      "bounds": [
+        -21,
+        12,
+        -12,
+        20
+      ],
+      "waypoint": [
+        -16.5,
+        16.0
+      ]
+    },
+    {
+      "id": "room_4_3",
+      "label": "Power room",
+      "kind": "utility",
+      "bounds": [
+        -12,
+        12,
+        -3,
+        20
+      ],
+      "waypoint": [
+        -7.5,
+        16.0
+      ]
+    },
+    {
+      "id": "room_4_4",
+      "label": "Logistics warehouse",
+      "kind": "warehouse",
+      "bounds": [
+        3,
+        12,
+        30,
+        20
+      ],
+      "waypoint": [
+        16.5,
+        16.0
+      ]
+    }
+  ],
+  "doors": [
+    {
+      "wall": "partition_0_-12",
+      "center": [
+        -25.5,
+        -12
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_0_-12",
+      "center": [
+        -16.5,
+        -12
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_0_-12",
+      "center": [
+        -7.5,
+        -12
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_0_-9",
+      "center": [
+        -25.5,
+        -9
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_0_-9",
+      "center": [
+        -16.5,
+        -9
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_0_-9",
+      "center": [
+        -7.5,
+        -9
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_0_-2.5",
+      "center": [
+        -25.5,
+        -2.5
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_0_-2.5",
+      "center": [
+        -16.5,
+        -2.5
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_0_-2.5",
+      "center": [
+        -7.5,
+        -2.5
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_0_2.5",
+      "center": [
+        -25.5,
+        2.5
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_0_2.5",
+      "center": [
+        -16.5,
+        2.5
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_0_2.5",
+      "center": [
+        -7.5,
+        2.5
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_0_9",
+      "center": [
+        -25.5,
+        9
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_0_9",
+      "center": [
+        -16.5,
+        9
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_0_9",
+      "center": [
+        -7.5,
+        9
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_0_12",
+      "center": [
+        -25.5,
+        12
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_0_12",
+      "center": [
+        -16.5,
+        12
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_0_12",
+      "center": [
+        -7.5,
+        12
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_1_-12",
+      "center": [
+        7.5,
+        -12
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_1_-12",
+      "center": [
+        16.5,
+        -12
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_1_-12",
+      "center": [
+        25.5,
+        -12
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_1_-9",
+      "center": [
+        7.5,
+        -9
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_1_-9",
+      "center": [
+        16.5,
+        -9
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_1_-9",
+      "center": [
+        25.5,
+        -9
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_1_-2.5",
+      "center": [
+        7.5,
+        -2.5
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_1_-2.5",
+      "center": [
+        16.5,
+        -2.5
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_1_-2.5",
+      "center": [
+        25.5,
+        -2.5
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_1_2.5",
+      "center": [
+        7.5,
+        2.5
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_1_2.5",
+      "center": [
+        16.5,
+        2.5
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_1_2.5",
+      "center": [
+        25.5,
+        2.5
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_1_9",
+      "center": [
+        7.5,
+        9
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_1_9",
+      "center": [
+        16.5,
+        9
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_1_9",
+      "center": [
+        25.5,
+        9
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_1_12",
+      "center": [
+        7.5,
+        12
+      ],
+      "width": 2.4,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_1_12",
+      "center": [
+        16.5,
+        12
+      ],
+      "width": 2.4,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "partition_1_12",
+      "center": [
+        25.5,
+        12
+      ],
+      "width": 2.4,
+      "height": 2.5,
+      "axis": "x"
+    },
+    {
+      "wall": "spine_partition_-3_-20",
+      "center": [
+        -3,
+        -16.0
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "y"
+    },
+    {
+      "wall": "spine_partition_-3_-9",
+      "center": [
+        -3,
+        -5.75
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "y"
+    },
+    {
+      "wall": "spine_partition_-3_2.5",
+      "center": [
+        -3,
+        5.75
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "y"
+    },
+    {
+      "wall": "spine_partition_-3_12",
+      "center": [
+        -3,
+        16.0
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "y"
+    },
+    {
+      "wall": "spine_partition_3_-20",
+      "center": [
+        3,
+        -16.0
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "y"
+    },
+    {
+      "wall": "spine_partition_3_-9",
+      "center": [
+        3,
+        -5.75
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "y"
+    },
+    {
+      "wall": "spine_partition_3_2.5",
+      "center": [
+        3,
+        5.75
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "y"
+    },
+    {
+      "wall": "spine_partition_3_12",
+      "center": [
+        3,
+        16.0
+      ],
+      "width": 1.8,
+      "height": 2.5,
+      "axis": "y"
+    }
+  ],
+  "obstacles": [
+    {
+      "name": "exterior_x_-30_-20",
+      "bounds": [
+        -30.1,
+        -20.0,
+        -29.9,
+        20.0
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "exterior_x_30_-20",
+      "bounds": [
+        29.9,
+        -20.0,
+        30.1,
+        20.0
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "exterior_y_-20_-30",
+      "bounds": [
+        -30.0,
+        -20.1,
+        30.0,
+        -19.9
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "exterior_y_20_-30",
+      "bounds": [
+        -30.0,
+        19.9,
+        30.0,
+        20.1
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_-12_-30",
+      "bounds": [
+        -30.0,
+        -12.1,
+        -26.4,
+        -11.9
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_-12_lintel_-25.5",
+      "bounds": [
+        -26.4,
+        -12.1,
+        -24.6,
+        -11.9
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_-12_-24.6",
+      "bounds": [
+        -24.6,
+        -12.1,
+        -17.4,
+        -11.9
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_-12_lintel_-16.5",
+      "bounds": [
+        -17.4,
+        -12.1,
+        -15.6,
+        -11.9
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_-12_-15.6",
+      "bounds": [
+        -15.6,
+        -12.1,
+        -8.4,
+        -11.9
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_-12_lintel_-7.5",
+      "bounds": [
+        -8.4,
+        -12.1,
+        -6.6,
+        -11.9
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_-12_-6.6",
+      "bounds": [
+        -6.6,
+        -12.1,
+        -3.0,
+        -11.9
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_-9_-30",
+      "bounds": [
+        -30.0,
+        -9.1,
+        -26.4,
+        -8.9
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_-9_lintel_-25.5",
+      "bounds": [
+        -26.4,
+        -9.1,
+        -24.6,
+        -8.9
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_-9_-24.6",
+      "bounds": [
+        -24.6,
+        -9.1,
+        -17.4,
+        -8.9
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_-9_lintel_-16.5",
+      "bounds": [
+        -17.4,
+        -9.1,
+        -15.6,
+        -8.9
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_-9_-15.6",
+      "bounds": [
+        -15.6,
+        -9.1,
+        -8.4,
+        -8.9
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_-9_lintel_-7.5",
+      "bounds": [
+        -8.4,
+        -9.1,
+        -6.6,
+        -8.9
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_-9_-6.6",
+      "bounds": [
+        -6.6,
+        -9.1,
+        -3.0,
+        -8.9
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_-2.5_-30",
+      "bounds": [
+        -30.0,
+        -2.6,
+        -26.4,
+        -2.4
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_-2.5_lintel_-25.5",
+      "bounds": [
+        -26.4,
+        -2.6,
+        -24.6,
+        -2.4
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_-2.5_-24.6",
+      "bounds": [
+        -24.6,
+        -2.6,
+        -17.4,
+        -2.4
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_-2.5_lintel_-16.5",
+      "bounds": [
+        -17.4,
+        -2.6,
+        -15.6,
+        -2.4
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_-2.5_-15.6",
+      "bounds": [
+        -15.6,
+        -2.6,
+        -8.4,
+        -2.4
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_-2.5_lintel_-7.5",
+      "bounds": [
+        -8.4,
+        -2.6,
+        -6.6,
+        -2.4
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_-2.5_-6.6",
+      "bounds": [
+        -6.6,
+        -2.6,
+        -3.0,
+        -2.4
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_2.5_-30",
+      "bounds": [
+        -30.0,
+        2.4,
+        -26.4,
+        2.6
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_2.5_lintel_-25.5",
+      "bounds": [
+        -26.4,
+        2.4,
+        -24.6,
+        2.6
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_2.5_-24.6",
+      "bounds": [
+        -24.6,
+        2.4,
+        -17.4,
+        2.6
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_2.5_lintel_-16.5",
+      "bounds": [
+        -17.4,
+        2.4,
+        -15.6,
+        2.6
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_2.5_-15.6",
+      "bounds": [
+        -15.6,
+        2.4,
+        -8.4,
+        2.6
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_2.5_lintel_-7.5",
+      "bounds": [
+        -8.4,
+        2.4,
+        -6.6,
+        2.6
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_2.5_-6.6",
+      "bounds": [
+        -6.6,
+        2.4,
+        -3.0,
+        2.6
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_9_-30",
+      "bounds": [
+        -30.0,
+        8.9,
+        -26.4,
+        9.1
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_9_lintel_-25.5",
+      "bounds": [
+        -26.4,
+        8.9,
+        -24.6,
+        9.1
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_9_-24.6",
+      "bounds": [
+        -24.6,
+        8.9,
+        -17.4,
+        9.1
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_9_lintel_-16.5",
+      "bounds": [
+        -17.4,
+        8.9,
+        -15.6,
+        9.1
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_9_-15.6",
+      "bounds": [
+        -15.6,
+        8.9,
+        -8.4,
+        9.1
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_9_lintel_-7.5",
+      "bounds": [
+        -8.4,
+        8.9,
+        -6.6,
+        9.1
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_9_-6.6",
+      "bounds": [
+        -6.6,
+        8.9,
+        -3.0,
+        9.1
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_12_-30",
+      "bounds": [
+        -30.0,
+        11.9,
+        -26.4,
+        12.1
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_12_lintel_-25.5",
+      "bounds": [
+        -26.4,
+        11.9,
+        -24.6,
+        12.1
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_12_-24.6",
+      "bounds": [
+        -24.6,
+        11.9,
+        -17.4,
+        12.1
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_12_lintel_-16.5",
+      "bounds": [
+        -17.4,
+        11.9,
+        -15.6,
+        12.1
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_12_-15.6",
+      "bounds": [
+        -15.6,
+        11.9,
+        -8.4,
+        12.1
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_12_lintel_-7.5",
+      "bounds": [
+        -8.4,
+        11.9,
+        -6.6,
+        12.1
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_0_12_-6.6",
+      "bounds": [
+        -6.6,
+        11.9,
+        -3.0,
+        12.1
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_-12_3",
+      "bounds": [
+        3.0,
+        -12.1,
+        6.6,
+        -11.9
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_-12_lintel_7.5",
+      "bounds": [
+        6.6,
+        -12.1,
+        8.4,
+        -11.9
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_-12_8.4",
+      "bounds": [
+        8.4,
+        -12.1,
+        15.6,
+        -11.9
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_-12_lintel_16.5",
+      "bounds": [
+        15.6,
+        -12.1,
+        17.4,
+        -11.9
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_-12_17.4",
+      "bounds": [
+        17.4,
+        -12.1,
+        24.6,
+        -11.9
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_-12_lintel_25.5",
+      "bounds": [
+        24.6,
+        -12.1,
+        26.4,
+        -11.9
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_-12_26.4",
+      "bounds": [
+        26.4,
+        -12.1,
+        30.0,
+        -11.9
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_-9_3",
+      "bounds": [
+        3.0,
+        -9.1,
+        6.6,
+        -8.9
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_-9_lintel_7.5",
+      "bounds": [
+        6.6,
+        -9.1,
+        8.4,
+        -8.9
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_-9_8.4",
+      "bounds": [
+        8.4,
+        -9.1,
+        15.6,
+        -8.9
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_-9_lintel_16.5",
+      "bounds": [
+        15.6,
+        -9.1,
+        17.4,
+        -8.9
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_-9_17.4",
+      "bounds": [
+        17.4,
+        -9.1,
+        24.6,
+        -8.9
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_-9_lintel_25.5",
+      "bounds": [
+        24.6,
+        -9.1,
+        26.4,
+        -8.9
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_-9_26.4",
+      "bounds": [
+        26.4,
+        -9.1,
+        30.0,
+        -8.9
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_-2.5_3",
+      "bounds": [
+        3.0,
+        -2.6,
+        6.6,
+        -2.4
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_-2.5_lintel_7.5",
+      "bounds": [
+        6.6,
+        -2.6,
+        8.4,
+        -2.4
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_-2.5_8.4",
+      "bounds": [
+        8.4,
+        -2.6,
+        15.6,
+        -2.4
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_-2.5_lintel_16.5",
+      "bounds": [
+        15.6,
+        -2.6,
+        17.4,
+        -2.4
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_-2.5_17.4",
+      "bounds": [
+        17.4,
+        -2.6,
+        24.6,
+        -2.4
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_-2.5_lintel_25.5",
+      "bounds": [
+        24.6,
+        -2.6,
+        26.4,
+        -2.4
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_-2.5_26.4",
+      "bounds": [
+        26.4,
+        -2.6,
+        30.0,
+        -2.4
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_2.5_3",
+      "bounds": [
+        3.0,
+        2.4,
+        6.6,
+        2.6
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_2.5_lintel_7.5",
+      "bounds": [
+        6.6,
+        2.4,
+        8.4,
+        2.6
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_2.5_8.4",
+      "bounds": [
+        8.4,
+        2.4,
+        15.6,
+        2.6
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_2.5_lintel_16.5",
+      "bounds": [
+        15.6,
+        2.4,
+        17.4,
+        2.6
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_2.5_17.4",
+      "bounds": [
+        17.4,
+        2.4,
+        24.6,
+        2.6
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_2.5_lintel_25.5",
+      "bounds": [
+        24.6,
+        2.4,
+        26.4,
+        2.6
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_2.5_26.4",
+      "bounds": [
+        26.4,
+        2.4,
+        30.0,
+        2.6
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_9_3",
+      "bounds": [
+        3.0,
+        8.9,
+        6.6,
+        9.1
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_9_lintel_7.5",
+      "bounds": [
+        6.6,
+        8.9,
+        8.4,
+        9.1
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_9_8.4",
+      "bounds": [
+        8.4,
+        8.9,
+        15.6,
+        9.1
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_9_lintel_16.5",
+      "bounds": [
+        15.6,
+        8.9,
+        17.4,
+        9.1
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_9_17.4",
+      "bounds": [
+        17.4,
+        8.9,
+        24.6,
+        9.1
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_9_lintel_25.5",
+      "bounds": [
+        24.6,
+        8.9,
+        26.4,
+        9.1
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_9_26.4",
+      "bounds": [
+        26.4,
+        8.9,
+        30.0,
+        9.1
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_12_3",
+      "bounds": [
+        3.0000000000000004,
+        11.9,
+        6.300000000000001,
+        12.1
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_12_lintel_7.5",
+      "bounds": [
+        6.3,
+        11.9,
+        8.7,
+        12.1
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_12_8.7",
+      "bounds": [
+        8.7,
+        11.9,
+        15.3,
+        12.1
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_12_lintel_16.5",
+      "bounds": [
+        15.3,
+        11.9,
+        17.7,
+        12.1
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_12_17.7",
+      "bounds": [
+        17.7,
+        11.9,
+        24.3,
+        12.1
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_12_lintel_25.5",
+      "bounds": [
+        24.3,
+        11.9,
+        26.7,
+        12.1
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "partition_1_12_26.7",
+      "bounds": [
+        26.700000000000003,
+        11.9,
+        30.0,
+        12.1
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "spine_partition_-3_-20_-20",
+      "bounds": [
+        -3.1,
+        -20.0,
+        -2.9,
+        -16.9
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "spine_partition_-3_-20_lintel_-16",
+      "bounds": [
+        -3.1,
+        -16.9,
+        -2.9,
+        -15.1
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "spine_partition_-3_-20_-15.1",
+      "bounds": [
+        -3.1,
+        -15.100000000000001,
+        -2.9,
+        -12.0
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "spine_partition_-3_-9_-9",
+      "bounds": [
+        -3.1,
+        -9.0,
+        -2.9,
+        -6.65
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "spine_partition_-3_-9_lintel_-5.75",
+      "bounds": [
+        -3.1,
+        -6.65,
+        -2.9,
+        -4.85
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "spine_partition_-3_-9_-4.85",
+      "bounds": [
+        -3.1,
+        -4.85,
+        -2.9,
+        -2.5
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "spine_partition_-3_2.5_2.5",
+      "bounds": [
+        -3.1,
+        2.5,
+        -2.9,
+        4.85
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "spine_partition_-3_2.5_lintel_5.75",
+      "bounds": [
+        -3.1,
+        4.85,
+        -2.9,
+        6.65
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "spine_partition_-3_2.5_6.65",
+      "bounds": [
+        -3.1,
+        6.65,
+        -2.9,
+        9.0
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "spine_partition_-3_12_12",
+      "bounds": [
+        -3.1,
+        12.0,
+        -2.9,
+        15.100000000000001
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "spine_partition_-3_12_lintel_16",
+      "bounds": [
+        -3.1,
+        15.1,
+        -2.9,
+        16.9
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "spine_partition_-3_12_16.9",
+      "bounds": [
+        -3.1,
+        16.9,
+        -2.9,
+        20.0
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "spine_partition_3_-20_-20",
+      "bounds": [
+        2.9,
+        -20.0,
+        3.1,
+        -16.9
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "spine_partition_3_-20_lintel_-16",
+      "bounds": [
+        2.9,
+        -16.9,
+        3.1,
+        -15.1
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "spine_partition_3_-20_-15.1",
+      "bounds": [
+        2.9,
+        -15.100000000000001,
+        3.1,
+        -12.0
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "spine_partition_3_-9_-9",
+      "bounds": [
+        2.9,
+        -9.0,
+        3.1,
+        -6.65
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "spine_partition_3_-9_lintel_-5.75",
+      "bounds": [
+        2.9,
+        -6.65,
+        3.1,
+        -4.85
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "spine_partition_3_-9_-4.85",
+      "bounds": [
+        2.9,
+        -4.85,
+        3.1,
+        -2.5
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "spine_partition_3_2.5_2.5",
+      "bounds": [
+        2.9,
+        2.5,
+        3.1,
+        4.85
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "spine_partition_3_2.5_lintel_5.75",
+      "bounds": [
+        2.9,
+        4.85,
+        3.1,
+        6.65
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "spine_partition_3_2.5_6.65",
+      "bounds": [
+        2.9,
+        6.65,
+        3.1,
+        9.0
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "spine_partition_3_12_12",
+      "bounds": [
+        2.9,
+        12.0,
+        3.1,
+        15.100000000000001
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "spine_partition_3_12_lintel_16",
+      "bounds": [
+        2.9,
+        15.1,
+        3.1,
+        16.9
+      ],
+      "z_min": 2.5,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "spine_partition_3_12_16.9",
+      "bounds": [
+        2.9,
+        16.9,
+        3.1,
+        20.0
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "room_divider_0_-21_-20",
+      "bounds": [
+        -21.1,
+        -20.0,
+        -20.9,
+        -12.0
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "room_divider_0_-12_-20",
+      "bounds": [
+        -12.1,
+        -20.0,
+        -11.9,
+        -12.0
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "room_divider_0_12_-20",
+      "bounds": [
+        11.9,
+        -20.0,
+        12.1,
+        -12.0
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "room_divider_0_21_-20",
+      "bounds": [
+        20.9,
+        -20.0,
+        21.1,
+        -12.0
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_0_upright_-1.7_-0.6",
+      "bounds": [
+        -29.65,
+        -15.450000000000001,
+        -29.549999999999997,
+        -15.35
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_0_upright_-1.7_0.6",
+      "bounds": [
+        -29.65,
+        -14.250000000000002,
+        -29.549999999999997,
+        -14.15
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_0_upright_1.7_-0.6",
+      "bounds": [
+        -26.25,
+        -15.450000000000001,
+        -26.15,
+        -15.35
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_0_upright_1.7_0.6",
+      "bounds": [
+        -26.25,
+        -14.250000000000002,
+        -26.15,
+        -14.15
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_0_shelf_0",
+      "bounds": [
+        -29.65,
+        -15.450000000000001,
+        -26.15,
+        -14.15
+      ],
+      "z_min": 0.15000000000000002,
+      "z_max": 0.25,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_0_crate_0_0",
+      "bounds": [
+        -29.445,
+        -15.275,
+        -28.595,
+        -14.325000000000001
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_0_crate_0_1",
+      "bounds": [
+        -28.325,
+        -15.275,
+        -27.474999999999998,
+        -14.325000000000001
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_0_crate_0_2",
+      "bounds": [
+        -27.205,
+        -15.275,
+        -26.354999999999997,
+        -14.325000000000001
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_0_shelf_1",
+      "bounds": [
+        -29.65,
+        -15.450000000000001,
+        -26.15,
+        -14.15
+      ],
+      "z_min": 1.0,
+      "z_max": 1.1,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_0_crate_1_0",
+      "bounds": [
+        -29.445,
+        -15.275,
+        -28.595,
+        -14.325000000000001
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_0_crate_1_1",
+      "bounds": [
+        -28.325,
+        -15.275,
+        -27.474999999999998,
+        -14.325000000000001
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_0_crate_1_2",
+      "bounds": [
+        -27.205,
+        -15.275,
+        -26.354999999999997,
+        -14.325000000000001
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_0_shelf_2",
+      "bounds": [
+        -29.65,
+        -15.450000000000001,
+        -26.15,
+        -14.15
+      ],
+      "z_min": 1.8499999999999999,
+      "z_max": 1.95,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_0_crate_2_0",
+      "bounds": [
+        -29.445,
+        -15.275,
+        -28.595,
+        -14.325000000000001
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_0_crate_2_1",
+      "bounds": [
+        -28.325,
+        -15.275,
+        -27.474999999999998,
+        -14.325000000000001
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_0_crate_2_2",
+      "bounds": [
+        -27.205,
+        -15.275,
+        -26.354999999999997,
+        -14.325000000000001
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_1_upright_-1.7_-0.6",
+      "bounds": [
+        -24.85,
+        -15.450000000000001,
+        -24.75,
+        -15.35
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_1_upright_-1.7_0.6",
+      "bounds": [
+        -24.85,
+        -14.250000000000002,
+        -24.75,
+        -14.15
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_1_upright_1.7_-0.6",
+      "bounds": [
+        -21.450000000000003,
+        -15.450000000000001,
+        -21.35,
+        -15.35
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_1_upright_1.7_0.6",
+      "bounds": [
+        -21.450000000000003,
+        -14.250000000000002,
+        -21.35,
+        -14.15
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_1_shelf_0",
+      "bounds": [
+        -24.85,
+        -15.450000000000001,
+        -21.35,
+        -14.15
+      ],
+      "z_min": 0.15000000000000002,
+      "z_max": 0.25,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_1_crate_0_0",
+      "bounds": [
+        -24.645000000000003,
+        -15.275,
+        -23.795,
+        -14.325000000000001
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_1_crate_0_1",
+      "bounds": [
+        -23.525000000000002,
+        -15.275,
+        -22.675,
+        -14.325000000000001
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_1_crate_0_2",
+      "bounds": [
+        -22.405,
+        -15.275,
+        -21.555,
+        -14.325000000000001
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_1_shelf_1",
+      "bounds": [
+        -24.85,
+        -15.450000000000001,
+        -21.35,
+        -14.15
+      ],
+      "z_min": 1.0,
+      "z_max": 1.1,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_1_crate_1_0",
+      "bounds": [
+        -24.645000000000003,
+        -15.275,
+        -23.795,
+        -14.325000000000001
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_1_crate_1_1",
+      "bounds": [
+        -23.525000000000002,
+        -15.275,
+        -22.675,
+        -14.325000000000001
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_1_crate_1_2",
+      "bounds": [
+        -22.405,
+        -15.275,
+        -21.555,
+        -14.325000000000001
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_1_shelf_2",
+      "bounds": [
+        -24.85,
+        -15.450000000000001,
+        -21.35,
+        -14.15
+      ],
+      "z_min": 1.8499999999999999,
+      "z_max": 1.95,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_1_crate_2_0",
+      "bounds": [
+        -24.645000000000003,
+        -15.275,
+        -23.795,
+        -14.325000000000001
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_1_crate_2_1",
+      "bounds": [
+        -23.525000000000002,
+        -15.275,
+        -22.675,
+        -14.325000000000001
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_rack_1_crate_2_2",
+      "bounds": [
+        -22.405,
+        -15.275,
+        -21.555,
+        -14.325000000000001
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_pallet",
+      "bounds": [
+        -29.1,
+        -19.150000000000002,
+        -27.9,
+        -18.05
+      ],
+      "z_min": 0.0,
+      "z_max": 0.16,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_1_pallet_crate",
+      "bounds": [
+        -29.0,
+        -19.05,
+        -28.0,
+        -18.150000000000002
+      ],
+      "z_min": 0.15999999999999998,
+      "z_max": 0.8,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_2_server_0",
+      "bounds": [
+        -20.349999999999998,
+        -13.275,
+        -19.45,
+        -12.325000000000001
+      ],
+      "z_min": 0.0,
+      "z_max": 2.1,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_2_server_1",
+      "bounds": [
+        -19.25,
+        -13.275,
+        -18.35,
+        -12.325000000000001
+      ],
+      "z_min": 0.0,
+      "z_max": 2.1,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_2_server_2",
+      "bounds": [
+        -14.649999999999999,
+        -13.275,
+        -13.75,
+        -12.325000000000001
+      ],
+      "z_min": 0.0,
+      "z_max": 2.1,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_2_server_3",
+      "bounds": [
+        -13.549999999999999,
+        -13.275,
+        -12.65,
+        -12.325000000000001
+      ],
+      "z_min": 0.0,
+      "z_max": 2.1,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_2_power",
+      "bounds": [
+        -13.3,
+        -19.0,
+        -12.3,
+        -18.200000000000003
+      ],
+      "z_min": 0.0,
+      "z_max": 1.6,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_3_desk_0_top",
+      "bounds": [
+        -10.85,
+        -16.425,
+        -9.15,
+        -15.575
+      ],
+      "z_min": 0.715,
+      "z_max": 0.805,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_3_desk_0_leg_-0.7",
+      "bounds": [
+        -10.75,
+        -16.35,
+        -10.649999999999999,
+        -15.65
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_3_desk_0_leg_0.7",
+      "bounds": [
+        -9.350000000000001,
+        -16.35,
+        -9.25,
+        -15.65
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_3_desk_0_screen",
+      "bounds": [
+        -10.28,
+        -15.819999999999999,
+        -9.72,
+        -15.74
+      ],
+      "z_min": 0.8400000000000001,
+      "z_max": 1.24,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_3_desk_0_chair_seat",
+      "bounds": [
+        -10.25,
+        -17.21,
+        -9.75,
+        -16.689999999999998
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_3_desk_0_chair_back",
+      "bounds": [
+        -10.25,
+        -17.22,
+        -9.75,
+        -17.14
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_3_desk_0_chair_base",
+      "bounds": [
+        -10.2,
+        -17.15,
+        -9.8,
+        -16.75
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_1_3_desk_1_top",
+      "bounds": [
+        -5.85,
+        -16.425,
+        -4.15,
+        -15.575
+      ],
+      "z_min": 0.715,
+      "z_max": 0.805,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_3_desk_1_leg_-0.7",
+      "bounds": [
+        -5.75,
+        -16.35,
+        -5.65,
+        -15.65
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_3_desk_1_leg_0.7",
+      "bounds": [
+        -4.35,
+        -16.35,
+        -4.25,
+        -15.65
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_3_desk_1_screen",
+      "bounds": [
+        -5.28,
+        -15.819999999999999,
+        -4.72,
+        -15.74
+      ],
+      "z_min": 0.8400000000000001,
+      "z_max": 1.24,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_3_desk_1_chair_seat",
+      "bounds": [
+        -5.25,
+        -17.21,
+        -4.75,
+        -16.689999999999998
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_3_desk_1_chair_back",
+      "bounds": [
+        -5.25,
+        -17.22,
+        -4.75,
+        -17.14
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_3_desk_1_chair_base",
+      "bounds": [
+        -5.2,
+        -17.15,
+        -4.8,
+        -16.75
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_1_3_cabinet",
+      "bounds": [
+        -11.45,
+        -12.924999999999999,
+        -9.95,
+        -12.275
+      ],
+      "z_min": 0.0,
+      "z_max": 1.8,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_3_plant_pot",
+      "bounds": [
+        -4.075,
+        -13.075000000000001,
+        -3.525,
+        -12.525
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_1_3_plant_leaf",
+      "bounds": [
+        -4.2,
+        -13.200000000000001,
+        -3.4,
+        -12.4
+      ],
+      "z_min": 0.47500000000000003,
+      "z_max": 1.125,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_1_3_instrument",
+      "bounds": [
+        -4.8500000000000005,
+        -19.65,
+        -3.5500000000000003,
+        -18.65
+      ],
+      "z_min": 0.0,
+      "z_max": 1.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_4_table",
+      "bounds": [
+        4.6,
+        -17.5,
+        6.6,
+        -14.5
+      ],
+      "z_min": 0.69,
+      "z_max": 0.81,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_4_table_base",
+      "bounds": [
+        5.05,
+        -16.95,
+        6.1499999999999995,
+        -15.05
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_4_chair_0_seat",
+      "bounds": [
+        3.8499999999999996,
+        -17.26,
+        4.35,
+        -16.74
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_4_chair_0_back",
+      "bounds": [
+        3.8499999999999996,
+        -17.27,
+        4.35,
+        -17.19
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_4_chair_0_base",
+      "bounds": [
+        3.8999999999999995,
+        -17.2,
+        4.3,
+        -16.8
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_1_4_east_chair_0_seat",
+      "bounds": [
+        6.85,
+        -17.26,
+        7.35,
+        -16.74
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_4_east_chair_0_back",
+      "bounds": [
+        6.85,
+        -17.27,
+        7.35,
+        -17.19
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_4_east_chair_0_base",
+      "bounds": [
+        6.8999999999999995,
+        -17.2,
+        7.3,
+        -16.8
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_1_4_chair_1_seat",
+      "bounds": [
+        3.8499999999999996,
+        -16.26,
+        4.35,
+        -15.74
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_4_chair_1_back",
+      "bounds": [
+        3.8499999999999996,
+        -16.27,
+        4.35,
+        -16.19
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_4_chair_1_base",
+      "bounds": [
+        3.8999999999999995,
+        -16.2,
+        4.3,
+        -15.8
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_1_4_east_chair_1_seat",
+      "bounds": [
+        6.85,
+        -16.26,
+        7.35,
+        -15.74
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_4_east_chair_1_back",
+      "bounds": [
+        6.85,
+        -16.27,
+        7.35,
+        -16.19
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_4_east_chair_1_base",
+      "bounds": [
+        6.8999999999999995,
+        -16.2,
+        7.3,
+        -15.8
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_1_4_chair_2_seat",
+      "bounds": [
+        3.8499999999999996,
+        -15.26,
+        4.35,
+        -14.74
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_4_chair_2_back",
+      "bounds": [
+        3.8499999999999996,
+        -15.27,
+        4.35,
+        -15.190000000000001
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_4_chair_2_base",
+      "bounds": [
+        3.8999999999999995,
+        -15.2,
+        4.3,
+        -14.8
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_1_4_east_chair_2_seat",
+      "bounds": [
+        6.85,
+        -15.26,
+        7.35,
+        -14.74
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_4_east_chair_2_back",
+      "bounds": [
+        6.85,
+        -15.27,
+        7.35,
+        -15.190000000000001
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_4_east_chair_2_base",
+      "bounds": [
+        6.8999999999999995,
+        -15.2,
+        7.3,
+        -14.8
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_1_4_board",
+      "bounds": [
+        11.8,
+        -17.35,
+        11.879999999999999,
+        -14.65
+      ],
+      "z_min": 1.0499999999999998,
+      "z_max": 2.25,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_4_plant_pot",
+      "bounds": [
+        10.924999999999999,
+        -13.075000000000001,
+        11.475,
+        -12.525
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_1_4_plant_leaf",
+      "bounds": [
+        10.799999999999999,
+        -13.200000000000001,
+        11.6,
+        -12.4
+      ],
+      "z_min": 0.47500000000000003,
+      "z_max": 1.125,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_1_5_sofa_0",
+      "bounds": [
+        13.3,
+        -17.3,
+        14.7,
+        -14.7
+      ],
+      "z_min": 0.0,
+      "z_max": 0.8,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_5_sofa_back_0",
+      "bounds": [
+        13.3,
+        -17.3,
+        13.5,
+        -14.7
+      ],
+      "z_min": 0.45000000000000007,
+      "z_max": 1.15,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_5_sofa_1",
+      "bounds": [
+        18.3,
+        -17.3,
+        19.7,
+        -14.7
+      ],
+      "z_min": 0.0,
+      "z_max": 0.8,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_5_sofa_back_1",
+      "bounds": [
+        19.5,
+        -17.3,
+        19.700000000000003,
+        -14.7
+      ],
+      "z_min": 0.45000000000000007,
+      "z_max": 1.15,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_5_coffee_table",
+      "bounds": [
+        14.65,
+        -16.55,
+        15.35,
+        -15.45
+      ],
+      "z_min": 0.36000000000000004,
+      "z_max": 0.44,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_5_plant_pot",
+      "bounds": [
+        12.525,
+        -13.075000000000001,
+        13.075000000000001,
+        -12.525
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_1_5_plant_leaf",
+      "bounds": [
+        12.4,
+        -13.200000000000001,
+        13.200000000000001,
+        -12.4
+      ],
+      "z_min": 0.47500000000000003,
+      "z_max": 1.125,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_1_5_vending",
+      "bounds": [
+        19.4,
+        -13.0,
+        20.6,
+        -12.2
+      ],
+      "z_min": 0.0,
+      "z_max": 1.9,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_6_desk_0_top",
+      "bounds": [
+        22.15,
+        -16.425,
+        23.85,
+        -15.575
+      ],
+      "z_min": 0.715,
+      "z_max": 0.805,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_6_desk_0_leg_-0.7",
+      "bounds": [
+        22.25,
+        -16.35,
+        22.35,
+        -15.65
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_6_desk_0_leg_0.7",
+      "bounds": [
+        23.65,
+        -16.35,
+        23.75,
+        -15.65
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_6_desk_0_screen",
+      "bounds": [
+        22.72,
+        -15.819999999999999,
+        23.28,
+        -15.74
+      ],
+      "z_min": 0.8400000000000001,
+      "z_max": 1.24,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_6_desk_0_chair_seat",
+      "bounds": [
+        22.75,
+        -17.21,
+        23.25,
+        -16.689999999999998
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_6_desk_0_chair_back",
+      "bounds": [
+        22.75,
+        -17.22,
+        23.25,
+        -17.14
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_6_desk_0_chair_base",
+      "bounds": [
+        22.8,
+        -17.15,
+        23.2,
+        -16.75
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_1_6_desk_1_top",
+      "bounds": [
+        27.15,
+        -16.425,
+        28.85,
+        -15.575
+      ],
+      "z_min": 0.715,
+      "z_max": 0.805,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_6_desk_1_leg_-0.7",
+      "bounds": [
+        27.25,
+        -16.35,
+        27.35,
+        -15.65
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_6_desk_1_leg_0.7",
+      "bounds": [
+        28.65,
+        -16.35,
+        28.75,
+        -15.65
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_6_desk_1_screen",
+      "bounds": [
+        27.72,
+        -15.819999999999999,
+        28.28,
+        -15.74
+      ],
+      "z_min": 0.8400000000000001,
+      "z_max": 1.24,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_6_desk_1_chair_seat",
+      "bounds": [
+        27.75,
+        -17.21,
+        28.25,
+        -16.689999999999998
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_6_desk_1_chair_back",
+      "bounds": [
+        27.75,
+        -17.22,
+        28.25,
+        -17.14
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_6_desk_1_chair_base",
+      "bounds": [
+        27.8,
+        -17.15,
+        28.2,
+        -16.75
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_1_6_cabinet",
+      "bounds": [
+        21.55,
+        -12.924999999999999,
+        23.05,
+        -12.275
+      ],
+      "z_min": 0.0,
+      "z_max": 1.8,
+      "shape": "box"
+    },
+    {
+      "name": "room_1_6_plant_pot",
+      "bounds": [
+        28.925,
+        -13.075000000000001,
+        29.474999999999998,
+        -12.525
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_1_6_plant_leaf",
+      "bounds": [
+        28.8,
+        -13.200000000000001,
+        29.599999999999998,
+        -12.4
+      ],
+      "z_min": 0.47500000000000003,
+      "z_max": 1.125,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_divider_1_-21_-9",
+      "bounds": [
+        -21.1,
+        -9.0,
+        -20.9,
+        -2.5
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "room_divider_1_-12_-9",
+      "bounds": [
+        -12.1,
+        -9.0,
+        -11.9,
+        -2.5
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "room_divider_1_12_-9",
+      "bounds": [
+        11.9,
+        -9.0,
+        12.1,
+        -2.5
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "room_divider_1_21_-9",
+      "bounds": [
+        20.9,
+        -9.0,
+        21.1,
+        -2.5
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_1_desk_0_top",
+      "bounds": [
+        -28.85,
+        -6.175,
+        -27.15,
+        -5.325
+      ],
+      "z_min": 0.715,
+      "z_max": 0.805,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_1_desk_0_leg_-0.7",
+      "bounds": [
+        -28.75,
+        -6.1,
+        -28.65,
+        -5.4
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_1_desk_0_leg_0.7",
+      "bounds": [
+        -27.35,
+        -6.1,
+        -27.25,
+        -5.4
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_1_desk_0_screen",
+      "bounds": [
+        -28.28,
+        -5.57,
+        -27.72,
+        -5.49
+      ],
+      "z_min": 0.8400000000000001,
+      "z_max": 1.24,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_1_desk_0_chair_seat",
+      "bounds": [
+        -28.25,
+        -6.96,
+        -27.75,
+        -6.44
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_1_desk_0_chair_back",
+      "bounds": [
+        -28.25,
+        -6.970000000000001,
+        -27.75,
+        -6.890000000000001
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_1_desk_0_chair_base",
+      "bounds": [
+        -28.2,
+        -6.9,
+        -27.8,
+        -6.5
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_2_1_desk_1_top",
+      "bounds": [
+        -23.85,
+        -6.175,
+        -22.15,
+        -5.325
+      ],
+      "z_min": 0.715,
+      "z_max": 0.805,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_1_desk_1_leg_-0.7",
+      "bounds": [
+        -23.75,
+        -6.1,
+        -23.65,
+        -5.4
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_1_desk_1_leg_0.7",
+      "bounds": [
+        -22.35,
+        -6.1,
+        -22.25,
+        -5.4
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_1_desk_1_screen",
+      "bounds": [
+        -23.28,
+        -5.57,
+        -22.72,
+        -5.49
+      ],
+      "z_min": 0.8400000000000001,
+      "z_max": 1.24,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_1_desk_1_chair_seat",
+      "bounds": [
+        -23.25,
+        -6.96,
+        -22.75,
+        -6.44
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_1_desk_1_chair_back",
+      "bounds": [
+        -23.25,
+        -6.970000000000001,
+        -22.75,
+        -6.890000000000001
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_1_desk_1_chair_base",
+      "bounds": [
+        -23.2,
+        -6.9,
+        -22.8,
+        -6.5
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_2_1_cabinet",
+      "bounds": [
+        -29.45,
+        -3.4250000000000003,
+        -27.95,
+        -2.775
+      ],
+      "z_min": 0.0,
+      "z_max": 1.8,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_1_plant_pot",
+      "bounds": [
+        -22.075,
+        -3.5749999999999997,
+        -21.525000000000002,
+        -3.025
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_2_1_plant_leaf",
+      "bounds": [
+        -22.2,
+        -3.6999999999999997,
+        -21.400000000000002,
+        -2.9
+      ],
+      "z_min": 0.47500000000000003,
+      "z_max": 1.125,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_2_2_table",
+      "bounds": [
+        -19.4,
+        -7.25,
+        -17.4,
+        -4.25
+      ],
+      "z_min": 0.69,
+      "z_max": 0.81,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_2_table_base",
+      "bounds": [
+        -18.95,
+        -6.7,
+        -17.849999999999998,
+        -4.8
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_2_chair_0_seat",
+      "bounds": [
+        -20.15,
+        -7.01,
+        -19.65,
+        -6.49
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_2_chair_0_back",
+      "bounds": [
+        -20.15,
+        -7.0200000000000005,
+        -19.65,
+        -6.94
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_2_chair_0_base",
+      "bounds": [
+        -20.099999999999998,
+        -6.95,
+        -19.7,
+        -6.55
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_2_2_east_chair_0_seat",
+      "bounds": [
+        -17.15,
+        -7.01,
+        -16.65,
+        -6.49
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_2_east_chair_0_back",
+      "bounds": [
+        -17.15,
+        -7.0200000000000005,
+        -16.65,
+        -6.94
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_2_east_chair_0_base",
+      "bounds": [
+        -17.099999999999998,
+        -6.95,
+        -16.7,
+        -6.55
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_2_2_chair_1_seat",
+      "bounds": [
+        -20.15,
+        -6.01,
+        -19.65,
+        -5.49
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_2_chair_1_back",
+      "bounds": [
+        -20.15,
+        -6.0200000000000005,
+        -19.65,
+        -5.94
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_2_chair_1_base",
+      "bounds": [
+        -20.099999999999998,
+        -5.95,
+        -19.7,
+        -5.55
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_2_2_east_chair_1_seat",
+      "bounds": [
+        -17.15,
+        -6.01,
+        -16.65,
+        -5.49
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_2_east_chair_1_back",
+      "bounds": [
+        -17.15,
+        -6.0200000000000005,
+        -16.65,
+        -5.94
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_2_east_chair_1_base",
+      "bounds": [
+        -17.099999999999998,
+        -5.95,
+        -16.7,
+        -5.55
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_2_2_chair_2_seat",
+      "bounds": [
+        -20.15,
+        -5.01,
+        -19.65,
+        -4.49
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_2_chair_2_back",
+      "bounds": [
+        -20.15,
+        -5.0200000000000005,
+        -19.65,
+        -4.94
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_2_chair_2_base",
+      "bounds": [
+        -20.099999999999998,
+        -4.95,
+        -19.7,
+        -4.55
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_2_2_east_chair_2_seat",
+      "bounds": [
+        -17.15,
+        -5.01,
+        -16.65,
+        -4.49
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_2_east_chair_2_back",
+      "bounds": [
+        -17.15,
+        -5.0200000000000005,
+        -16.65,
+        -4.94
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_2_east_chair_2_base",
+      "bounds": [
+        -17.099999999999998,
+        -4.95,
+        -16.7,
+        -4.55
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_2_2_board",
+      "bounds": [
+        -12.2,
+        -7.1,
+        -12.120000000000001,
+        -4.4
+      ],
+      "z_min": 1.0499999999999998,
+      "z_max": 2.25,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_2_plant_pot",
+      "bounds": [
+        -13.075000000000001,
+        -3.5749999999999997,
+        -12.525,
+        -3.025
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_2_2_plant_leaf",
+      "bounds": [
+        -13.200000000000001,
+        -3.6999999999999997,
+        -12.4,
+        -2.9
+      ],
+      "z_min": 0.47500000000000003,
+      "z_max": 1.125,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_2_3_sofa_0",
+      "bounds": [
+        -10.7,
+        -7.05,
+        -9.3,
+        -4.45
+      ],
+      "z_min": 0.0,
+      "z_max": 0.8,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_3_sofa_back_0",
+      "bounds": [
+        -10.7,
+        -7.05,
+        -10.5,
+        -4.45
+      ],
+      "z_min": 0.45000000000000007,
+      "z_max": 1.15,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_3_sofa_1",
+      "bounds": [
+        -5.7,
+        -7.05,
+        -4.3,
+        -4.45
+      ],
+      "z_min": 0.0,
+      "z_max": 0.8,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_3_sofa_back_1",
+      "bounds": [
+        -4.5,
+        -7.05,
+        -4.300000000000001,
+        -4.45
+      ],
+      "z_min": 0.45000000000000007,
+      "z_max": 1.15,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_3_coffee_table",
+      "bounds": [
+        -9.35,
+        -6.3,
+        -8.65,
+        -5.2
+      ],
+      "z_min": 0.36000000000000004,
+      "z_max": 0.44,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_3_plant_pot",
+      "bounds": [
+        -11.475,
+        -3.5749999999999997,
+        -10.924999999999999,
+        -3.025
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_2_3_plant_leaf",
+      "bounds": [
+        -11.6,
+        -3.6999999999999997,
+        -10.799999999999999,
+        -2.9
+      ],
+      "z_min": 0.47500000000000003,
+      "z_max": 1.125,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_2_3_vending",
+      "bounds": [
+        -4.6,
+        -3.5,
+        -3.4,
+        -2.7
+      ],
+      "z_min": 0.0,
+      "z_max": 1.9,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_4_desk_0_top",
+      "bounds": [
+        4.15,
+        -6.175,
+        5.85,
+        -5.325
+      ],
+      "z_min": 0.715,
+      "z_max": 0.805,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_4_desk_0_leg_-0.7",
+      "bounds": [
+        4.25,
+        -6.1,
+        4.35,
+        -5.4
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_4_desk_0_leg_0.7",
+      "bounds": [
+        5.65,
+        -6.1,
+        5.75,
+        -5.4
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_4_desk_0_screen",
+      "bounds": [
+        4.72,
+        -5.57,
+        5.28,
+        -5.49
+      ],
+      "z_min": 0.8400000000000001,
+      "z_max": 1.24,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_4_desk_0_chair_seat",
+      "bounds": [
+        4.75,
+        -6.96,
+        5.25,
+        -6.44
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_4_desk_0_chair_back",
+      "bounds": [
+        4.75,
+        -6.970000000000001,
+        5.25,
+        -6.890000000000001
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_4_desk_0_chair_base",
+      "bounds": [
+        4.8,
+        -6.9,
+        5.2,
+        -6.5
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_2_4_desk_1_top",
+      "bounds": [
+        9.15,
+        -6.175,
+        10.85,
+        -5.325
+      ],
+      "z_min": 0.715,
+      "z_max": 0.805,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_4_desk_1_leg_-0.7",
+      "bounds": [
+        9.25,
+        -6.1,
+        9.350000000000001,
+        -5.4
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_4_desk_1_leg_0.7",
+      "bounds": [
+        10.649999999999999,
+        -6.1,
+        10.75,
+        -5.4
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_4_desk_1_screen",
+      "bounds": [
+        9.72,
+        -5.57,
+        10.28,
+        -5.49
+      ],
+      "z_min": 0.8400000000000001,
+      "z_max": 1.24,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_4_desk_1_chair_seat",
+      "bounds": [
+        9.75,
+        -6.96,
+        10.25,
+        -6.44
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_4_desk_1_chair_back",
+      "bounds": [
+        9.75,
+        -6.970000000000001,
+        10.25,
+        -6.890000000000001
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_4_desk_1_chair_base",
+      "bounds": [
+        9.8,
+        -6.9,
+        10.2,
+        -6.5
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_2_4_cabinet",
+      "bounds": [
+        3.55,
+        -3.4250000000000003,
+        5.05,
+        -2.775
+      ],
+      "z_min": 0.0,
+      "z_max": 1.8,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_4_plant_pot",
+      "bounds": [
+        10.924999999999999,
+        -3.5749999999999997,
+        11.475,
+        -3.025
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_2_4_plant_leaf",
+      "bounds": [
+        10.799999999999999,
+        -3.6999999999999997,
+        11.6,
+        -2.9
+      ],
+      "z_min": 0.47500000000000003,
+      "z_max": 1.125,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_2_5_desk_0_top",
+      "bounds": [
+        13.15,
+        -6.175,
+        14.85,
+        -5.325
+      ],
+      "z_min": 0.715,
+      "z_max": 0.805,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_5_desk_0_leg_-0.7",
+      "bounds": [
+        13.25,
+        -6.1,
+        13.350000000000001,
+        -5.4
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_5_desk_0_leg_0.7",
+      "bounds": [
+        14.649999999999999,
+        -6.1,
+        14.75,
+        -5.4
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_5_desk_0_screen",
+      "bounds": [
+        13.72,
+        -5.57,
+        14.28,
+        -5.49
+      ],
+      "z_min": 0.8400000000000001,
+      "z_max": 1.24,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_5_desk_0_chair_seat",
+      "bounds": [
+        13.75,
+        -6.96,
+        14.25,
+        -6.44
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_5_desk_0_chair_back",
+      "bounds": [
+        13.75,
+        -6.970000000000001,
+        14.25,
+        -6.890000000000001
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_5_desk_0_chair_base",
+      "bounds": [
+        13.8,
+        -6.9,
+        14.2,
+        -6.5
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_2_5_desk_1_top",
+      "bounds": [
+        18.15,
+        -6.175,
+        19.85,
+        -5.325
+      ],
+      "z_min": 0.715,
+      "z_max": 0.805,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_5_desk_1_leg_-0.7",
+      "bounds": [
+        18.25,
+        -6.1,
+        18.35,
+        -5.4
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_5_desk_1_leg_0.7",
+      "bounds": [
+        19.65,
+        -6.1,
+        19.75,
+        -5.4
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_5_desk_1_screen",
+      "bounds": [
+        18.72,
+        -5.57,
+        19.28,
+        -5.49
+      ],
+      "z_min": 0.8400000000000001,
+      "z_max": 1.24,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_5_desk_1_chair_seat",
+      "bounds": [
+        18.75,
+        -6.96,
+        19.25,
+        -6.44
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_5_desk_1_chair_back",
+      "bounds": [
+        18.75,
+        -6.970000000000001,
+        19.25,
+        -6.890000000000001
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_5_desk_1_chair_base",
+      "bounds": [
+        18.8,
+        -6.9,
+        19.2,
+        -6.5
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_2_5_cabinet",
+      "bounds": [
+        12.55,
+        -3.4250000000000003,
+        14.05,
+        -2.775
+      ],
+      "z_min": 0.0,
+      "z_max": 1.8,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_5_plant_pot",
+      "bounds": [
+        19.925,
+        -3.5749999999999997,
+        20.474999999999998,
+        -3.025
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_2_5_plant_leaf",
+      "bounds": [
+        19.8,
+        -3.6999999999999997,
+        20.599999999999998,
+        -2.9
+      ],
+      "z_min": 0.47500000000000003,
+      "z_max": 1.125,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_2_5_instrument",
+      "bounds": [
+        19.150000000000002,
+        -8.65,
+        20.45,
+        -7.65
+      ],
+      "z_min": 0.0,
+      "z_max": 1.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_6_server_0",
+      "bounds": [
+        21.650000000000002,
+        -3.775,
+        22.55,
+        -2.8249999999999997
+      ],
+      "z_min": 0.0,
+      "z_max": 2.1,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_6_server_1",
+      "bounds": [
+        22.75,
+        -3.775,
+        23.65,
+        -2.8249999999999997
+      ],
+      "z_min": 0.0,
+      "z_max": 2.1,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_6_server_2",
+      "bounds": [
+        27.35,
+        -3.775,
+        28.25,
+        -2.8249999999999997
+      ],
+      "z_min": 0.0,
+      "z_max": 2.1,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_6_server_3",
+      "bounds": [
+        28.45,
+        -3.775,
+        29.349999999999998,
+        -2.8249999999999997
+      ],
+      "z_min": 0.0,
+      "z_max": 2.1,
+      "shape": "box"
+    },
+    {
+      "name": "room_2_6_power",
+      "bounds": [
+        28.7,
+        -8.0,
+        29.7,
+        -7.199999999999999
+      ],
+      "z_min": 0.0,
+      "z_max": 1.6,
+      "shape": "box"
+    },
+    {
+      "name": "room_divider_2_-21_2.5",
+      "bounds": [
+        -21.1,
+        2.5,
+        -20.9,
+        9.0
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "room_divider_2_-12_2.5",
+      "bounds": [
+        -12.1,
+        2.5,
+        -11.9,
+        9.0
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "room_divider_2_12_2.5",
+      "bounds": [
+        11.9,
+        2.5,
+        12.1,
+        9.0
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "room_divider_2_21_2.5",
+      "bounds": [
+        20.9,
+        2.5,
+        21.1,
+        9.0
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_1_desk_0_top",
+      "bounds": [
+        -28.85,
+        5.325,
+        -27.15,
+        6.175
+      ],
+      "z_min": 0.715,
+      "z_max": 0.805,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_1_desk_0_leg_-0.7",
+      "bounds": [
+        -28.75,
+        5.4,
+        -28.65,
+        6.1
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_1_desk_0_leg_0.7",
+      "bounds": [
+        -27.35,
+        5.4,
+        -27.25,
+        6.1
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_1_desk_0_screen",
+      "bounds": [
+        -28.28,
+        5.93,
+        -27.72,
+        6.01
+      ],
+      "z_min": 0.8400000000000001,
+      "z_max": 1.24,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_1_desk_0_chair_seat",
+      "bounds": [
+        -28.25,
+        4.54,
+        -27.75,
+        5.06
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_1_desk_0_chair_back",
+      "bounds": [
+        -28.25,
+        4.529999999999999,
+        -27.75,
+        4.609999999999999
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_1_desk_0_chair_base",
+      "bounds": [
+        -28.2,
+        4.6,
+        -27.8,
+        5.0
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_3_1_desk_1_top",
+      "bounds": [
+        -23.85,
+        5.325,
+        -22.15,
+        6.175
+      ],
+      "z_min": 0.715,
+      "z_max": 0.805,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_1_desk_1_leg_-0.7",
+      "bounds": [
+        -23.75,
+        5.4,
+        -23.65,
+        6.1
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_1_desk_1_leg_0.7",
+      "bounds": [
+        -22.35,
+        5.4,
+        -22.25,
+        6.1
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_1_desk_1_screen",
+      "bounds": [
+        -23.28,
+        5.93,
+        -22.72,
+        6.01
+      ],
+      "z_min": 0.8400000000000001,
+      "z_max": 1.24,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_1_desk_1_chair_seat",
+      "bounds": [
+        -23.25,
+        4.54,
+        -22.75,
+        5.06
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_1_desk_1_chair_back",
+      "bounds": [
+        -23.25,
+        4.529999999999999,
+        -22.75,
+        4.609999999999999
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_1_desk_1_chair_base",
+      "bounds": [
+        -23.2,
+        4.6,
+        -22.8,
+        5.0
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_3_1_cabinet",
+      "bounds": [
+        -29.45,
+        8.075000000000001,
+        -27.95,
+        8.725
+      ],
+      "z_min": 0.0,
+      "z_max": 1.8,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_1_plant_pot",
+      "bounds": [
+        -22.075,
+        7.924999999999999,
+        -21.525000000000002,
+        8.475
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_3_1_plant_leaf",
+      "bounds": [
+        -22.2,
+        7.799999999999999,
+        -21.400000000000002,
+        8.6
+      ],
+      "z_min": 0.47500000000000003,
+      "z_max": 1.125,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_3_1_instrument",
+      "bounds": [
+        -22.849999999999998,
+        2.85,
+        -21.55,
+        3.85
+      ],
+      "z_min": 0.0,
+      "z_max": 1.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_2_desk_0_top",
+      "bounds": [
+        -19.85,
+        5.325,
+        -18.15,
+        6.175
+      ],
+      "z_min": 0.715,
+      "z_max": 0.805,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_2_desk_0_leg_-0.7",
+      "bounds": [
+        -19.75,
+        5.4,
+        -19.65,
+        6.1
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_2_desk_0_leg_0.7",
+      "bounds": [
+        -18.35,
+        5.4,
+        -18.25,
+        6.1
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_2_desk_0_screen",
+      "bounds": [
+        -19.28,
+        5.93,
+        -18.72,
+        6.01
+      ],
+      "z_min": 0.8400000000000001,
+      "z_max": 1.24,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_2_desk_0_chair_seat",
+      "bounds": [
+        -19.25,
+        4.54,
+        -18.75,
+        5.06
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_2_desk_0_chair_back",
+      "bounds": [
+        -19.25,
+        4.529999999999999,
+        -18.75,
+        4.609999999999999
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_2_desk_0_chair_base",
+      "bounds": [
+        -19.2,
+        4.6,
+        -18.8,
+        5.0
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_3_2_desk_1_top",
+      "bounds": [
+        -14.85,
+        5.325,
+        -13.15,
+        6.175
+      ],
+      "z_min": 0.715,
+      "z_max": 0.805,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_2_desk_1_leg_-0.7",
+      "bounds": [
+        -14.75,
+        5.4,
+        -14.649999999999999,
+        6.1
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_2_desk_1_leg_0.7",
+      "bounds": [
+        -13.350000000000001,
+        5.4,
+        -13.25,
+        6.1
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_2_desk_1_screen",
+      "bounds": [
+        -14.28,
+        5.93,
+        -13.72,
+        6.01
+      ],
+      "z_min": 0.8400000000000001,
+      "z_max": 1.24,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_2_desk_1_chair_seat",
+      "bounds": [
+        -14.25,
+        4.54,
+        -13.75,
+        5.06
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_2_desk_1_chair_back",
+      "bounds": [
+        -14.25,
+        4.529999999999999,
+        -13.75,
+        4.609999999999999
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_2_desk_1_chair_base",
+      "bounds": [
+        -14.2,
+        4.6,
+        -13.8,
+        5.0
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_3_2_cabinet",
+      "bounds": [
+        -20.45,
+        8.075000000000001,
+        -18.95,
+        8.725
+      ],
+      "z_min": 0.0,
+      "z_max": 1.8,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_2_plant_pot",
+      "bounds": [
+        -13.075000000000001,
+        7.924999999999999,
+        -12.525,
+        8.475
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_3_2_plant_leaf",
+      "bounds": [
+        -13.200000000000001,
+        7.799999999999999,
+        -12.4,
+        8.6
+      ],
+      "z_min": 0.47500000000000003,
+      "z_max": 1.125,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_3_3_table",
+      "bounds": [
+        -10.4,
+        4.25,
+        -8.4,
+        7.25
+      ],
+      "z_min": 0.69,
+      "z_max": 0.81,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_3_table_base",
+      "bounds": [
+        -9.950000000000001,
+        4.8,
+        -8.85,
+        6.7
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_3_chair_0_seat",
+      "bounds": [
+        -11.15,
+        4.49,
+        -10.65,
+        5.01
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_3_chair_0_back",
+      "bounds": [
+        -11.15,
+        4.4799999999999995,
+        -10.65,
+        4.56
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_3_chair_0_base",
+      "bounds": [
+        -11.1,
+        4.55,
+        -10.700000000000001,
+        4.95
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_3_3_east_chair_0_seat",
+      "bounds": [
+        -8.15,
+        4.49,
+        -7.65,
+        5.01
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_3_east_chair_0_back",
+      "bounds": [
+        -8.15,
+        4.4799999999999995,
+        -7.65,
+        4.56
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_3_east_chair_0_base",
+      "bounds": [
+        -8.1,
+        4.55,
+        -7.7,
+        4.95
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_3_3_chair_1_seat",
+      "bounds": [
+        -11.15,
+        5.49,
+        -10.65,
+        6.01
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_3_chair_1_back",
+      "bounds": [
+        -11.15,
+        5.4799999999999995,
+        -10.65,
+        5.56
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_3_chair_1_base",
+      "bounds": [
+        -11.1,
+        5.55,
+        -10.700000000000001,
+        5.95
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_3_3_east_chair_1_seat",
+      "bounds": [
+        -8.15,
+        5.49,
+        -7.65,
+        6.01
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_3_east_chair_1_back",
+      "bounds": [
+        -8.15,
+        5.4799999999999995,
+        -7.65,
+        5.56
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_3_east_chair_1_base",
+      "bounds": [
+        -8.1,
+        5.55,
+        -7.7,
+        5.95
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_3_3_chair_2_seat",
+      "bounds": [
+        -11.15,
+        6.49,
+        -10.65,
+        7.01
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_3_chair_2_back",
+      "bounds": [
+        -11.15,
+        6.4799999999999995,
+        -10.65,
+        6.56
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_3_chair_2_base",
+      "bounds": [
+        -11.1,
+        6.55,
+        -10.700000000000001,
+        6.95
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_3_3_east_chair_2_seat",
+      "bounds": [
+        -8.15,
+        6.49,
+        -7.65,
+        7.01
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_3_east_chair_2_back",
+      "bounds": [
+        -8.15,
+        6.4799999999999995,
+        -7.65,
+        6.56
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_3_east_chair_2_base",
+      "bounds": [
+        -8.1,
+        6.55,
+        -7.7,
+        6.95
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_3_3_board",
+      "bounds": [
+        -3.2,
+        4.4,
+        -3.12,
+        7.1
+      ],
+      "z_min": 1.0499999999999998,
+      "z_max": 2.25,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_3_plant_pot",
+      "bounds": [
+        -4.075,
+        7.924999999999999,
+        -3.525,
+        8.475
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_3_3_plant_leaf",
+      "bounds": [
+        -4.2,
+        7.799999999999999,
+        -3.4,
+        8.6
+      ],
+      "z_min": 0.47500000000000003,
+      "z_max": 1.125,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_3_4_sofa_0",
+      "bounds": [
+        4.3,
+        4.45,
+        5.7,
+        7.05
+      ],
+      "z_min": 0.0,
+      "z_max": 0.8,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_4_sofa_back_0",
+      "bounds": [
+        4.300000000000001,
+        4.45,
+        4.5,
+        7.05
+      ],
+      "z_min": 0.45000000000000007,
+      "z_max": 1.15,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_4_sofa_1",
+      "bounds": [
+        9.3,
+        4.45,
+        10.7,
+        7.05
+      ],
+      "z_min": 0.0,
+      "z_max": 0.8,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_4_sofa_back_1",
+      "bounds": [
+        10.5,
+        4.45,
+        10.7,
+        7.05
+      ],
+      "z_min": 0.45000000000000007,
+      "z_max": 1.15,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_4_coffee_table",
+      "bounds": [
+        5.65,
+        5.2,
+        6.35,
+        6.3
+      ],
+      "z_min": 0.36000000000000004,
+      "z_max": 0.44,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_4_plant_pot",
+      "bounds": [
+        3.525,
+        7.924999999999999,
+        4.075,
+        8.475
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_3_4_plant_leaf",
+      "bounds": [
+        3.4,
+        7.799999999999999,
+        4.2,
+        8.6
+      ],
+      "z_min": 0.47500000000000003,
+      "z_max": 1.125,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_3_4_vending",
+      "bounds": [
+        10.4,
+        8.0,
+        11.6,
+        8.8
+      ],
+      "z_min": 0.0,
+      "z_max": 1.9,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_5_desk_0_top",
+      "bounds": [
+        13.15,
+        5.325,
+        14.85,
+        6.175
+      ],
+      "z_min": 0.715,
+      "z_max": 0.805,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_5_desk_0_leg_-0.7",
+      "bounds": [
+        13.25,
+        5.4,
+        13.350000000000001,
+        6.1
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_5_desk_0_leg_0.7",
+      "bounds": [
+        14.649999999999999,
+        5.4,
+        14.75,
+        6.1
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_5_desk_0_screen",
+      "bounds": [
+        13.72,
+        5.93,
+        14.28,
+        6.01
+      ],
+      "z_min": 0.8400000000000001,
+      "z_max": 1.24,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_5_desk_0_chair_seat",
+      "bounds": [
+        13.75,
+        4.54,
+        14.25,
+        5.06
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_5_desk_0_chair_back",
+      "bounds": [
+        13.75,
+        4.529999999999999,
+        14.25,
+        4.609999999999999
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_5_desk_0_chair_base",
+      "bounds": [
+        13.8,
+        4.6,
+        14.2,
+        5.0
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_3_5_desk_1_top",
+      "bounds": [
+        18.15,
+        5.325,
+        19.85,
+        6.175
+      ],
+      "z_min": 0.715,
+      "z_max": 0.805,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_5_desk_1_leg_-0.7",
+      "bounds": [
+        18.25,
+        5.4,
+        18.35,
+        6.1
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_5_desk_1_leg_0.7",
+      "bounds": [
+        19.65,
+        5.4,
+        19.75,
+        6.1
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_5_desk_1_screen",
+      "bounds": [
+        18.72,
+        5.93,
+        19.28,
+        6.01
+      ],
+      "z_min": 0.8400000000000001,
+      "z_max": 1.24,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_5_desk_1_chair_seat",
+      "bounds": [
+        18.75,
+        4.54,
+        19.25,
+        5.06
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_5_desk_1_chair_back",
+      "bounds": [
+        18.75,
+        4.529999999999999,
+        19.25,
+        4.609999999999999
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_5_desk_1_chair_base",
+      "bounds": [
+        18.8,
+        4.6,
+        19.2,
+        5.0
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_3_5_cabinet",
+      "bounds": [
+        12.55,
+        8.075000000000001,
+        14.05,
+        8.725
+      ],
+      "z_min": 0.0,
+      "z_max": 1.8,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_5_plant_pot",
+      "bounds": [
+        19.925,
+        7.924999999999999,
+        20.474999999999998,
+        8.475
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_3_5_plant_leaf",
+      "bounds": [
+        19.8,
+        7.799999999999999,
+        20.599999999999998,
+        8.6
+      ],
+      "z_min": 0.47500000000000003,
+      "z_max": 1.125,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_3_6_desk_0_top",
+      "bounds": [
+        22.15,
+        5.325,
+        23.85,
+        6.175
+      ],
+      "z_min": 0.715,
+      "z_max": 0.805,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_6_desk_0_leg_-0.7",
+      "bounds": [
+        22.25,
+        5.4,
+        22.35,
+        6.1
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_6_desk_0_leg_0.7",
+      "bounds": [
+        23.65,
+        5.4,
+        23.75,
+        6.1
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_6_desk_0_screen",
+      "bounds": [
+        22.72,
+        5.93,
+        23.28,
+        6.01
+      ],
+      "z_min": 0.8400000000000001,
+      "z_max": 1.24,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_6_desk_0_chair_seat",
+      "bounds": [
+        22.75,
+        4.54,
+        23.25,
+        5.06
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_6_desk_0_chair_back",
+      "bounds": [
+        22.75,
+        4.529999999999999,
+        23.25,
+        4.609999999999999
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_6_desk_0_chair_base",
+      "bounds": [
+        22.8,
+        4.6,
+        23.2,
+        5.0
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_3_6_desk_1_top",
+      "bounds": [
+        27.15,
+        5.325,
+        28.85,
+        6.175
+      ],
+      "z_min": 0.715,
+      "z_max": 0.805,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_6_desk_1_leg_-0.7",
+      "bounds": [
+        27.25,
+        5.4,
+        27.35,
+        6.1
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_6_desk_1_leg_0.7",
+      "bounds": [
+        28.65,
+        5.4,
+        28.75,
+        6.1
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_6_desk_1_screen",
+      "bounds": [
+        27.72,
+        5.93,
+        28.28,
+        6.01
+      ],
+      "z_min": 0.8400000000000001,
+      "z_max": 1.24,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_6_desk_1_chair_seat",
+      "bounds": [
+        27.75,
+        4.54,
+        28.25,
+        5.06
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_6_desk_1_chair_back",
+      "bounds": [
+        27.75,
+        4.529999999999999,
+        28.25,
+        4.609999999999999
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_6_desk_1_chair_base",
+      "bounds": [
+        27.8,
+        4.6,
+        28.2,
+        5.0
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_3_6_cabinet",
+      "bounds": [
+        21.55,
+        8.075000000000001,
+        23.05,
+        8.725
+      ],
+      "z_min": 0.0,
+      "z_max": 1.8,
+      "shape": "box"
+    },
+    {
+      "name": "room_3_6_plant_pot",
+      "bounds": [
+        28.925,
+        7.924999999999999,
+        29.474999999999998,
+        8.475
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_3_6_plant_leaf",
+      "bounds": [
+        28.8,
+        7.799999999999999,
+        29.599999999999998,
+        8.6
+      ],
+      "z_min": 0.47500000000000003,
+      "z_max": 1.125,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_3_6_instrument",
+      "bounds": [
+        28.150000000000002,
+        2.85,
+        29.45,
+        3.85
+      ],
+      "z_min": 0.0,
+      "z_max": 1.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_divider_3_-21_12",
+      "bounds": [
+        -21.1,
+        12.0,
+        -20.9,
+        20.0
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "room_divider_3_-12_12",
+      "bounds": [
+        -12.1,
+        12.0,
+        -11.9,
+        20.0
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_0_upright_-1.7_-0.6",
+      "bounds": [
+        -29.65,
+        16.549999999999997,
+        -29.549999999999997,
+        16.65
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_0_upright_-1.7_0.6",
+      "bounds": [
+        -29.65,
+        17.75,
+        -29.549999999999997,
+        17.85
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_0_upright_1.7_-0.6",
+      "bounds": [
+        -26.25,
+        16.549999999999997,
+        -26.15,
+        16.65
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_0_upright_1.7_0.6",
+      "bounds": [
+        -26.25,
+        17.75,
+        -26.15,
+        17.85
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_0_shelf_0",
+      "bounds": [
+        -29.65,
+        16.55,
+        -26.15,
+        17.849999999999998
+      ],
+      "z_min": 0.15000000000000002,
+      "z_max": 0.25,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_0_crate_0_0",
+      "bounds": [
+        -29.445,
+        16.724999999999998,
+        -28.595,
+        17.675
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_0_crate_0_1",
+      "bounds": [
+        -28.325,
+        16.724999999999998,
+        -27.474999999999998,
+        17.675
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_0_crate_0_2",
+      "bounds": [
+        -27.205,
+        16.724999999999998,
+        -26.354999999999997,
+        17.675
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_0_shelf_1",
+      "bounds": [
+        -29.65,
+        16.55,
+        -26.15,
+        17.849999999999998
+      ],
+      "z_min": 1.0,
+      "z_max": 1.1,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_0_crate_1_0",
+      "bounds": [
+        -29.445,
+        16.724999999999998,
+        -28.595,
+        17.675
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_0_crate_1_1",
+      "bounds": [
+        -28.325,
+        16.724999999999998,
+        -27.474999999999998,
+        17.675
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_0_crate_1_2",
+      "bounds": [
+        -27.205,
+        16.724999999999998,
+        -26.354999999999997,
+        17.675
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_0_shelf_2",
+      "bounds": [
+        -29.65,
+        16.55,
+        -26.15,
+        17.849999999999998
+      ],
+      "z_min": 1.8499999999999999,
+      "z_max": 1.95,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_0_crate_2_0",
+      "bounds": [
+        -29.445,
+        16.724999999999998,
+        -28.595,
+        17.675
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_0_crate_2_1",
+      "bounds": [
+        -28.325,
+        16.724999999999998,
+        -27.474999999999998,
+        17.675
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_0_crate_2_2",
+      "bounds": [
+        -27.205,
+        16.724999999999998,
+        -26.354999999999997,
+        17.675
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_1_upright_-1.7_-0.6",
+      "bounds": [
+        -24.85,
+        16.549999999999997,
+        -24.75,
+        16.65
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_1_upright_-1.7_0.6",
+      "bounds": [
+        -24.85,
+        17.75,
+        -24.75,
+        17.85
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_1_upright_1.7_-0.6",
+      "bounds": [
+        -21.450000000000003,
+        16.549999999999997,
+        -21.35,
+        16.65
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_1_upright_1.7_0.6",
+      "bounds": [
+        -21.450000000000003,
+        17.75,
+        -21.35,
+        17.85
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_1_shelf_0",
+      "bounds": [
+        -24.85,
+        16.55,
+        -21.35,
+        17.849999999999998
+      ],
+      "z_min": 0.15000000000000002,
+      "z_max": 0.25,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_1_crate_0_0",
+      "bounds": [
+        -24.645000000000003,
+        16.724999999999998,
+        -23.795,
+        17.675
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_1_crate_0_1",
+      "bounds": [
+        -23.525000000000002,
+        16.724999999999998,
+        -22.675,
+        17.675
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_1_crate_0_2",
+      "bounds": [
+        -22.405,
+        16.724999999999998,
+        -21.555,
+        17.675
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_1_shelf_1",
+      "bounds": [
+        -24.85,
+        16.55,
+        -21.35,
+        17.849999999999998
+      ],
+      "z_min": 1.0,
+      "z_max": 1.1,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_1_crate_1_0",
+      "bounds": [
+        -24.645000000000003,
+        16.724999999999998,
+        -23.795,
+        17.675
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_1_crate_1_1",
+      "bounds": [
+        -23.525000000000002,
+        16.724999999999998,
+        -22.675,
+        17.675
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_1_crate_1_2",
+      "bounds": [
+        -22.405,
+        16.724999999999998,
+        -21.555,
+        17.675
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_1_shelf_2",
+      "bounds": [
+        -24.85,
+        16.55,
+        -21.35,
+        17.849999999999998
+      ],
+      "z_min": 1.8499999999999999,
+      "z_max": 1.95,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_1_crate_2_0",
+      "bounds": [
+        -24.645000000000003,
+        16.724999999999998,
+        -23.795,
+        17.675
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_1_crate_2_1",
+      "bounds": [
+        -23.525000000000002,
+        16.724999999999998,
+        -22.675,
+        17.675
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_rack_1_crate_2_2",
+      "bounds": [
+        -22.405,
+        16.724999999999998,
+        -21.555,
+        17.675
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_pallet",
+      "bounds": [
+        -29.1,
+        12.85,
+        -27.9,
+        13.950000000000001
+      ],
+      "z_min": 0.0,
+      "z_max": 0.16,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_1_pallet_crate",
+      "bounds": [
+        -29.0,
+        12.950000000000001,
+        -28.0,
+        13.85
+      ],
+      "z_min": 0.15999999999999998,
+      "z_max": 0.8,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_2_desk_0_top",
+      "bounds": [
+        -19.85,
+        15.575,
+        -18.15,
+        16.425
+      ],
+      "z_min": 0.715,
+      "z_max": 0.805,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_2_desk_0_leg_-0.7",
+      "bounds": [
+        -19.75,
+        15.65,
+        -19.65,
+        16.35
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_2_desk_0_leg_0.7",
+      "bounds": [
+        -18.35,
+        15.65,
+        -18.25,
+        16.35
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_2_desk_0_screen",
+      "bounds": [
+        -19.28,
+        16.18,
+        -18.72,
+        16.259999999999998
+      ],
+      "z_min": 0.8400000000000001,
+      "z_max": 1.24,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_2_desk_0_chair_seat",
+      "bounds": [
+        -19.25,
+        14.790000000000001,
+        -18.75,
+        15.31
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_2_desk_0_chair_back",
+      "bounds": [
+        -19.25,
+        14.780000000000001,
+        -18.75,
+        14.86
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_2_desk_0_chair_base",
+      "bounds": [
+        -19.2,
+        14.850000000000001,
+        -18.8,
+        15.25
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_4_2_desk_1_top",
+      "bounds": [
+        -14.85,
+        15.575,
+        -13.15,
+        16.425
+      ],
+      "z_min": 0.715,
+      "z_max": 0.805,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_2_desk_1_leg_-0.7",
+      "bounds": [
+        -14.75,
+        15.65,
+        -14.649999999999999,
+        16.35
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_2_desk_1_leg_0.7",
+      "bounds": [
+        -13.350000000000001,
+        15.65,
+        -13.25,
+        16.35
+      ],
+      "z_min": 0.0,
+      "z_max": 0.72,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_2_desk_1_screen",
+      "bounds": [
+        -14.28,
+        16.18,
+        -13.72,
+        16.259999999999998
+      ],
+      "z_min": 0.8400000000000001,
+      "z_max": 1.24,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_2_desk_1_chair_seat",
+      "bounds": [
+        -14.25,
+        14.790000000000001,
+        -13.75,
+        15.31
+      ],
+      "z_min": 0.42,
+      "z_max": 0.54,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_2_desk_1_chair_back",
+      "bounds": [
+        -14.25,
+        14.780000000000001,
+        -13.75,
+        14.86
+      ],
+      "z_min": 0.49000000000000005,
+      "z_max": 1.09,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_2_desk_1_chair_base",
+      "bounds": [
+        -14.2,
+        14.850000000000001,
+        -13.8,
+        15.25
+      ],
+      "z_min": 0.0,
+      "z_max": 0.44,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_4_2_cabinet",
+      "bounds": [
+        -20.45,
+        19.075,
+        -18.95,
+        19.724999999999998
+      ],
+      "z_min": 0.0,
+      "z_max": 1.8,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_2_plant_pot",
+      "bounds": [
+        -13.075000000000001,
+        18.925,
+        -12.525,
+        19.474999999999998
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_4_2_plant_leaf",
+      "bounds": [
+        -13.200000000000001,
+        18.8,
+        -12.4,
+        19.599999999999998
+      ],
+      "z_min": 0.47500000000000003,
+      "z_max": 1.125,
+      "shape": "cylinder"
+    },
+    {
+      "name": "room_4_3_server_0",
+      "bounds": [
+        -11.35,
+        18.724999999999998,
+        -10.450000000000001,
+        19.675
+      ],
+      "z_min": 0.0,
+      "z_max": 2.1,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_3_server_1",
+      "bounds": [
+        -10.25,
+        18.724999999999998,
+        -9.350000000000001,
+        19.675
+      ],
+      "z_min": 0.0,
+      "z_max": 2.1,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_3_server_2",
+      "bounds": [
+        -5.65,
+        18.724999999999998,
+        -4.75,
+        19.675
+      ],
+      "z_min": 0.0,
+      "z_max": 2.1,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_3_server_3",
+      "bounds": [
+        -4.55,
+        18.724999999999998,
+        -3.6499999999999995,
+        19.675
+      ],
+      "z_min": 0.0,
+      "z_max": 2.1,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_3_power",
+      "bounds": [
+        -4.3,
+        13.0,
+        -3.3,
+        13.8
+      ],
+      "z_min": 0.0,
+      "z_max": 1.6,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_0_upright_-1.7_-0.6",
+      "bounds": [
+        7.75,
+        13.45,
+        7.85,
+        13.55
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_0_upright_-1.7_0.6",
+      "bounds": [
+        7.75,
+        14.649999999999999,
+        7.85,
+        14.75
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_0_upright_1.7_-0.6",
+      "bounds": [
+        11.149999999999999,
+        13.45,
+        11.25,
+        13.55
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_0_upright_1.7_0.6",
+      "bounds": [
+        11.149999999999999,
+        14.649999999999999,
+        11.25,
+        14.75
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_0_shelf_0",
+      "bounds": [
+        7.75,
+        13.45,
+        11.25,
+        14.75
+      ],
+      "z_min": 0.15000000000000002,
+      "z_max": 0.25,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_0_crate_0_0",
+      "bounds": [
+        7.954999999999999,
+        13.625,
+        8.805,
+        14.575
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_0_crate_0_1",
+      "bounds": [
+        9.075,
+        13.625,
+        9.925,
+        14.575
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_0_crate_0_2",
+      "bounds": [
+        10.195,
+        13.625,
+        11.045000000000002,
+        14.575
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_0_shelf_1",
+      "bounds": [
+        7.75,
+        13.45,
+        11.25,
+        14.75
+      ],
+      "z_min": 1.0,
+      "z_max": 1.1,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_0_crate_1_0",
+      "bounds": [
+        7.954999999999999,
+        13.625,
+        8.805,
+        14.575
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_0_crate_1_1",
+      "bounds": [
+        9.075,
+        13.625,
+        9.925,
+        14.575
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_0_crate_1_2",
+      "bounds": [
+        10.195,
+        13.625,
+        11.045000000000002,
+        14.575
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_0_shelf_2",
+      "bounds": [
+        7.75,
+        13.45,
+        11.25,
+        14.75
+      ],
+      "z_min": 1.8499999999999999,
+      "z_max": 1.95,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_0_crate_2_0",
+      "bounds": [
+        7.954999999999999,
+        13.625,
+        8.805,
+        14.575
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_0_crate_2_1",
+      "bounds": [
+        9.075,
+        13.625,
+        9.925,
+        14.575
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_0_crate_2_2",
+      "bounds": [
+        10.195,
+        13.625,
+        11.045000000000002,
+        14.575
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_1_upright_-1.7_-0.6",
+      "bounds": [
+        16.75,
+        13.45,
+        16.85,
+        13.55
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_1_upright_-1.7_0.6",
+      "bounds": [
+        16.75,
+        14.649999999999999,
+        16.85,
+        14.75
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_1_upright_1.7_-0.6",
+      "bounds": [
+        20.15,
+        13.45,
+        20.25,
+        13.55
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_1_upright_1.7_0.6",
+      "bounds": [
+        20.15,
+        14.649999999999999,
+        20.25,
+        14.75
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_1_shelf_0",
+      "bounds": [
+        16.75,
+        13.45,
+        20.25,
+        14.75
+      ],
+      "z_min": 0.15000000000000002,
+      "z_max": 0.25,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_1_crate_0_0",
+      "bounds": [
+        16.955,
+        13.625,
+        17.805,
+        14.575
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_1_crate_0_1",
+      "bounds": [
+        18.075,
+        13.625,
+        18.925,
+        14.575
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_1_crate_0_2",
+      "bounds": [
+        19.195,
+        13.625,
+        20.045,
+        14.575
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_1_shelf_1",
+      "bounds": [
+        16.75,
+        13.45,
+        20.25,
+        14.75
+      ],
+      "z_min": 1.0,
+      "z_max": 1.1,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_1_crate_1_0",
+      "bounds": [
+        16.955,
+        13.625,
+        17.805,
+        14.575
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_1_crate_1_1",
+      "bounds": [
+        18.075,
+        13.625,
+        18.925,
+        14.575
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_1_crate_1_2",
+      "bounds": [
+        19.195,
+        13.625,
+        20.045,
+        14.575
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_1_shelf_2",
+      "bounds": [
+        16.75,
+        13.45,
+        20.25,
+        14.75
+      ],
+      "z_min": 1.8499999999999999,
+      "z_max": 1.95,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_1_crate_2_0",
+      "bounds": [
+        16.955,
+        13.625,
+        17.805,
+        14.575
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_1_crate_2_1",
+      "bounds": [
+        18.075,
+        13.625,
+        18.925,
+        14.575
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_1_crate_2_2",
+      "bounds": [
+        19.195,
+        13.625,
+        20.045,
+        14.575
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_2_upright_-1.7_-0.6",
+      "bounds": [
+        25.75,
+        13.45,
+        25.85,
+        13.55
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_2_upright_-1.7_0.6",
+      "bounds": [
+        25.75,
+        14.649999999999999,
+        25.85,
+        14.75
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_2_upright_1.7_-0.6",
+      "bounds": [
+        29.15,
+        13.45,
+        29.25,
+        13.55
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_2_upright_1.7_0.6",
+      "bounds": [
+        29.15,
+        14.649999999999999,
+        29.25,
+        14.75
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_2_shelf_0",
+      "bounds": [
+        25.75,
+        13.45,
+        29.25,
+        14.75
+      ],
+      "z_min": 0.15000000000000002,
+      "z_max": 0.25,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_2_crate_0_0",
+      "bounds": [
+        25.955,
+        13.625,
+        26.805,
+        14.575
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_2_crate_0_1",
+      "bounds": [
+        27.075,
+        13.625,
+        27.925,
+        14.575
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_2_crate_0_2",
+      "bounds": [
+        28.195,
+        13.625,
+        29.045,
+        14.575
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_2_shelf_1",
+      "bounds": [
+        25.75,
+        13.45,
+        29.25,
+        14.75
+      ],
+      "z_min": 1.0,
+      "z_max": 1.1,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_2_crate_1_0",
+      "bounds": [
+        25.955,
+        13.625,
+        26.805,
+        14.575
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_2_crate_1_1",
+      "bounds": [
+        27.075,
+        13.625,
+        27.925,
+        14.575
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_2_crate_1_2",
+      "bounds": [
+        28.195,
+        13.625,
+        29.045,
+        14.575
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_2_shelf_2",
+      "bounds": [
+        25.75,
+        13.45,
+        29.25,
+        14.75
+      ],
+      "z_min": 1.8499999999999999,
+      "z_max": 1.95,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_2_crate_2_0",
+      "bounds": [
+        25.955,
+        13.625,
+        26.805,
+        14.575
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_2_crate_2_1",
+      "bounds": [
+        27.075,
+        13.625,
+        27.925,
+        14.575
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_0_2_crate_2_2",
+      "bounds": [
+        28.195,
+        13.625,
+        29.045,
+        14.575
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_0_upright_-1.7_-0.6",
+      "bounds": [
+        7.75,
+        16.849999999999998,
+        7.85,
+        16.95
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_0_upright_-1.7_0.6",
+      "bounds": [
+        7.75,
+        18.05,
+        7.85,
+        18.150000000000002
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_0_upright_1.7_-0.6",
+      "bounds": [
+        11.149999999999999,
+        16.849999999999998,
+        11.25,
+        16.95
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_0_upright_1.7_0.6",
+      "bounds": [
+        11.149999999999999,
+        18.05,
+        11.25,
+        18.150000000000002
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_0_shelf_0",
+      "bounds": [
+        7.75,
+        16.85,
+        11.25,
+        18.15
+      ],
+      "z_min": 0.15000000000000002,
+      "z_max": 0.25,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_0_crate_0_0",
+      "bounds": [
+        7.954999999999999,
+        17.025,
+        8.805,
+        17.975
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_0_crate_0_1",
+      "bounds": [
+        9.075,
+        17.025,
+        9.925,
+        17.975
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_0_crate_0_2",
+      "bounds": [
+        10.195,
+        17.025,
+        11.045000000000002,
+        17.975
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_0_shelf_1",
+      "bounds": [
+        7.75,
+        16.85,
+        11.25,
+        18.15
+      ],
+      "z_min": 1.0,
+      "z_max": 1.1,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_0_crate_1_0",
+      "bounds": [
+        7.954999999999999,
+        17.025,
+        8.805,
+        17.975
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_0_crate_1_1",
+      "bounds": [
+        9.075,
+        17.025,
+        9.925,
+        17.975
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_0_crate_1_2",
+      "bounds": [
+        10.195,
+        17.025,
+        11.045000000000002,
+        17.975
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_0_shelf_2",
+      "bounds": [
+        7.75,
+        16.85,
+        11.25,
+        18.15
+      ],
+      "z_min": 1.8499999999999999,
+      "z_max": 1.95,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_0_crate_2_0",
+      "bounds": [
+        7.954999999999999,
+        17.025,
+        8.805,
+        17.975
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_0_crate_2_1",
+      "bounds": [
+        9.075,
+        17.025,
+        9.925,
+        17.975
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_0_crate_2_2",
+      "bounds": [
+        10.195,
+        17.025,
+        11.045000000000002,
+        17.975
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_1_upright_-1.7_-0.6",
+      "bounds": [
+        16.75,
+        16.849999999999998,
+        16.85,
+        16.95
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_1_upright_-1.7_0.6",
+      "bounds": [
+        16.75,
+        18.05,
+        16.85,
+        18.150000000000002
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_1_upright_1.7_-0.6",
+      "bounds": [
+        20.15,
+        16.849999999999998,
+        20.25,
+        16.95
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_1_upright_1.7_0.6",
+      "bounds": [
+        20.15,
+        18.05,
+        20.25,
+        18.150000000000002
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_1_shelf_0",
+      "bounds": [
+        16.75,
+        16.85,
+        20.25,
+        18.15
+      ],
+      "z_min": 0.15000000000000002,
+      "z_max": 0.25,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_1_crate_0_0",
+      "bounds": [
+        16.955,
+        17.025,
+        17.805,
+        17.975
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_1_crate_0_1",
+      "bounds": [
+        18.075,
+        17.025,
+        18.925,
+        17.975
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_1_crate_0_2",
+      "bounds": [
+        19.195,
+        17.025,
+        20.045,
+        17.975
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_1_shelf_1",
+      "bounds": [
+        16.75,
+        16.85,
+        20.25,
+        18.15
+      ],
+      "z_min": 1.0,
+      "z_max": 1.1,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_1_crate_1_0",
+      "bounds": [
+        16.955,
+        17.025,
+        17.805,
+        17.975
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_1_crate_1_1",
+      "bounds": [
+        18.075,
+        17.025,
+        18.925,
+        17.975
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_1_crate_1_2",
+      "bounds": [
+        19.195,
+        17.025,
+        20.045,
+        17.975
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_1_shelf_2",
+      "bounds": [
+        16.75,
+        16.85,
+        20.25,
+        18.15
+      ],
+      "z_min": 1.8499999999999999,
+      "z_max": 1.95,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_1_crate_2_0",
+      "bounds": [
+        16.955,
+        17.025,
+        17.805,
+        17.975
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_1_crate_2_1",
+      "bounds": [
+        18.075,
+        17.025,
+        18.925,
+        17.975
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_1_crate_2_2",
+      "bounds": [
+        19.195,
+        17.025,
+        20.045,
+        17.975
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_2_upright_-1.7_-0.6",
+      "bounds": [
+        25.75,
+        16.849999999999998,
+        25.85,
+        16.95
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_2_upright_-1.7_0.6",
+      "bounds": [
+        25.75,
+        18.05,
+        25.85,
+        18.150000000000002
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_2_upright_1.7_-0.6",
+      "bounds": [
+        29.15,
+        16.849999999999998,
+        29.25,
+        16.95
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_2_upright_1.7_0.6",
+      "bounds": [
+        29.15,
+        18.05,
+        29.25,
+        18.150000000000002
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_2_shelf_0",
+      "bounds": [
+        25.75,
+        16.85,
+        29.25,
+        18.15
+      ],
+      "z_min": 0.15000000000000002,
+      "z_max": 0.25,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_2_crate_0_0",
+      "bounds": [
+        25.955,
+        17.025,
+        26.805,
+        17.975
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_2_crate_0_1",
+      "bounds": [
+        27.075,
+        17.025,
+        27.925,
+        17.975
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_2_crate_0_2",
+      "bounds": [
+        28.195,
+        17.025,
+        29.045,
+        17.975
+      ],
+      "z_min": 0.245,
+      "z_max": 0.795,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_2_shelf_1",
+      "bounds": [
+        25.75,
+        16.85,
+        29.25,
+        18.15
+      ],
+      "z_min": 1.0,
+      "z_max": 1.1,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_2_crate_1_0",
+      "bounds": [
+        25.955,
+        17.025,
+        26.805,
+        17.975
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_2_crate_1_1",
+      "bounds": [
+        27.075,
+        17.025,
+        27.925,
+        17.975
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_2_crate_1_2",
+      "bounds": [
+        28.195,
+        17.025,
+        29.045,
+        17.975
+      ],
+      "z_min": 1.0950000000000002,
+      "z_max": 1.645,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_2_shelf_2",
+      "bounds": [
+        25.75,
+        16.85,
+        29.25,
+        18.15
+      ],
+      "z_min": 1.8499999999999999,
+      "z_max": 1.95,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_2_crate_2_0",
+      "bounds": [
+        25.955,
+        17.025,
+        26.805,
+        17.975
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_2_crate_2_1",
+      "bounds": [
+        27.075,
+        17.025,
+        27.925,
+        17.975
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_rack_1_2_crate_2_2",
+      "bounds": [
+        28.195,
+        17.025,
+        29.045,
+        17.975
+      ],
+      "z_min": 1.9449999999999998,
+      "z_max": 2.4949999999999997,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_pallet_0",
+      "bounds": [
+        3.8000000000000003,
+        18.4,
+        5.0,
+        19.6
+      ],
+      "z_min": 0.0,
+      "z_max": 0.16,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_load_0",
+      "bounds": [
+        3.9000000000000004,
+        18.5,
+        4.9,
+        19.5
+      ],
+      "z_min": 0.08000000000000007,
+      "z_max": 1.02,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_pallet_1",
+      "bounds": [
+        12.700000000000001,
+        18.4,
+        13.9,
+        19.6
+      ],
+      "z_min": 0.0,
+      "z_max": 0.16,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_load_1",
+      "bounds": [
+        12.8,
+        18.5,
+        13.8,
+        19.5
+      ],
+      "z_min": 0.08000000000000007,
+      "z_max": 1.02,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_pallet_2",
+      "bounds": [
+        21.7,
+        18.4,
+        22.900000000000002,
+        19.6
+      ],
+      "z_min": 0.0,
+      "z_max": 0.16,
+      "shape": "box"
+    },
+    {
+      "name": "room_4_4_load_2",
+      "bounds": [
+        21.8,
+        18.5,
+        22.8,
+        19.5
+      ],
+      "z_min": 0.08000000000000007,
+      "z_max": 1.02,
+      "shape": "box"
+    },
+    {
+      "name": "spine_planter_0_pot",
+      "bounds": [
+        1.725,
+        -18.275,
+        2.275,
+        -17.725
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5,
+      "shape": "cylinder"
+    },
+    {
+      "name": "spine_planter_0_leaf",
+      "bounds": [
+        1.6,
+        -18.4,
+        2.4,
+        -17.6
+      ],
+      "z_min": 0.47500000000000003,
+      "z_max": 1.125,
+      "shape": "cylinder"
+    },
+    {
+      "name": "spine_planter_1_pot",
+      "bounds": [
+        1.725,
+        -14.275,
+        2.275,
+        -13.725
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5,
+      "shape": "cylinder"
+    },
+    {
+      "name": "spine_planter_1_leaf",
+      "bounds": [
+        1.6,
+        -14.4,
+        2.4,
+        -13.6
+      ],
+      "z_min": 0.47500000000000003,
+      "z_max": 1.125,
+      "shape": "cylinder"
+    },
+    {
+      "name": "spine_planter_2_pot",
+      "bounds": [
+        1.725,
+        13.725,
+        2.275,
+        14.275
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5,
+      "shape": "cylinder"
+    },
+    {
+      "name": "spine_planter_2_leaf",
+      "bounds": [
+        1.6,
+        13.6,
+        2.4,
+        14.4
+      ],
+      "z_min": 0.47500000000000003,
+      "z_max": 1.125,
+      "shape": "cylinder"
+    },
+    {
+      "name": "spine_planter_3_pot",
+      "bounds": [
+        1.725,
+        17.725,
+        2.275,
+        18.275
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5,
+      "shape": "cylinder"
+    },
+    {
+      "name": "spine_planter_3_leaf",
+      "bounds": [
+        1.6,
+        17.6,
+        2.4,
+        18.4
+      ],
+      "z_min": 0.47500000000000003,
+      "z_max": 1.125,
+      "shape": "cylinder"
+    },
+    {
+      "name": "corridor_bench_0",
+      "bounds": [
+        -27.9,
+        1.5,
+        -26.1,
+        2.0
+      ],
+      "z_min": 0.32,
+      "z_max": 0.44,
+      "shape": "box"
+    },
+    {
+      "name": "corridor_bench_0_leg_-0.6",
+      "bounds": [
+        -27.66,
+        1.55,
+        -27.540000000000003,
+        1.95
+      ],
+      "z_min": 0.0,
+      "z_max": 0.34,
+      "shape": "box"
+    },
+    {
+      "name": "corridor_bench_0_leg_0.6",
+      "bounds": [
+        -26.459999999999997,
+        1.55,
+        -26.34,
+        1.95
+      ],
+      "z_min": 0.0,
+      "z_max": 0.34,
+      "shape": "box"
+    },
+    {
+      "name": "corridor_bench_1",
+      "bounds": [
+        -18.9,
+        1.5,
+        -17.1,
+        2.0
+      ],
+      "z_min": 0.32,
+      "z_max": 0.44,
+      "shape": "box"
+    },
+    {
+      "name": "corridor_bench_1_leg_-0.6",
+      "bounds": [
+        -18.66,
+        1.55,
+        -18.540000000000003,
+        1.95
+      ],
+      "z_min": 0.0,
+      "z_max": 0.34,
+      "shape": "box"
+    },
+    {
+      "name": "corridor_bench_1_leg_0.6",
+      "bounds": [
+        -17.459999999999997,
+        1.55,
+        -17.34,
+        1.95
+      ],
+      "z_min": 0.0,
+      "z_max": 0.34,
+      "shape": "box"
+    },
+    {
+      "name": "corridor_bench_2",
+      "bounds": [
+        -9.9,
+        1.5,
+        -8.1,
+        2.0
+      ],
+      "z_min": 0.32,
+      "z_max": 0.44,
+      "shape": "box"
+    },
+    {
+      "name": "corridor_bench_2_leg_-0.6",
+      "bounds": [
+        -9.66,
+        1.55,
+        -9.54,
+        1.95
+      ],
+      "z_min": 0.0,
+      "z_max": 0.34,
+      "shape": "box"
+    },
+    {
+      "name": "corridor_bench_2_leg_0.6",
+      "bounds": [
+        -8.46,
+        1.55,
+        -8.34,
+        1.95
+      ],
+      "z_min": 0.0,
+      "z_max": 0.34,
+      "shape": "box"
+    },
+    {
+      "name": "corridor_bench_3",
+      "bounds": [
+        8.1,
+        1.5,
+        9.9,
+        2.0
+      ],
+      "z_min": 0.32,
+      "z_max": 0.44,
+      "shape": "box"
+    },
+    {
+      "name": "corridor_bench_3_leg_-0.6",
+      "bounds": [
+        8.34,
+        1.55,
+        8.46,
+        1.95
+      ],
+      "z_min": 0.0,
+      "z_max": 0.34,
+      "shape": "box"
+    },
+    {
+      "name": "corridor_bench_3_leg_0.6",
+      "bounds": [
+        9.54,
+        1.55,
+        9.66,
+        1.95
+      ],
+      "z_min": 0.0,
+      "z_max": 0.34,
+      "shape": "box"
+    },
+    {
+      "name": "corridor_bench_4",
+      "bounds": [
+        17.1,
+        1.5,
+        18.9,
+        2.0
+      ],
+      "z_min": 0.32,
+      "z_max": 0.44,
+      "shape": "box"
+    },
+    {
+      "name": "corridor_bench_4_leg_-0.6",
+      "bounds": [
+        17.34,
+        1.55,
+        17.459999999999997,
+        1.95
+      ],
+      "z_min": 0.0,
+      "z_max": 0.34,
+      "shape": "box"
+    },
+    {
+      "name": "corridor_bench_4_leg_0.6",
+      "bounds": [
+        18.540000000000003,
+        1.55,
+        18.66,
+        1.95
+      ],
+      "z_min": 0.0,
+      "z_max": 0.34,
+      "shape": "box"
+    },
+    {
+      "name": "corridor_bench_5",
+      "bounds": [
+        26.1,
+        1.5,
+        27.9,
+        2.0
+      ],
+      "z_min": 0.32,
+      "z_max": 0.44,
+      "shape": "box"
+    },
+    {
+      "name": "corridor_bench_5_leg_-0.6",
+      "bounds": [
+        26.34,
+        1.55,
+        26.459999999999997,
+        1.95
+      ],
+      "z_min": 0.0,
+      "z_max": 0.34,
+      "shape": "box"
+    },
+    {
+      "name": "corridor_bench_5_leg_0.6",
+      "bounds": [
+        27.540000000000003,
+        1.55,
+        27.66,
+        1.95
+      ],
+      "z_min": 0.0,
+      "z_max": 0.34,
+      "shape": "box"
+    },
+    {
+      "name": "welcome_display",
+      "bounds": [
+        3.1,
+        -2.075,
+        4.9,
+        -1.425
+      ],
+      "z_min": 0.0,
+      "z_max": 0.52,
+      "shape": "asset_aabb",
+      "dynamic": false
+    },
+    {
+      "name": "welcome_beacon",
+      "bounds": [
+        2.01,
+        -1.925,
+        2.59,
+        -1.4749999999999999
+      ],
+      "z_min": 0.0,
+      "z_max": 1.3499999999999999,
+      "shape": "asset_aabb",
+      "dynamic": false
+    },
+    {
+      "name": "red_push_box",
+      "bounds": [
+        3.2199999999999998,
+        0.6200000000000001,
+        3.58,
+        0.98
+      ],
+      "z_min": 0.015,
+      "z_max": 0.375,
+      "shape": "asset_aabb",
+      "dynamic": true
+    },
+    {
+      "name": "blue_push_box",
+      "bounds": [
+        4.82,
+        0.6200000000000001,
+        5.18,
+        0.98
+      ],
+      "z_min": 0.015,
+      "z_max": 0.375,
+      "shape": "asset_aabb",
+      "dynamic": true
+    },
+    {
+      "name": "push_cracker_box",
+      "bounds": [
+        1.8359438031908306,
+        -0.7223778009422707,
+        2.1640561968091694,
+        -0.5776221990577294
+      ],
+      "z_min": 0.015,
+      "z_max": 0.44926629900932313,
+      "shape": "asset_aabb",
+      "dynamic": true
+    },
+    {
+      "name": "display_cracker",
+      "bounds": [
+        3.2679719015954154,
+        -1.7861889004711353,
+        3.432028098404585,
+        -1.7138110995288647
+      ],
+      "z_min": 0.53,
+      "z_max": 0.7471331495046616,
+      "shape": "asset_aabb",
+      "dynamic": true
+    },
+    {
+      "name": "display_mustard",
+      "bounds": [
+        3.6504891708493235,
+        -1.7801456898450851,
+        3.749510829150677,
+        -1.7198543101549149
+      ],
+      "z_min": 0.53,
+      "z_max": 0.7255301612615586,
+      "shape": "asset_aabb",
+      "dynamic": true
+    },
+    {
+      "name": "display_soup",
+      "bounds": [
+        3.965427201241255,
+        -1.7845726497471333,
+        4.034572798758745,
+        -1.7154273502528667
+      ],
+      "z_min": 0.53,
+      "z_max": 0.6325174632668495,
+      "shape": "asset_aabb",
+      "dynamic": true
+    },
+    {
+      "name": "display_banana",
+      "bounds": [
+        4.264802589267492,
+        -1.8493918925523758,
+        4.3351974107325075,
+        -1.6506081074476242
+      ],
+      "z_min": 0.53,
+      "z_max": 0.5677495996654034,
+      "shape": "asset_aabb",
+      "dynamic": true
+    },
+    {
+      "name": "display_mug",
+      "bounds": [
+        4.596512300521136,
+        -1.7974542006850243,
+        4.703487699478865,
+        -1.7025457993149757
+      ],
+      "z_min": 0.53,
+      "z_max": 0.6114556181430817,
+      "shape": "asset_aabb",
+      "dynamic": true
+    },
+    {
+      "name": "cafeteria_mustard",
+      "bounds": [
+        14.950489170849323,
+        -16.030145689845085,
+        15.049510829150677,
+        -15.969854310154915
+      ],
+      "z_min": 0.45,
+      "z_max": 0.6455301612615585,
+      "shape": "asset_aabb",
+      "dynamic": true
+    },
+    {
+      "name": "reception_mug",
+      "bounds": [
+        -9.053487699478865,
+        -5.797454200685024,
+        -8.946512300521135,
+        -5.702545799314976
+      ],
+      "z_min": 0.45,
+      "z_max": 0.5314556181430816,
+      "shape": "asset_aabb",
+      "dynamic": true
+    },
+    {
+      "name": "warehouse_cracker",
+      "bounds": [
+        12.035943803190829,
+        15.92762219905773,
+        12.36405619680917,
+        16.07237780094227
+      ],
+      "z_min": 0.015,
+      "z_max": 0.44926629900932313,
+      "shape": "asset_aabb",
+      "dynamic": true
+    },
+    {
+      "name": "interactive_drawer_cabinet",
+      "bounds": [
+        5.880000000000001,
+        -2.075,
+        6.92,
+        -1.3875
+      ],
+      "z_min": 0.015,
+      "z_max": 1.065,
+      "shape": "asset_aabb",
+      "dynamic": true
+    },
+    {
+      "name": "ms_cartpole",
+      "bounds": [
+        14.125,
+        -8.325,
+        18.275,
+        -7.675
+      ],
+      "z_min": 0.015,
+      "z_max": 2.06,
+      "shape": "asset_aabb",
+      "dynamic": true
+    }
+  ],
+  "generated_models": 876,
+  "props": [
+    {
+      "name": "welcome_display",
+      "model": "yellow_display_table",
+      "pose": [
+        4,
+        -1.75,
+        0,
+        0,
+        0,
+        0
+      ],
+      "label": "\u9ec4\u8272\u9053\u5177\u5c55\u793a\u684c",
+      "kind": "static",
+      "bounds": [
+        3.1,
+        -2.075,
+        4.9,
+        -1.425
+      ],
+      "z_min": 0.0,
+      "z_max": 0.52
+    },
+    {
+      "name": "welcome_beacon",
+      "model": "cyan_beacon",
+      "pose": [
+        2.3,
+        -1.7,
+        0,
+        0,
+        0,
+        0
+      ],
+      "label": "\u9752\u8272\u4ea4\u4e92\u533a\u8def\u6807",
+      "kind": "static",
+      "bounds": [
+        2.01,
+        -1.925,
+        2.59,
+        -1.4749999999999999
+      ],
+      "z_min": 0.0,
+      "z_max": 1.3499999999999999
+    },
+    {
+      "name": "red_push_box",
+      "model": "red_push_box",
+      "pose": [
+        3.4,
+        0.8,
+        0.015,
+        0,
+        0,
+        0
+      ],
+      "label": "\u767d\u8272\u5341\u5b57\u7ea2\u63a8\u7bb1",
+      "kind": "rigid",
+      "bounds": [
+        3.2199999999999998,
+        0.6200000000000001,
+        3.58,
+        0.98
+      ],
+      "z_min": 0.015,
+      "z_max": 0.375
+    },
+    {
+      "name": "blue_push_box",
+      "model": "blue_push_box",
+      "pose": [
+        5.0,
+        0.8,
+        0.015,
+        0,
+        0,
+        0
+      ],
+      "label": "\u767d\u8272\u5341\u5b57\u84dd\u63a8\u7bb1",
+      "kind": "rigid",
+      "bounds": [
+        4.82,
+        0.6200000000000001,
+        5.18,
+        0.98
+      ],
+      "z_min": 0.015,
+      "z_max": 0.375
+    },
+    {
+      "name": "push_cracker_box",
+      "model": "ms_ycb_cracker_box_large",
+      "pose": [
+        2.0,
+        -0.65,
+        0.015,
+        0,
+        0,
+        1.57079632679
+      ],
+      "label": "\u7ea2\u8272\u997c\u5e72\u76d2\uff082\u500d\u5c55\u793a\u5c3a\u5bf8\uff09",
+      "kind": "rigid",
+      "bounds": [
+        1.8359438031908306,
+        -0.7223778009422707,
+        2.1640561968091694,
+        -0.5776221990577294
+      ],
+      "z_min": 0.015,
+      "z_max": 0.44926629900932313
+    },
+    {
+      "name": "display_cracker",
+      "model": "ms_ycb_cracker_box",
+      "pose": [
+        3.35,
+        -1.75,
+        0.53,
+        0,
+        0,
+        1.57079632679
+      ],
+      "label": "\u7ea2\u8272\u997c\u5e72\u76d2",
+      "kind": "rigid",
+      "bounds": [
+        3.2679719015954154,
+        -1.7861889004711353,
+        3.432028098404585,
+        -1.7138110995288647
+      ],
+      "z_min": 0.53,
+      "z_max": 0.7471331495046616
+    },
+    {
+      "name": "display_mustard",
+      "model": "ms_ycb_mustard_bottle",
+      "pose": [
+        3.7,
+        -1.75,
+        0.53,
+        0,
+        0,
+        0
+      ],
+      "label": "\u9ec4\u8272\u82a5\u672b\u74f6",
+      "kind": "rigid",
+      "bounds": [
+        3.6504891708493235,
+        -1.7801456898450851,
+        3.749510829150677,
+        -1.7198543101549149
+      ],
+      "z_min": 0.53,
+      "z_max": 0.7255301612615586
+    },
+    {
+      "name": "display_soup",
+      "model": "ms_ycb_tomato_soup_can",
+      "pose": [
+        4,
+        -1.75,
+        0.53,
+        0,
+        0,
+        0
+      ],
+      "label": "\u7ea2\u767d\u756a\u8304\u6c64\u7f50",
+      "kind": "rigid",
+      "bounds": [
+        3.965427201241255,
+        -1.7845726497471333,
+        4.034572798758745,
+        -1.7154273502528667
+      ],
+      "z_min": 0.53,
+      "z_max": 0.6325174632668495
+    },
+    {
+      "name": "display_banana",
+      "model": "ms_ycb_banana",
+      "pose": [
+        4.3,
+        -1.75,
+        0.53,
+        0,
+        0,
+        0
+      ],
+      "label": "\u9ec4\u8272\u9999\u8549",
+      "kind": "rigid",
+      "bounds": [
+        4.264802589267492,
+        -1.8493918925523758,
+        4.3351974107325075,
+        -1.6506081074476242
+      ],
+      "z_min": 0.53,
+      "z_max": 0.5677495996654034
+    },
+    {
+      "name": "display_mug",
+      "model": "ms_ycb_mug",
+      "pose": [
+        4.65,
+        -1.75,
+        0.53,
+        0,
+        0,
+        0
+      ],
+      "label": "\u5e26\u628a\u624b\u9a6c\u514b\u676f",
+      "kind": "rigid",
+      "bounds": [
+        4.596512300521136,
+        -1.7974542006850243,
+        4.703487699478865,
+        -1.7025457993149757
+      ],
+      "z_min": 0.53,
+      "z_max": 0.6114556181430817
+    },
+    {
+      "name": "cafeteria_mustard",
+      "model": "ms_ycb_mustard_bottle",
+      "pose": [
+        15,
+        -16,
+        0.45,
+        0,
+        0,
+        0
+      ],
+      "label": "\u9910\u5385\u684c\u4e0a\u9ec4\u8272\u82a5\u672b\u74f6",
+      "kind": "rigid",
+      "bounds": [
+        14.950489170849323,
+        -16.030145689845085,
+        15.049510829150677,
+        -15.969854310154915
+      ],
+      "z_min": 0.45,
+      "z_max": 0.6455301612615585
+    },
+    {
+      "name": "reception_mug",
+      "model": "ms_ycb_mug",
+      "pose": [
+        -9,
+        -5.75,
+        0.45,
+        0,
+        0,
+        0
+      ],
+      "label": "\u63a5\u5f85\u533a\u684c\u4e0a\u9a6c\u514b\u676f",
+      "kind": "rigid",
+      "bounds": [
+        -9.053487699478865,
+        -5.797454200685024,
+        -8.946512300521135,
+        -5.702545799314976
+      ],
+      "z_min": 0.45,
+      "z_max": 0.5314556181430816
+    },
+    {
+      "name": "warehouse_cracker",
+      "model": "ms_ycb_cracker_box_large",
+      "pose": [
+        12.2,
+        16,
+        0.015,
+        0,
+        0,
+        1.57079632679
+      ],
+      "label": "\u4ed3\u5e93\u7ea2\u8272\u997c\u5e72\u76d2",
+      "kind": "rigid",
+      "bounds": [
+        12.035943803190829,
+        15.92762219905773,
+        12.36405619680917,
+        16.07237780094227
+      ],
+      "z_min": 0.015,
+      "z_max": 0.44926629900932313
+    },
+    {
+      "name": "interactive_drawer_cabinet",
+      "model": "interactive_drawer_cabinet",
+      "pose": [
+        6.4,
+        -1.75,
+        0.015,
+        0,
+        0,
+        3.141592653589793
+      ],
+      "label": "\u9752\u8272\u67dc\u4f53\u6a59\u8272\u53ef\u62c9\u62bd\u5c49",
+      "kind": "articulated",
+      "bounds": [
+        5.880000000000001,
+        -2.075,
+        6.92,
+        -1.3875
+      ],
+      "z_min": 0.015,
+      "z_max": 1.065
+    },
+    {
+      "name": "ms_cartpole",
+      "model": "ms_cartpole",
+      "pose": [
+        16.2,
+        -8.0,
+        0.015,
+        0,
+        0,
+        0
+      ],
+      "label": "\u9752\u8272\u6ed1\u53f0\u6a59\u8272\u6446\u6746\u5b9e\u9a8c\u53f0",
+      "kind": "articulated",
+      "bounds": [
+        14.125,
+        -8.325,
+        18.275,
+        -7.675
+      ],
+      "z_min": 0.015,
+      "z_max": 2.06
+    }
+  ],
+  "notes": [
+    "All collision boxes are axis aligned.",
+    "Door lintels above 2.5 m must be ignored by ground navigation.",
+    "Roof intentionally omitted for inspection; room walls remain 3 m tall."
+  ]
+}

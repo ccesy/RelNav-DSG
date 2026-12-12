@@ -1,0 +1,52 @@
+{
+  "asset_id": "011_banana",
+  "model_name": "ms_ycb_banana",
+  "label": "Yellow curved banana",
+  "dataset": "ManiSkill2 YCB",
+  "source_url": "https://huggingface.co/datasets/haosulab/ManiSkill2/resolve/main/data/mani_skill2_ycb.zip",
+  "archive_sha256": "1551724fd1ac7bad9807ebcf46dd4a788caed5c9499c1225b9bfa080ffbefcb3",
+  "license": "CC-BY-NC-4.0",
+  "scale": 1.0,
+  "mass_kg": 0.12,
+  "mass_note": "Approximate interaction mass chosen for simulation; not calibrated real object mass.",
+  "bounds": [
+    [
+      -0.035197410732507706,
+      -0.0993918925523758,
+      0.0
+    ],
+    [
+      0.035197410732507706,
+      0.0993918925523758,
+      0.037749599665403366
+    ]
+  ],
+  "size_m": [
+    0.07039482146501541,
+    0.1987837851047516,
+    0.037749599665403366
+  ],
+  "origin": "XY centered; lowest mesh/collision point is local Z=0",
+  "center_of_mass_m": [
+    -0.004141151756385216,
+    -0.002435999339460558,
+    0.01742129797482386
+  ],
+  "source_mesh_offset_m": [
+    -0.0,
+    -0.0,
+    0.018874799832701683
+  ],
+  "collision_parts": 3,
+  "collision_faces": 3722,
+  "skipped_degenerate_faces": 0,
+  "conversion": "Original visual OBJ/MTL/PNG retained; visual.obj adds generated normals for Ogre2 compatibility, retaining UVs with uniquely named materials/textures. Each connected collision PLY part is convex-hulled and exported separately as STL. Inertia from the compound convex geometry normalized to nominal mass. Oversized variant scales all geometry by 2.",
+  "source_file_sha256": {
+    "material_0.png": "4eca47d1cc60e0c7ee0570ef89b31b5fcc08458799996403f94b9dad824c8d63",
+    "material_0.mtl": "a1fb81bded71d9fe3364ad73d0cac79b989aac3788a705f342af64fe3ca2438a",
+    "texture_map.png": "4eca47d1cc60e0c7ee0570ef89b31b5fcc08458799996403f94b9dad824c8d63",
+    "collision.ply": "1b417ea72eb730abc5ea0adbe16f6f9f3523dd37fd8aa4cceff3eec9d0b246c5",
+    "textured.obj": "86b70980d43648d138a8b4a3eb196648c0bec138863c5ee17360f6267570c346",
+    "textured.mtl": "24df6d9fd8366665821941bde13d9e4226d570193608ba4c9e4111b2908b8ec5"
+  }
+}

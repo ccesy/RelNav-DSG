@@ -1,0 +1,36 @@
+{
+  "package": "indoor_go2",
+  "xacro": "urdf/go2.urdf.xacro",
+  "spawn": "URDF via ros_gz_sim create -topic /robot_description",
+  "base_frame": "base_link",
+  "standing_torso_height_m": 0.3188,
+  "spawn_z_recommended": 0.34,
+  "z_semantics": "Root launch should add standing_torso_height_m to requested ground clearance z",
+  "mesh_root_arg": "file://$(find indoor_go2)/meshes",
+  "camera_macro_arg": "$(find indoor_go2)/urdf/d435i.xacro",
+  "joint_coordinate": "reported joint q=0 at stand; original/hardware q = q + offset",
+  "offsets": {
+    "FL_hip_joint": 0.0,
+    "FL_thigh_joint": 0.8,
+    "FL_calf_joint": -1.6,
+    "FR_hip_joint": 0.0,
+    "FR_thigh_joint": 0.8,
+    "FR_calf_joint": -1.6,
+    "RL_hip_joint": 0.0,
+    "RL_thigh_joint": 0.8,
+    "RL_calf_joint": -1.6,
+    "RR_hip_joint": 0.0,
+    "RR_thigh_joint": 0.8,
+    "RR_calf_joint": -1.6
+  },
+  "interfaces": {
+    "joint_states": "/go2/joint_states",
+    "odom": "/go2/odom",
+    "tf": "/go2/tf",
+    "commands": "/go2/joints/<joint>/cmd_pos"
+  },
+  "walking": true,
+  "walking_enable_arg": "locomotion:=true",
+  "velocity_command": "/cmd_vel",
+  "velocity_policy_provenance": "assets/velocity_policy_provenance.json"
+}

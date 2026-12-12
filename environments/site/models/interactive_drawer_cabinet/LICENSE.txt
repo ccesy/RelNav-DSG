@@ -1,0 +1,3 @@
+Original geometry and generated SDF: this project. Licensed under Apache-2.0.
+https://www.apache.org/licenses/LICENSE-2.0
+This model is NOT PartNet-Mobility and contains no restricted PartNet assets.

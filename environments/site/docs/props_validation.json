@@ -1,0 +1,85 @@
+{
+  "date": "2026-11-27",
+  "runtime": "Gazebo Fortress 6.18, DART, Ogre2, ROS 2 Humble",
+  "world_models": 876,
+  "prop_instances": 15,
+  "rooms_reachable": 22,
+  "imported_asset_validation": true,
+  "physical_push": {
+    "target": "ms_ycb_cracker_box_large",
+    "before": [
+      -3.7931937308445424e-12,
+      9.45490827727143e-13,
+      -0.000598727521191006
+    ],
+    "after": [
+      0.29473279902623833,
+      5.212972043001395e-07,
+      -6.141167137448202e-05
+    ],
+    "displacement_m": 0.29473279903049254
+  },
+  "joint_checks": [
+    {
+      "name": "interactive_drawer_cabinet",
+      "joint": "drawer_slide",
+      "command_topic": "/props/cabinet/cmd_pos",
+      "state_topic": "/props/cabinet/joint_states",
+      "lower": 0.0,
+      "upper": 0.38,
+      "initial": 0.0,
+      "open_target": 0.24700000000000003,
+      "opened": 0.2288868260036165,
+      "limit_position": 0.3800000000010755,
+      "closed": 0.01203819616123578
+    },
+    {
+      "name": "ms_cartpole",
+      "joint": "slider",
+      "command_topic": "/props/cartpole/slide_cmd",
+      "state_topic": "/props/cartpole/joint_states",
+      "lower": -1.8,
+      "upper": 1.8,
+      "initial": 0.0,
+      "open_target": 0.5400000000000003,
+      "opened": 0.5357068955765797,
+      "limit_position": 1.8000000000044314,
+      "closed": 0.0035984606779839567
+    },
+    {
+      "name": "ms_cartpole",
+      "joint": "hinge_1",
+      "command_topic": "/props/cartpole/hinge_cmd",
+      "state_topic": "/props/cartpole/joint_states",
+      "lower": -1.2,
+      "upper": 1.2,
+      "initial": -0.003572805694526357,
+      "open_target": 0.3600000000000001,
+      "opened": 0.35328392861970087,
+      "limit_position": 1.2000000000283644,
+      "closed": 0.01193997414719985
+    }
+  ],
+  "full_world_sensor_smoke_passed": true,
+  "lidar_shape": [
+    720,
+    64
+  ],
+  "ros_drawer_control": {
+    "initial": {
+      "drawer_slide": 0.0
+    },
+    "opened": {
+      "drawer_slide": 0.2851444808846592
+    },
+    "closed": {
+      "drawer_slide": 0.01490579948732039
+    },
+    "ok": true
+  },
+  "limitations": [
+    "PartNet server unavailable; drawer cabinet is original; actual imported articulated model is ManiSkill CartPole.",
+    "Physical pushing tested using a contact pusher; no autonomous task planner tested.",
+    "Models use approximate masses and friction; not calibrated real-world dynamics."
+  ]
+}

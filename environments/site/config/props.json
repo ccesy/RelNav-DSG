@@ -1,0 +1,219 @@
+{
+  "schema_version": 1,
+  "notes": [
+    "Positions are initial ground truth for placement/evaluation; do not expose to a visual navigation agent.",
+    "Dynamic props can move; generated layout only describes initial poses."
+  ],
+  "props": [
+    {
+      "name": "welcome_display",
+      "model": "yellow_display_table",
+      "pose": [
+        4,
+        -1.75,
+        0,
+        0,
+        0,
+        0
+      ],
+      "label": "黄色道具展示桌",
+      "kind": "static"
+    },
+    {
+      "name": "welcome_beacon",
+      "model": "cyan_beacon",
+      "pose": [
+        2.3,
+        -1.7,
+        0,
+        0,
+        0,
+        0
+      ],
+      "label": "青色交互区路标",
+      "kind": "static"
+    },
+    {
+      "name": "red_push_box",
+      "model": "red_push_box",
+      "pose": [
+        3.4,
+        0.8,
+        0.015,
+        0,
+        0,
+        0
+      ],
+      "label": "白色十字红推箱",
+      "kind": "rigid"
+    },
+    {
+      "name": "blue_push_box",
+      "model": "blue_push_box",
+      "pose": [
+        5.0,
+        0.8,
+        0.015,
+        0,
+        0,
+        0
+      ],
+      "label": "白色十字蓝推箱",
+      "kind": "rigid"
+    },
+    {
+      "name": "push_cracker_box",
+      "model": "ms_ycb_cracker_box_large",
+      "pose": [
+        2.0,
+        -0.65,
+        0.015,
+        0,
+        0,
+        1.57079632679
+      ],
+      "label": "红色饼干盒（2倍展示尺寸）",
+      "kind": "rigid"
+    },
+    {
+      "name": "display_cracker",
+      "model": "ms_ycb_cracker_box",
+      "pose": [
+        3.35,
+        -1.75,
+        0.53,
+        0,
+        0,
+        1.57079632679
+      ],
+      "label": "红色饼干盒",
+      "kind": "rigid"
+    },
+    {
+      "name": "display_mustard",
+      "model": "ms_ycb_mustard_bottle",
+      "pose": [
+        3.7,
+        -1.75,
+        0.53,
+        0,
+        0,
+        0
+      ],
+      "label": "黄色芥末瓶",
+      "kind": "rigid"
+    },
+    {
+      "name": "display_soup",
+      "model": "ms_ycb_tomato_soup_can",
+      "pose": [
+        4,
+        -1.75,
+        0.53,
+        0,
+        0,
+        0
+      ],
+      "label": "红白番茄汤罐",
+      "kind": "rigid"
+    },
+    {
+      "name": "display_banana",
+      "model": "ms_ycb_banana",
+      "pose": [
+        4.3,
+        -1.75,
+        0.53,
+        0,
+        0,
+        0
+      ],
+      "label": "黄色香蕉",
+      "kind": "rigid"
+    },
+    {
+      "name": "display_mug",
+      "model": "ms_ycb_mug",
+      "pose": [
+        4.65,
+        -1.75,
+        0.53,
+        0,
+        0,
+        0
+      ],
+      "label": "带把手马克杯",
+      "kind": "rigid"
+    },
+    {
+      "name": "cafeteria_mustard",
+      "model": "ms_ycb_mustard_bottle",
+      "pose": [
+        15,
+        -16,
+        0.45,
+        0,
+        0,
+        0
+      ],
+      "label": "餐厅桌上黄色芥末瓶",
+      "kind": "rigid"
+    },
+    {
+      "name": "reception_mug",
+      "model": "ms_ycb_mug",
+      "pose": [
+        -9,
+        -5.75,
+        0.45,
+        0,
+        0,
+        0
+      ],
+      "label": "接待区桌上马克杯",
+      "kind": "rigid"
+    },
+    {
+      "name": "warehouse_cracker",
+      "model": "ms_ycb_cracker_box_large",
+      "pose": [
+        12.2,
+        16,
+        0.015,
+        0,
+        0,
+        1.57079632679
+      ],
+      "label": "仓库红色饼干盒",
+      "kind": "rigid"
+    },
+    {
+      "name": "interactive_drawer_cabinet",
+      "model": "interactive_drawer_cabinet",
+      "pose": [
+        6.4,
+        -1.75,
+        0.015,
+        0,
+        0,
+        3.141592653589793
+      ],
+      "label": "青色柜体橙色可拉抽屉",
+      "kind": "articulated"
+    },
+    {
+      "name": "ms_cartpole",
+      "model": "ms_cartpole",
+      "pose": [
+        16.2,
+        -8.0,
+        0.015,
+        0,
+        0,
+        0
+      ],
+      "label": "青色滑台橙色摆杆实验台",
+      "kind": "articulated"
+    }
+  ]
+}

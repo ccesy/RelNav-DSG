@@ -1,0 +1,53 @@
+{
+  "repository": "https://github.com/fan-ziqi/rl_sar",
+  "commit": "376d42c9b128f963ab08579762d5a216a976ce39",
+  "source_path": "policy/go2/robot_lab/policy.pt",
+  "source_sha256": "9f14cb95e74ac9e5e30954da0fc0c33eaa41e337852ebed19fcee869279ade0b",
+  "export": "TorchScript to ONNX opset 11, no weight/scale changes",
+  "onnx_sha256": "6272579de1cfed6e0870ac09b149194be8a465c75e3010ccc3e302abc73df6bc",
+  "observation_order": [
+    "body_ang_vel * 0.25",
+    "projected_gravity",
+    "command_vx_vy_wz",
+    "joint_q - default_q",
+    "joint_dq * 0.05",
+    "previous_action"
+  ],
+  "joint_order": [
+    "FR_hip_joint",
+    "FR_thigh_joint",
+    "FR_calf_joint",
+    "FL_hip_joint",
+    "FL_thigh_joint",
+    "FL_calf_joint",
+    "RR_hip_joint",
+    "RR_thigh_joint",
+    "RR_calf_joint",
+    "RL_hip_joint",
+    "RL_thigh_joint",
+    "RL_calf_joint"
+  ],
+  "policy_dt_s": 0.02,
+  "joint_kp": 20.0,
+  "joint_kd": 0.5,
+  "inference_validation": {
+    "samples": 100,
+    "max_abs_opencv_torch_difference": 1.1444092e-05
+  },
+  "license": "RL_SAR_LICENSE",
+  "joint_torque_limit_nm": [
+    23.5,
+    23.5,
+    23.5,
+    23.5,
+    23.5,
+    23.5,
+    23.5,
+    23.5,
+    23.5,
+    23.5,
+    23.5,
+    23.5
+  ],
+  "zero_command": "Existing standing reference q=0, kp=180, kd=5; clears previous action"
+}

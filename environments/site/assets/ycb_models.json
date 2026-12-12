@@ -1,0 +1,323 @@
+{
+  "source_url": "https://huggingface.co/datasets/haosulab/ManiSkill2/resolve/main/data/mani_skill2_ycb.zip",
+  "archive_sha256": "1551724fd1ac7bad9807ebcf46dd4a788caed5c9499c1225b9bfa080ffbefcb3",
+  "models": [
+    {
+      "asset_id": "003_cracker_box",
+      "model_name": "ms_ycb_cracker_box",
+      "label": "Red Cheez-It cracker box",
+      "dataset": "ManiSkill2 YCB",
+      "source_url": "https://huggingface.co/datasets/haosulab/ManiSkill2/resolve/main/data/mani_skill2_ycb.zip",
+      "archive_sha256": "1551724fd1ac7bad9807ebcf46dd4a788caed5c9499c1225b9bfa080ffbefcb3",
+      "license": "CC-BY-NC-4.0",
+      "scale": 1.0,
+      "mass_kg": 0.1,
+      "mass_note": "Approximate interaction mass chosen for simulation; not calibrated real object mass.",
+      "bounds": [
+        [
+          -0.03618890047073364,
+          -0.0820280984044075,
+          0.0
+        ],
+        [
+          0.03618890047073364,
+          0.0820280984044075,
+          0.21713314950466156
+        ]
+      ],
+      "size_m": [
+        0.07237780094146729,
+        0.164056196808815,
+        0.21713314950466156
+      ],
+      "origin": "XY centered; lowest mesh/collision point is local Z=0",
+      "center_of_mass_m": [
+        -0.0008395691247308043,
+        -7.053839429390626e-05,
+        0.10815528820628077
+      ],
+      "source_mesh_offset_m": [
+        -0.0,
+        -0.0,
+        0.10856656730175018
+      ],
+      "collision_parts": 1,
+      "collision_faces": 404,
+      "skipped_degenerate_faces": 0,
+      "conversion": "Original visual OBJ/MTL/PNG retained; visual.obj adds generated normals for Ogre2 compatibility, retaining UVs with uniquely named materials/textures. Each connected collision PLY part is convex-hulled and exported separately as STL. Inertia from the compound convex geometry normalized to nominal mass. Oversized variant scales all geometry by 2.",
+      "source_file_sha256": {
+        "material_0.png": "401484d0f9aa66784383844c4ff5a277c1aceecb1de542423f9ee075e06d21e1",
+        "material_0.mtl": "a1fb81bded71d9fe3364ad73d0cac79b989aac3788a705f342af64fe3ca2438a",
+        "texture_map.png": "401484d0f9aa66784383844c4ff5a277c1aceecb1de542423f9ee075e06d21e1",
+        "collision.ply": "06009b854a0d2a6ffe16471f885b57da8c965c425c82c68da73f86cd7a0a12ed",
+        "textured.obj": "00f0c7f4d4659efb14ba967ac676691b00d170da547be2990182918f20c6f99e",
+        "textured.mtl": "24df6d9fd8366665821941bde13d9e4226d570193608ba4c9e4111b2908b8ec5"
+      }
+    },
+    {
+      "asset_id": "005_tomato_soup_can",
+      "model_name": "ms_ycb_tomato_soup_can",
+      "label": "Red and white tomato soup can",
+      "dataset": "ManiSkill2 YCB",
+      "source_url": "https://huggingface.co/datasets/haosulab/ManiSkill2/resolve/main/data/mani_skill2_ycb.zip",
+      "archive_sha256": "1551724fd1ac7bad9807ebcf46dd4a788caed5c9499c1225b9bfa080ffbefcb3",
+      "license": "CC-BY-NC-4.0",
+      "scale": 1.0,
+      "mass_kg": 0.35,
+      "mass_note": "Approximate interaction mass chosen for simulation; not calibrated real object mass.",
+      "bounds": [
+        [
+          -0.034572798758745193,
+          -0.034572649747133255,
+          0.0
+        ],
+        [
+          0.034572798758745193,
+          0.034572649747133255,
+          0.10251746326684952
+        ]
+      ],
+      "size_m": [
+        0.06914559751749039,
+        0.06914529949426651,
+        0.10251746326684952
+      ],
+      "origin": "XY centered; lowest mesh/collision point is local Z=0",
+      "center_of_mass_m": [
+        -0.00014243390934449933,
+        3.31211861663739e-05,
+        0.05088848628667249
+      ],
+      "source_mesh_offset_m": [
+        -0.0,
+        -0.0,
+        0.05125873163342476
+      ],
+      "collision_parts": 6,
+      "collision_faces": 1700,
+      "skipped_degenerate_faces": 14,
+      "conversion": "Original visual OBJ/MTL/PNG retained; visual.obj adds generated normals for Ogre2 compatibility, retaining UVs with uniquely named materials/textures. Each connected collision PLY part is convex-hulled and exported separately as STL. Inertia from the compound convex geometry normalized to nominal mass. Oversized variant scales all geometry by 2.",
+      "source_file_sha256": {
+        "material_0.png": "ca727b8cd8ed9b14b40c191f8d2959711b0e0ee0ff06313cb093be2abb340a9f",
+        "material_0.mtl": "a1fb81bded71d9fe3364ad73d0cac79b989aac3788a705f342af64fe3ca2438a",
+        "texture_map.png": "ca727b8cd8ed9b14b40c191f8d2959711b0e0ee0ff06313cb093be2abb340a9f",
+        "collision.ply": "7d9f830c470d35a1b219cbb130c98730f2151dd783156e3d023d75bbd51de99a",
+        "textured.obj": "71dfa3f89dee830d087f46a633a73591e6a9a1a463bc47986a37f26c8827c59b",
+        "textured.mtl": "24df6d9fd8366665821941bde13d9e4226d570193608ba4c9e4111b2908b8ec5"
+      }
+    },
+    {
+      "asset_id": "006_mustard_bottle",
+      "model_name": "ms_ycb_mustard_bottle",
+      "label": "Yellow mustard bottle",
+      "dataset": "ManiSkill2 YCB",
+      "source_url": "https://huggingface.co/datasets/haosulab/ManiSkill2/resolve/main/data/mani_skill2_ycb.zip",
+      "archive_sha256": "1551724fd1ac7bad9807ebcf46dd4a788caed5c9499c1225b9bfa080ffbefcb3",
+      "license": "CC-BY-NC-4.0",
+      "scale": 1.0,
+      "mass_kg": 0.45,
+      "mass_note": "Approximate interaction mass chosen for simulation; not calibrated real object mass.",
+      "bounds": [
+        [
+          -0.04951082915067673,
+          -0.030145689845085144,
+          0.0
+        ],
+        [
+          0.04951082915067673,
+          0.030145689845085144,
+          0.19553016126155853
+        ]
+      ],
+      "size_m": [
+        0.09902165830135345,
+        0.06029137969017029,
+        0.19553016126155853
+      ],
+      "origin": "XY centered; lowest mesh/collision point is local Z=0",
+      "center_of_mass_m": [
+        0.00011382799431566551,
+        -4.596457300376713e-05,
+        0.08179765223023669
+      ],
+      "source_mesh_offset_m": [
+        -0.0,
+        -0.0,
+        0.09776508063077927
+      ],
+      "collision_parts": 1,
+      "collision_faces": 1096,
+      "skipped_degenerate_faces": 0,
+      "conversion": "Original visual OBJ/MTL/PNG retained; visual.obj adds generated normals for Ogre2 compatibility, retaining UVs with uniquely named materials/textures. Each connected collision PLY part is convex-hulled and exported separately as STL. Inertia from the compound convex geometry normalized to nominal mass. Oversized variant scales all geometry by 2.",
+      "source_file_sha256": {
+        "material_0.png": "fe6bfe64e470d14b8d1ad95127ef91e7c9aa319b7a73d8cb7598dfc094a84584",
+        "material_0.mtl": "a1fb81bded71d9fe3364ad73d0cac79b989aac3788a705f342af64fe3ca2438a",
+        "texture_map.png": "fe6bfe64e470d14b8d1ad95127ef91e7c9aa319b7a73d8cb7598dfc094a84584",
+        "collision.ply": "76c2aa02e08109b9fbe65634f3f0cb7021314a8ce1e781403af3606b4bdd77a8",
+        "textured.obj": "f13077f26b1fa22da09a5b55b0cad9b3c404922c860a98d0e4f3a70e9165e0ba",
+        "textured.mtl": "24df6d9fd8366665821941bde13d9e4226d570193608ba4c9e4111b2908b8ec5"
+      }
+    },
+    {
+      "asset_id": "011_banana",
+      "model_name": "ms_ycb_banana",
+      "label": "Yellow curved banana",
+      "dataset": "ManiSkill2 YCB",
+      "source_url": "https://huggingface.co/datasets/haosulab/ManiSkill2/resolve/main/data/mani_skill2_ycb.zip",
+      "archive_sha256": "1551724fd1ac7bad9807ebcf46dd4a788caed5c9499c1225b9bfa080ffbefcb3",
+      "license": "CC-BY-NC-4.0",
+      "scale": 1.0,
+      "mass_kg": 0.12,
+      "mass_note": "Approximate interaction mass chosen for simulation; not calibrated real object mass.",
+      "bounds": [
+        [
+          -0.035197410732507706,
+          -0.0993918925523758,
+          0.0
+        ],
+        [
+          0.035197410732507706,
+          0.0993918925523758,
+          0.037749599665403366
+        ]
+      ],
+      "size_m": [
+        0.07039482146501541,
+        0.1987837851047516,
+        0.037749599665403366
+      ],
+      "origin": "XY centered; lowest mesh/collision point is local Z=0",
+      "center_of_mass_m": [
+        -0.004141151756385216,
+        -0.002435999339460558,
+        0.01742129797482386
+      ],
+      "source_mesh_offset_m": [
+        -0.0,
+        -0.0,
+        0.018874799832701683
+      ],
+      "collision_parts": 3,
+      "collision_faces": 3722,
+      "skipped_degenerate_faces": 0,
+      "conversion": "Original visual OBJ/MTL/PNG retained; visual.obj adds generated normals for Ogre2 compatibility, retaining UVs with uniquely named materials/textures. Each connected collision PLY part is convex-hulled and exported separately as STL. Inertia from the compound convex geometry normalized to nominal mass. Oversized variant scales all geometry by 2.",
+      "source_file_sha256": {
+        "material_0.png": "4eca47d1cc60e0c7ee0570ef89b31b5fcc08458799996403f94b9dad824c8d63",
+        "material_0.mtl": "a1fb81bded71d9fe3364ad73d0cac79b989aac3788a705f342af64fe3ca2438a",
+        "texture_map.png": "4eca47d1cc60e0c7ee0570ef89b31b5fcc08458799996403f94b9dad824c8d63",
+        "collision.ply": "1b417ea72eb730abc5ea0adbe16f6f9f3523dd37fd8aa4cceff3eec9d0b246c5",
+        "textured.obj": "86b70980d43648d138a8b4a3eb196648c0bec138863c5ee17360f6267570c346",
+        "textured.mtl": "24df6d9fd8366665821941bde13d9e4226d570193608ba4c9e4111b2908b8ec5"
+      }
+    },
+    {
+      "asset_id": "025_mug",
+      "model_name": "ms_ycb_mug",
+      "label": "Black mug with red geometric print",
+      "dataset": "ManiSkill2 YCB",
+      "source_url": "https://huggingface.co/datasets/haosulab/ManiSkill2/resolve/main/data/mani_skill2_ycb.zip",
+      "archive_sha256": "1551724fd1ac7bad9807ebcf46dd4a788caed5c9499c1225b9bfa080ffbefcb3",
+      "license": "CC-BY-NC-4.0",
+      "scale": 1.0,
+      "mass_kg": 0.25,
+      "mass_note": "Approximate interaction mass chosen for simulation; not calibrated real object mass.",
+      "bounds": [
+        [
+          -0.05348769947886467,
+          -0.04745420068502426,
+          0.0
+        ],
+        [
+          0.05348769947886467,
+          0.04745420068502426,
+          0.08145561814308167
+        ]
+      ],
+      "size_m": [
+        0.10697539895772934,
+        0.09490840137004852,
+        0.08145561814308167
+      ],
+      "origin": "XY centered; lowest mesh/collision point is local Z=0",
+      "center_of_mass_m": [
+        -0.004161181871448369,
+        -0.0016136742795006811,
+        0.03552861498466285
+      ],
+      "source_mesh_offset_m": [
+        -0.0,
+        -0.0,
+        0.04072780907154083
+      ],
+      "collision_parts": 22,
+      "collision_faces": 4200,
+      "skipped_degenerate_faces": 22,
+      "conversion": "Original visual OBJ/MTL/PNG retained; visual.obj adds generated normals for Ogre2 compatibility, retaining UVs with uniquely named materials/textures. Each connected collision PLY part is convex-hulled and exported separately as STL. Inertia from the compound convex geometry normalized to nominal mass. Oversized variant scales all geometry by 2.",
+      "source_file_sha256": {
+        "material_0.png": "c8f1c93033e83d02949449d04c8f3280b5e5c5aefffde6e0cf05f6dae84086d0",
+        "material_0.mtl": "a1fb81bded71d9fe3364ad73d0cac79b989aac3788a705f342af64fe3ca2438a",
+        "texture_map.png": "c8f1c93033e83d02949449d04c8f3280b5e5c5aefffde6e0cf05f6dae84086d0",
+        "collision.ply": "4463144494176b3ca385a7927f3be39701bef2bcf741195800cc2967870e1788",
+        "textured.obj": "50ea3d7763c7f659804b7495ab38acf5396105fff2c83ced5f31e6f9359cb7aa",
+        "textured.mtl": "24df6d9fd8366665821941bde13d9e4226d570193608ba4c9e4111b2908b8ec5"
+      }
+    },
+    {
+      "asset_id": "003_cracker_box",
+      "model_name": "ms_ycb_cracker_box_large",
+      "label": "Oversized red cracker box for rover pushing",
+      "dataset": "ManiSkill2 YCB",
+      "source_url": "https://huggingface.co/datasets/haosulab/ManiSkill2/resolve/main/data/mani_skill2_ycb.zip",
+      "archive_sha256": "1551724fd1ac7bad9807ebcf46dd4a788caed5c9499c1225b9bfa080ffbefcb3",
+      "license": "CC-BY-NC-4.0",
+      "scale": 2.0,
+      "mass_kg": 0.8,
+      "mass_note": "Approximate interaction mass chosen for simulation; not calibrated real object mass.",
+      "bounds": [
+        [
+          -0.07237780094146729,
+          -0.164056196808815,
+          0.0
+        ],
+        [
+          0.07237780094146729,
+          0.164056196808815,
+          0.4342662990093231
+        ]
+      ],
+      "size_m": [
+        0.14475560188293457,
+        0.32811239361763,
+        0.4342662990093231
+      ],
+      "origin": "XY centered; lowest mesh/collision point is local Z=0",
+      "center_of_mass_m": [
+        -0.0016791382494616086,
+        -0.00014107678858781253,
+        0.21631057641256154
+      ],
+      "source_mesh_offset_m": [
+        -0.0,
+        -0.0,
+        0.21713313460350037
+      ],
+      "collision_parts": 1,
+      "collision_faces": 404,
+      "skipped_degenerate_faces": 0,
+      "conversion": "Original visual OBJ/MTL/PNG retained; visual.obj adds generated normals for Ogre2 compatibility, retaining UVs with uniquely named materials/textures. Each connected collision PLY part is convex-hulled and exported separately as STL. Inertia from the compound convex geometry normalized to nominal mass. Oversized variant scales all geometry by 2.",
+      "source_file_sha256": {
+        "material_0.png": "401484d0f9aa66784383844c4ff5a277c1aceecb1de542423f9ee075e06d21e1",
+        "material_0.mtl": "a1fb81bded71d9fe3364ad73d0cac79b989aac3788a705f342af64fe3ca2438a",
+        "texture_map.png": "401484d0f9aa66784383844c4ff5a277c1aceecb1de542423f9ee075e06d21e1",
+        "collision.ply": "06009b854a0d2a6ffe16471f885b57da8c965c425c82c68da73f86cd7a0a12ed",
+        "textured.obj": "00f0c7f4d4659efb14ba967ac676691b00d170da547be2990182918f20c6f99e",
+        "textured.mtl": "24df6d9fd8366665821941bde13d9e4226d570193608ba4c9e4111b2908b8ec5"
+      }
+    }
+  ],
+  "license": "CC-BY-NC-4.0",
+  "tool_versions": {
+    "trimesh": "4.5.3",
+    "numpy": "1.26.4"
+  }
+}

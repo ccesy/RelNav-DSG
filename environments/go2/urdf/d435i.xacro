@@ -1,0 +1,119 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- Functional D435i approximation for Fortress. Front is +X; the IR pair
+       has 50 mm baseline. Rendered depth is not computed by stereo matching. -->
+  <xacro:macro name="d435i_inertia" params="mass x y z">
+    <inertial>
+      <mass value="${mass}"/>
+      <inertia ixx="${mass*(y*y+z*z)/12}" ixy="0" ixz="0"
+               iyy="${mass*(x*x+z*z)/12}" iyz="0" izz="${mass*(x*x+y*y)/12}"/>
+    </inertial>
+  </xacro:macro>
+  <xacro:macro name="d435i_frame" params="name parent xyz:='0 0 0' rpy:='0 0 0'">
+    <link name="${name}"/>
+    <joint name="${name}_joint" type="fixed">
+      <parent link="${parent}"/><child link="${name}"/><origin xyz="${xyz}" rpy="${rpy}"/>
+    </joint>
+  </xacro:macro>
+  <xacro:macro name="d435i_infra" params="index side y baseline width height rate focal hfov">
+    <gazebo reference="camera_stereo_link">
+      <sensor name="d435i_infra${index}" type="camera">
+        <pose>0.016 ${y} 0 0 0 0</pose>
+        <topic>/go2/camera/${side}/image_raw</topic>
+        <ignition_frame_id>camera_infra${index}_optical_frame</ignition_frame_id>
+        <always_on>true</always_on><update_rate>${rate}</update_rate>
+        <camera>
+          <horizontal_fov>${hfov}</horizontal_fov>
+          <optical_frame_id>camera_infra${index}_optical_frame</optical_frame_id>
+          <camera_info_topic>/go2/camera/infra${index}/camera_info</camera_info_topic>
+          <image><width>${width}</width><height>${height}</height><format>L8</format></image>
+          <clip><near>0.1</near><far>30</far></clip>
+          <lens>
+            <intrinsics><fx>${focal}</fx><fy>${focal}</fy><cx>${float(width)/2}</cx><cy>${float(height)/2}</cy><s>0</s></intrinsics>
+            <projection><p_fx>${focal}</p_fx><p_fy>${focal}</p_fy><p_cx>${float(width)/2}</p_cx><p_cy>${float(height)/2}</p_cy><tx>${-focal*baseline}</tx><ty>0</ty></projection>
+          </lens>
+        </camera>
+      </sensor>
+    </gazebo>
+  </xacro:macro>
+  <!-- Official Go2 Head_upper is at x=0.285,z=0.01; the base visual ends
+       at x=0.331958. Put the eye bar on the forehead/front face: the rendered
+       viewpoints at x=0.343 lie ahead of that mesh, facing the world (+X). -->
+  <xacro:macro name="d435i" params="parent:=base_link xyz:='0.327 0 0.055' rpy:='0 0 0' width:=424 height:=240 rate:=15 imu_rate:=100">
+    <xacro:property name="d435i_hfov" value="${87*pi/180}"/>
+    <xacro:property name="d435i_focal" value="${float(width)/2/tan(d435i_hfov/2)}"/>
+    <material name="d435i_silver"><color rgba="0.70 0.75 0.78 1"/></material>
+    <material name="d435i_black"><color rgba="0.025 0.03 0.035 1"/></material>
+    <material name="d435i_glass"><color rgba="0.015 0.045 0.10 1"/></material>
+    <link name="camera_link">
+      <xacro:d435i_inertia mass="0.072" x="0.025" y="0.09" z="0.025"/>
+      <visual name="d435i_housing">
+        <geometry><box size="0.025 0.09 0.025"/></geometry><material name="d435i_silver"/>
+      </visual>
+      <collision name="d435i_housing_collision"><geometry><box size="0.025 0.09 0.025"/></geometry></collision>
+      <visual name="d435i_front_mask">
+        <origin xyz="0.013 0 0"/><geometry><box size="0.002 0.083 0.021"/></geometry><material name="d435i_black"/>
+      </visual>
+      <visual name="d435i_left_eye">
+        <origin xyz="0.015 0.025 0" rpy="0 ${pi/2} 0"/>
+        <geometry><cylinder radius="0.007" length="0.003"/></geometry><material name="d435i_glass"/>
+      </visual>
+      <visual name="d435i_right_eye">
+        <origin xyz="0.015 -0.025 0" rpy="0 ${pi/2} 0"/>
+        <geometry><cylinder radius="0.007" length="0.003"/></geometry><material name="d435i_glass"/>
+      </visual>
+      <visual name="d435i_color_lens">
+        <origin xyz="0.015 -0.009 0" rpy="0 ${pi/2} 0"/>
+        <geometry><cylinder radius="0.004" length="0.003"/></geometry><material name="d435i_glass"/>
+      </visual>
+      <visual name="d435i_mount">
+        <origin xyz="-0.022 0 -0.007"/><geometry><box size="0.025 0.055 0.011"/></geometry><material name="d435i_black"/>
+      </visual>
+    </link>
+    <joint name="camera_joint" type="fixed"><parent link="${parent}"/><child link="camera_link"/><origin xyz="${xyz}" rpy="${rpy}"/></joint>
+    <xacro:d435i_frame name="camera_color_frame" parent="camera_link" xyz="0.016 0 0"/>
+    <xacro:d435i_frame name="camera_color_optical_frame" parent="camera_color_frame" rpy="${-pi/2} 0 ${-pi/2}"/>
+    <xacro:d435i_frame name="camera_depth_frame" parent="camera_color_frame"/>
+    <xacro:d435i_frame name="camera_depth_optical_frame" parent="camera_color_optical_frame"/>
+    <xacro:d435i_frame name="camera_infra1_frame" parent="camera_link" xyz="0.016 0.025 0"/>
+    <xacro:d435i_frame name="camera_infra1_optical_frame" parent="camera_infra1_frame" rpy="${-pi/2} 0 ${-pi/2}"/>
+    <xacro:d435i_frame name="camera_infra2_frame" parent="camera_link" xyz="0.016 -0.025 0"/>
+    <xacro:d435i_frame name="camera_infra2_optical_frame" parent="camera_infra2_frame" rpy="${-pi/2} 0 ${-pi/2}"/>
+    <xacro:d435i_frame name="camera_imu_frame" parent="camera_link"/>
+    <!-- Preserve a physical link for the stereo pair. Fortress infers baselines
+         between cameras on one parent, so RGB-D must be on another parent. -->
+    <link name="camera_stereo_link"><xacro:d435i_inertia mass="0.001" x="0.01" y="0.05" z="0.01"/></link>
+    <joint name="camera_stereo_joint" type="fixed"><parent link="camera_link"/><child link="camera_stereo_link"/></joint>
+    <gazebo reference="camera_stereo_joint"><preserveFixedJoint>true</preserveFixedJoint></gazebo>
+    <gazebo reference="camera_link">
+      <sensor name="d435i_rgbd" type="rgbd_camera">
+        <pose>0.016 0 0 0 0 0</pose><topic>/go2/camera/rgbd</topic>
+        <ignition_frame_id>camera_color_optical_frame</ignition_frame_id>
+        <always_on>true</always_on><update_rate>${rate}</update_rate>
+        <camera>
+          <horizontal_fov>${d435i_hfov}</horizontal_fov><optical_frame_id>camera_color_optical_frame</optical_frame_id>
+          <image><width>${width}</width><height>${height}</height><format>R8G8B8</format></image>
+          <clip><near>0.1</near><far>30</far></clip><depth_camera><clip><near>0.2</near><far>10</far></clip></depth_camera>
+        </camera>
+      </sensor>
+      <sensor name="d435i_imu" type="imu">
+        <topic>/go2/camera/imu</topic><ignition_frame_id>camera_imu_frame</ignition_frame_id>
+        <always_on>true</always_on><update_rate>${imu_rate}</update_rate>
+        <imu>
+          <angular_velocity>
+            <x><noise type="gaussian"><mean>0</mean><stddev>0.0002</stddev></noise></x>
+            <y><noise type="gaussian"><mean>0</mean><stddev>0.0002</stddev></noise></y>
+            <z><noise type="gaussian"><mean>0</mean><stddev>0.0002</stddev></noise></z>
+          </angular_velocity>
+          <linear_acceleration>
+            <x><noise type="gaussian"><mean>0</mean><stddev>0.01</stddev></noise></x>
+            <y><noise type="gaussian"><mean>0</mean><stddev>0.01</stddev></noise></y>
+            <z><noise type="gaussian"><mean>0</mean><stddev>0.01</stddev></noise></z>
+          </linear_acceleration>
+        </imu>
+      </sensor>
+    </gazebo>
+    <xacro:d435i_infra index="1" side="left" y="0.025" baseline="0.0" width="${width}" height="${height}" rate="${rate}" focal="${d435i_focal}" hfov="${d435i_hfov}"/>
+    <xacro:d435i_infra index="2" side="right" y="-0.025" baseline="0.05" width="${width}" height="${height}" rate="${rate}" focal="${d435i_focal}" hfov="${d435i_hfov}"/>
+  </xacro:macro>
+</robot>

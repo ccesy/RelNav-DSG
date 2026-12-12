@@ -1,0 +1,52 @@
+{
+  "asset_id": "025_mug",
+  "model_name": "ms_ycb_mug",
+  "label": "Black mug with red geometric print",
+  "dataset": "ManiSkill2 YCB",
+  "source_url": "https://huggingface.co/datasets/haosulab/ManiSkill2/resolve/main/data/mani_skill2_ycb.zip",
+  "archive_sha256": "1551724fd1ac7bad9807ebcf46dd4a788caed5c9499c1225b9bfa080ffbefcb3",
+  "license": "CC-BY-NC-4.0",
+  "scale": 1.0,
+  "mass_kg": 0.25,
+  "mass_note": "Approximate interaction mass chosen for simulation; not calibrated real object mass.",
+  "bounds": [
+    [
+      -0.05348769947886467,
+      -0.04745420068502426,
+      0.0
+    ],
+    [
+      0.05348769947886467,
+      0.04745420068502426,
+      0.08145561814308167
+    ]
+  ],
+  "size_m": [
+    0.10697539895772934,
+    0.09490840137004852,
+    0.08145561814308167
+  ],
+  "origin": "XY centered; lowest mesh/collision point is local Z=0",
+  "center_of_mass_m": [
+    -0.004161181871448369,
+    -0.0016136742795006811,
+    0.03552861498466285
+  ],
+  "source_mesh_offset_m": [
+    -0.0,
+    -0.0,
+    0.04072780907154083
+  ],
+  "collision_parts": 22,
+  "collision_faces": 4200,
+  "skipped_degenerate_faces": 22,
+  "conversion": "Original visual OBJ/MTL/PNG retained; visual.obj adds generated normals for Ogre2 compatibility, retaining UVs with uniquely named materials/textures. Each connected collision PLY part is convex-hulled and exported separately as STL. Inertia from the compound convex geometry normalized to nominal mass. Oversized variant scales all geometry by 2.",
+  "source_file_sha256": {
+    "material_0.png": "c8f1c93033e83d02949449d04c8f3280b5e5c5aefffde6e0cf05f6dae84086d0",
+    "material_0.mtl": "a1fb81bded71d9fe3364ad73d0cac79b989aac3788a705f342af64fe3ca2438a",
+    "texture_map.png": "c8f1c93033e83d02949449d04c8f3280b5e5c5aefffde6e0cf05f6dae84086d0",
+    "collision.ply": "4463144494176b3ca385a7927f3be39701bef2bcf741195800cc2967870e1788",
+    "textured.obj": "50ea3d7763c7f659804b7495ab38acf5396105fff2c83ced5f31e6f9359cb7aa",
+    "textured.mtl": "24df6d9fd8366665821941bde13d9e4226d570193608ba4c9e4111b2908b8ec5"
+  }
+}
