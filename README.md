@@ -32,3 +32,30 @@ sha256sum -c .local/proof/build.sha256
 (cd .local/run && sha256sum -c ../proof/raw.sha256)
 python3 recovery/yaw.py
 ```
+
+## 独立检出后重建
+
+原始实测使用工作站的冻结仿真环境。若不用旧工作目录，另检出同仓库
+`simulation/go2-gazebo`，固定为 `6eaa2b142efc52cafcd4285e5756f62f443f4680`；
+按分支的 `SIMULATION.md` 在其 `environments/` 目录构建仿真资源。定位基线只编译
+OpenVINS 三包。先另建 OpenVINS 对象库，从公开上游取固定对象：
+
+```bash
+git clone --no-checkout --filter=blob:none https://github.com/rpng/open_vins.git open-vins-source
+git -C open-vins-source cat-file -e '69488123ed9362dd44b6f28e7f4680abbff1442b^{commit}'
+```
+
+在算法分支根目录运行，以下变量用外部检出的绝对路径：
+
+```bash
+export RELNAV_OPEN_VINS_REPO=/path/to/open-vins-source
+export RELNAV_SIM_ROOT=/path/to/simulation-checkout/environments
+bash recovery/build.sh
+bash recovery/run.sh
+python3 recovery/yaw.py
+```
+
+仿真分支的启动文件只新增可选近纹理场景，默认仍是原室内房间。仍严格检查
+实际加载的运控插件哈希；换系统或编译器造成二进制不同会停止，不把不同二进制
+冒充历史同版本对照。这套分支入口已在现有两份独立检出上验证资源校验，未用它
+重跑历史路线或做另一台机器的验收。

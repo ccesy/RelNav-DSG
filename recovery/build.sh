@@ -4,7 +4,7 @@ check_space
 if [[ ! -d .local/source ]]; then
     mkdir .local/source
     revision=$(python3 -c "import json;print(json.load(open('recovery/freeze.json'))['gitlinks']['open_vins'])")
-    git -C ../RelNav-DSG/src/third_party/open_vins archive "$revision" ov_core ov_init ov_msckf |
+    git -C "${RELNAV_OPEN_VINS_REPO:-../RelNav-DSG/src/third_party/open_vins}" archive "$revision" ov_core ov_init ov_msckf |
         tar -x -C .local/source
     git apply --no-index --directory=.local/source recovery/patches/open_vins.patch
 fi
