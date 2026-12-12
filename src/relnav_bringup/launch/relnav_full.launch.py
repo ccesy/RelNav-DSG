@@ -122,7 +122,9 @@ def _build_staged_actions(context, *args, **kwargs):
                     {
                         "odom_frame_id": "odom",
                         "base_frame_id": "base_link",
-                        "image_topic": "/camera/infra1/image_rect_raw",
+                        "image_topic": LaunchConfiguration("bow_image_topic").perform(context),
+                        "depth_topic": LaunchConfiguration("bow_depth_topic").perform(context),
+                        "camera_info_topic": LaunchConfiguration("bow_camera_info_topic").perform(context),
                         "min_keyframe_translation_m": 0.35,
                         "min_keyframe_yaw_rad": 0.261799,
                         "num_orb_features": 500,
@@ -279,6 +281,10 @@ def generate_launch_description():
                 default_value="true",
                 description="Start hydra_ros_node (requires Hydra stack built in the workspace).",
             ),
+            DeclareLaunchArgument("bow_image_topic", default_value="/semantic/synced_rgb"),
+            DeclareLaunchArgument("bow_depth_topic", default_value="/semantic/synced_depth",
+                                  description="Registered depth topic; empty selects the mono/NITROS path."),
+            DeclareLaunchArgument("bow_camera_info_topic", default_value="/camera/color/camera_info"),
             DeclareLaunchArgument(
                 "robot_radius_m",
                 default_value="0.25",
