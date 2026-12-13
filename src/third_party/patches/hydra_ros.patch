@@ -1,0 +1,38 @@
+diff --git a/hydra_ros/CMakeLists.txt b/hydra_ros/CMakeLists.txt
+index 1f70c46c65ea99e949105ca12bf4ffdb05636541..8625772e40dca1c5ad337f49e74761f6d402ed95 100644
+--- a/hydra_ros/CMakeLists.txt
++++ b/hydra_ros/CMakeLists.txt
+@@ -12,6 +12,7 @@ endif()
+ option(BUILD_SHARED_LIBS "Build shared libraries" ON)
+ 
+ find_package(ament_cmake REQUIRED)
++find_package(OpenCV 4 REQUIRED)
+ find_package(cv_bridge REQUIRED)
+ find_package(geometry_msgs REQUIRED)
+ find_package(gflags REQUIRED)
+diff --git a/hydra_ros/src/input/image_receiver.cpp b/hydra_ros/src/input/image_receiver.cpp
+index c46e09275b551e8c32e53aced8a6f4ec9f4745c8..4eccbeea00d6faca3c6b3a76856f393ff6a90b64 100644
+--- a/hydra_ros/src/input/image_receiver.cpp
++++ b/hydra_ros/src/input/image_receiver.cpp
+@@ -37,7 +37,7 @@
+ #include <config_utilities/config.h>
+ #include <glog/logging.h>
+ 
+-#include <cv_bridge/cv_bridge.hpp>
++#include <cv_bridge/cv_bridge.h>
+ 
+ namespace hydra {
+ 
+diff --git a/hydra_ros/src/utils/input_data_to_messages.cpp b/hydra_ros/src/utils/input_data_to_messages.cpp
+index a631006e1b6a2402224f42ef35e12b245b655aa0..0c381fa518c62e258065d711faa75f7513999cb8 100644
+--- a/hydra_ros/src/utils/input_data_to_messages.cpp
++++ b/hydra_ros/src/utils/input_data_to_messages.cpp
+@@ -37,7 +37,7 @@
+ #include <config_utilities/config.h>
+ #include <hydra/input/input_data.h>
+ 
+-#include <cv_bridge/cv_bridge.hpp>
++#include <cv_bridge/cv_bridge.h>
+ #include <sensor_msgs/msg/point_field.hpp>
+ 
+ namespace hydra {

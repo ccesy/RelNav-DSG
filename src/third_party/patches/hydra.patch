@@ -1,0 +1,13 @@
+diff --git a/src/reconstruction/projection_interpolators.cpp b/src/reconstruction/projection_interpolators.cpp
+index 7f8e9ef9d1d01b7ede5c6292f51b95745015bf54..b1e15a02a1a2193358e1ff04f68f7dabab61a6d8 100644
+--- a/src/reconstruction/projection_interpolators.cpp
++++ b/src/reconstruction/projection_interpolators.cpp
+@@ -187,7 +187,7 @@ void declare_config(InterpolatorAdaptive::Config& config) {
+ }
+ 
+ InterpolatorAdaptive::InterpolatorAdaptive(const Config& config)
+-    : InterpolatorBilinear({}), config(config::checkValid(config)) {}
++    : InterpolatorBilinear(InterpolatorBilinear::Config{}), config(config::checkValid(config)) {}
+ 
+ Weights InterpolatorAdaptive::computeWeights(float u,
+                                              float v,

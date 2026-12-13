@@ -1,0 +1,41 @@
+diff --git a/kimera_pgmo/test/suites/utils/test_graph.cpp b/kimera_pgmo/test/suites/utils/test_graph.cpp
+index 3a96960f6ee79eabc4573ba4bf1447baad8d4fc2..8e19e0d5d03b67bf45a3c2da8b963735443897bb 100644
+--- a/kimera_pgmo/test/suites/utils/test_graph.cpp
++++ b/kimera_pgmo/test/suites/utils/test_graph.cpp
+@@ -99,7 +99,9 @@ TEST(TestGraph, addPointsAndSurfaces) {
+   graph.addEdgeAndVertices({0, 2});
+ 
+   std::vector<size_t> new_indices = {3, 4};
+-  std::vector<pcl::Vertices> new_polygons{{{2, 3, 4}}, {{0, 1, 4}}};
++  std::vector<pcl::Vertices> new_polygons(2);
++  new_polygons[0].vertices = {2, 3, 4};
++  new_polygons[1].vertices = {0, 1, 4};
+   const auto new_edges = graph.addPointsAndSurfaces(new_indices, new_polygons);
+ 
+   EXPECT_EQ(10u, new_edges.size());
+diff --git a/kimera_pgmo_rviz/CMakeLists.txt b/kimera_pgmo_rviz/CMakeLists.txt
+index 3f920ead0d280600eff5656711b3aa00897d277f..4a82ce318b7b9e350f4599fea5220e196a4de950 100644
+--- a/kimera_pgmo_rviz/CMakeLists.txt
++++ b/kimera_pgmo_rviz/CMakeLists.txt
+@@ -36,7 +36,7 @@ target_link_options(kimera_pgmo_rviz_coloring PRIVATE -Wl,--no-undefined)
+ # their initial load and associates factories with the coloring loader.
+ add_library(kimera_pgmo_rviz_coloring_plugins SHARED src/mesh_coloring_plugins.cpp)
+ target_link_libraries(kimera_pgmo_rviz_coloring_plugins
+-                      PRIVATE kimera_pgmo_rviz_coloring yaml-cpp::yaml-cpp)
++                      PRIVATE kimera_pgmo_rviz_coloring yaml-cpp)
+ target_link_options(kimera_pgmo_rviz_coloring_plugins PRIVATE -Wl,--no-undefined)
+ pluginlib_export_plugin_description_file(kimera_pgmo_rviz mesh_coloring_plugins.xml)
+ 
+diff --git a/kimera_pgmo_rviz/src/mesh_visual.cpp b/kimera_pgmo_rviz/src/mesh_visual.cpp
+index 0b624109d3d643c2849ff47a06202c6db738f068..46b5d4cd7fe75824ba102b250c039a77de80fae0 100644
+--- a/kimera_pgmo_rviz/src/mesh_visual.cpp
++++ b/kimera_pgmo_rviz/src/mesh_visual.cpp
+@@ -198,7 +198,7 @@ void MeshVisual::uploadChunk(size_t index) {
+   auto mesh = meshes_[index];
+   mesh->estimateVertexCount(chunk.vertices.size());
+   mesh->estimateIndexCount(3 * chunk.faces.size());
+-  if (!mesh->getSections().empty()) {
++  if (mesh->getNumSections() != 0) {
+     mesh->beginUpdate(0);
+   } else {
+     mesh->begin(material_name_, Ogre::RenderOperation::OT_TRIANGLE_LIST);

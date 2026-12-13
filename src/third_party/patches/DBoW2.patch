@@ -1,0 +1,38 @@
+diff --git a/include/DBoW2/TemplatedVocabulary.h b/include/DBoW2/TemplatedVocabulary.h
+index 6d8d6210de5a2748f0fb5238fff447058f33ea3c..c0490dd5a03a6aad8b849a4ee67a274a40512b77 100644
+--- a/include/DBoW2/TemplatedVocabulary.h
++++ b/include/DBoW2/TemplatedVocabulary.h
+@@ -1473,12 +1473,13 @@ void TemplatedVocabulary<TDescriptor,F>::load(const cv::FileStorage &fs,
+   m_nodes.resize(fn.size() + 1); // +1 to include root
+   m_nodes[0].id = 0;
+ 
+-  for(unsigned int i = 0; i < fn.size(); ++i)
++  for(auto it = fn.begin(); it != fn.end(); ++it)
+   {
+-    NodeId nid = (int)fn[i]["nodeId"];
+-    NodeId pid = (int)fn[i]["parentId"];
+-    WordValue weight = (WordValue)fn[i]["weight"];
+-    std::string d = (std::string)fn[i]["descriptor"];
++    const cv::FileNode node = *it;
++    NodeId nid = (int)node["nodeId"];
++    NodeId pid = (int)node["parentId"];
++    WordValue weight = (WordValue)node["weight"];
++    std::string d = (std::string)node["descriptor"];
+     
+     m_nodes[nid].id = nid;
+     m_nodes[nid].parent = pid;
+@@ -1493,10 +1494,11 @@ void TemplatedVocabulary<TDescriptor,F>::load(const cv::FileStorage &fs,
+   
+   m_words.resize(fn.size());
+ 
+-  for(unsigned int i = 0; i < fn.size(); ++i)
++  for(auto it = fn.begin(); it != fn.end(); ++it)
+   {
+-    NodeId wid = (int)fn[i]["wordId"];
+-    NodeId nid = (int)fn[i]["nodeId"];
++    const cv::FileNode word = *it;
++    NodeId wid = (int)word["wordId"];
++    NodeId nid = (int)word["nodeId"];
+     
+     m_nodes[nid].word_id = wid;
+     m_words[wid] = &m_nodes[nid];

@@ -1,0 +1,132 @@
+{
+  "description": "Workstation source snapshot; apply checked-in patches against the upstream pins following the root README.",
+  "repositories": {
+    "DBoW2": {
+      "base_commit": "3924753db6145f12618e7de09b7e6b258db93c6e",
+      "patch": "patches/DBoW2.patch",
+      "patch_sha256": "e7dea796abb77b3c14ed3be2f83e8e6d69e6f6a04800dcbd4955fa160351e40d",
+      "file_sha256": {
+        "include/DBoW2/TemplatedVocabulary.h": "abdc6ea704805df677b7ba433d3363c2b0e5f7b0ceab070c8732fce7685c0938"
+      }
+    },
+    "config_utilities": {
+      "base_commit": "f64d6de8ed72c8045afcc942dda570e53b3b3863",
+      "patch": "patches/config_utilities.patch",
+      "patch_sha256": "e3dd8db7abb9d7e6721d1c687f2f6a13fa58bb28a643cbcdd71399dad646a8c6",
+      "file_sha256": {
+        "config_utilities/include/config_utilities/internal/yaml_parser.h": "b91774c183c2f35c8d2b28a9b26b299f853cbf484e4a46c8363700c7ddb9698c"
+      }
+    },
+    "hydra": {
+      "base_commit": "2e58a35baea629eee8838409771876acff015daf",
+      "patch": "patches/hydra.patch",
+      "patch_sha256": "c8c8849b8dcd19422666a28041c5b8e0c7ba11f169d66179391f80c807f5863d",
+      "file_sha256": {
+        "src/reconstruction/projection_interpolators.cpp": "cf9745350dd232c3122bcfa519b15892dc311d629b934c6b48cd5490dd54a2f2"
+      }
+    },
+    "hydra_ros": {
+      "base_commit": "8f3b7e369e2bda49d24eba889a5bd0dfc5903a62",
+      "patch": "patches/hydra_ros.patch",
+      "patch_sha256": "d02350fc1b9e84684e737d6e9fb1f14e76b1f7ee4b1960df49be2bba350722c9",
+      "file_sha256": {
+        "hydra_ros/CMakeLists.txt": "f726b34a6f3e9e13450a6a285612324adc8f32bd763802f458df67bdecd1a4c0",
+        "hydra_ros/src/input/image_receiver.cpp": "169e6ce26fee3697494fffd048f1381613b00a9320abf3697eeb9f4f0d9f3275",
+        "hydra_ros/src/utils/input_data_to_messages.cpp": "263c083c07b17b27fdc6b5b2637a3598f070e4b2b369313c579d1232349d6247"
+      }
+    },
+    "ianvs": {
+      "base_commit": "562c47d881a85d410f2b46210d00a756eb769da5",
+      "patch": "patches/ianvs.patch",
+      "patch_sha256": "f2f0671bcd7a97903e3419d32742c139cab6e0255de0bf522a2d25fea011cd12",
+      "file_sha256": {
+        "ianvs/include/ianvs/image_publisher.h": "4a93f61d76ecf5f3497948eabe784b8f7907d00dcde6b00dcb204bf80e6476ba",
+        "ianvs/include/ianvs/image_subscription.h": "c267258669b5086b63141eb930aacbb1d86bc858cc17257e1077b9ae14cbe9d2",
+        "ianvs/include/ianvs/node_handle.h": "e741c651a7854d47ee00b2a7451f140c58cc9983f74130e6d2a662479f450513",
+        "ianvs/src/bindings/image_encodings.cpp": "98cc6a01d01a15622f247144317f57578920686602d766f919ae7d8d0f600f39"
+      }
+    },
+    "isaac_ros_common": {
+      "base_commit": "fcf4d9e17f8f0a7f47f1d22d6a18421ce3768c01",
+      "patch": "patches/isaac_ros_common.patch",
+      "patch_sha256": "3ec9406958e414bc3a7a6aa53be1d7d4c3c3132939f799e524ca33c884a22a54",
+      "file_sha256": {
+        "COLCON_IGNORE": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "isaac_ros_nitros": {
+      "base_commit": "e3a29804b6de38fefbf7040864124d983bfceb6a",
+      "patch": "patches/isaac_ros_nitros.patch",
+      "patch_sha256": "3ec9406958e414bc3a7a6aa53be1d7d4c3c3132939f799e524ca33c884a22a54",
+      "file_sha256": {
+        "COLCON_IGNORE": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "kimera_pgmo": {
+      "base_commit": "382b1f3530f4df69347309687d6887ed2905446c",
+      "patch": "patches/kimera_pgmo.patch",
+      "patch_sha256": "76c0847ac732f4cfb88657391031b995bf731f3fde25f75dc0581f5d329766f6",
+      "file_sha256": {
+        "kimera_pgmo/test/suites/utils/test_graph.cpp": "aed83fb034fa8ff8526a6531859a4d21d33841b9252c59886962bf8133724b06",
+        "kimera_pgmo_rviz/CMakeLists.txt": "b72f989cf84162ed5fbf19603ce3f5b535597abab8682526990cc4f6a88e1341",
+        "kimera_pgmo_rviz/src/mesh_visual.cpp": "0887419707cda3c1e9a64d78729bc97fb87c3785e599c8ad4a493b54e8bc130f"
+      }
+    },
+    "llama.cpp": {
+      "base_commit": "b03a763b5bb0d967ca55f371fc2e671c30615855",
+      "patch": "patches/llama.cpp.patch",
+      "patch_sha256": "3ec9406958e414bc3a7a6aa53be1d7d4c3c3132939f799e524ca33c884a22a54",
+      "file_sha256": {
+        "COLCON_IGNORE": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "open_vins": {
+      "base_commit": "69488123ed9362dd44b6f28e7f4680abbff1442b",
+      "patch": "patches/open_vins.patch",
+      "patch_sha256": "8ec785b60b87387352b66e821856c832f270585e2e8f20adba8ec3ceb28a8b5e",
+      "file_sha256": {
+        "ov_core/CMakeLists.txt": "61a6ea49101ac18870ff4e354c8a27547408d1c864d473a56a323277fb8612da",
+        "ov_core/src/feat/FeatureInitializer.cpp": "747061cbe8bda76b394c67078534871bac44311e376ce3d099f584fc3774abbd",
+        "ov_core/src/track/TrackDescriptor.cpp": "7da5b82306dbbd3c7d37358f4ccbd82ce4e6b2f8505b6f7a2052bfab2936f483",
+        "ov_core/src/track/TrackKLT.cpp": "3260957b0f6804200981bc495541039b3b339907a2b5727add0c7dc5968f0603",
+        "ov_core/src/track/TrackKLT.h": "adcdb3ca899b709c5e55ffce9d7a450d84678fe290de5e1e80a28bb695625f00",
+        "ov_core/src/utils/print.cpp": "d70a2506327d322785c244775e9e435132fecd0b1ffd1835c3805fed0e3b7d5e",
+        "ov_core/src/utils/print.h": "6ac94d128c7ef0a2e63fe1842a3f81142e959b1af96777e6de42477523b4c0f2",
+        "ov_data/COLCON_IGNORE": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "ov_eval/COLCON_IGNORE": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "ov_init/CMakeLists.txt": "cc4eb2389c56885b875b4e5ceb7b5c050472de9720341d5436aca4ebc88b0ec4",
+        "ov_init/src/init/InertialInitializer.cpp": "e847fa0da42c02fd148cfbe861991ae532febf52223a10fd97f86757e8befeaa",
+        "ov_init/src/init/InertialInitializer.h": "024434b55bf9837e3e59fd82bc4e5595e393a1fb24208692ab503b79a0ea6fd6",
+        "ov_init/src/static/StaticInitializer.cpp": "2fe19e387d699fc717dfa4495c4b19c4e800a1c9b685f15ebfcfde4d8770d2d1",
+        "ov_msckf/CMakeLists.txt": "2c0c072f3c4c11a4960af730795a87c1051d2937d6809674554d00c8078c3ebd",
+        "ov_msckf/cmake/ROS1.cmake": "7347315cfc221c384480858aec852d56b0cd8ec8cbc71701ca46611677ab2b36",
+        "ov_msckf/cmake/ROS2.cmake": "6055ac0ea31aecfb2ea8663520706f789297fc7a09df982d579ee8de82036a33",
+        "ov_msckf/src/core/VioManager.cpp": "68382fb5985809632ed2e8d4f09738b033edc43a60e60acfe069a931e0f70f18",
+        "ov_msckf/src/core/VioManager.h": "fa8dca3f6d918dea3373d32032370ffec33c3f8bae4ad07733f3293532391646",
+        "ov_msckf/src/core/VioManagerHelper.cpp": "b588c437f83f747e989518a1d9f2e6c2f3cab9e1025ace3aa6b60612e02984d9",
+        "ov_msckf/src/core/VioManagerOptions.h": "a96d3dbfffdcde9f7108a366d034c612d8019b54fd9c05e7cc3febeff173ffe9",
+        "ov_msckf/src/ros/ROS2Visualizer.cpp": "a77e97a8ad20c074f6beb67b7f0b9fb71ab143edba1238b79b615776265ed748",
+        "ov_msckf/src/ros/ROS2Visualizer.h": "a4deaea9dbacbab1d86b085646efdac6163a163608aa32e55c52a5063268e5b0",
+        "ov_msckf/src/run_subscribe_msckf.cpp": "684b24483c295e1c0b8ab73a051f00f6d6d6a90e635917de01b82180cb3bfa74",
+        "ov_msckf/src/state/Propagator.cpp": "b63535700fb412022c1c74ae7176d24eb7ba3102179880da758a362610341352",
+        "ov_msckf/src/state/Propagator.h": "93a762060c37fe85065b09b504dca28c1c59339d14cf7157035b0737b68a84f8",
+        "ov_msckf/src/test_stationary_regression.cpp": "b3fe3e24fa485d1021b27da0d4e2219c5c98712b8f5c405c4304704312249129",
+        "ov_msckf/src/test_stationary_vio.cpp": "3dcac7c4bee17305923b3c95d7efc0ab8bc095d239256bf62df2b7e9ca39d3e3",
+        "ov_msckf/src/update/StationaryDetector.cpp": "1879091552d3a5c56a598400b0aeb5d83f31d8dc52a6e8ccab1f644834407cd7",
+        "ov_msckf/src/update/StationaryDetector.h": "10507db14faed4bcfb3023b050037fc8d8b8b71f59280874d608a86821e17faa",
+        "ov_msckf/src/update/UpdaterMSCKF.cpp": "f2ec07bb306f4313680835c89fcf7ce421b29dd697feeb2c9861f0f9e0562886",
+        "ov_msckf/src/update/UpdaterSLAM.cpp": "e9a9b776e5bcbda71392f7c932efd2e0b027ce6ca310ff4bef350271d94b08ce",
+        "ov_msckf/src/update/UpdaterZeroVelocity.cpp": "9dfc4a83ac2a71c43efb47cd71bd56d8be23dee50b64473445985976eaed01ef",
+        "ov_msckf/src/update/UpdaterZeroVelocity.h": "adcfb637545720142162cb13ebe0a9947389597a12971936b442266a48c33182"
+      }
+    },
+    "teaser_plusplus": {
+      "base_commit": "52a9c52ee7d4c838c5e8a75458c33178be5bfb70",
+      "patch": "patches/teaser_plusplus.patch",
+      "patch_sha256": "742c0879bc364acc2dcaaeeaf9e04aa7c93229bfbc2f24e4ce4095b8bf565560",
+      "file_sha256": {
+        "test/teaser/CMakeLists.txt": "062fa4cc665da05c453d3a3067e2c842c1c2916a0b3f82ddd0de483a5a48d635"
+      }
+    }
+  }
+}

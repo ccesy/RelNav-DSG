@@ -1,0 +1,41 @@
+diff --git a/config_utilities/include/config_utilities/internal/yaml_parser.h b/config_utilities/include/config_utilities/internal/yaml_parser.h
+index 1017fcfd2516d4dba79dfce6003ac294789e319a..e0928e9b93de5559c5bb57858834f474962caa7e 100644
+--- a/config_utilities/include/config_utilities/internal/yaml_parser.h
++++ b/config_utilities/include/config_utilities/internal/yaml_parser.h
+@@ -40,6 +40,7 @@
+ #include <optional>
+ #include <set>
+ #include <string>
++#include <unordered_map>
+ #include <vector>
+ 
+ #include <yaml-cpp/yaml.h>
+@@ -207,6 +208,28 @@ class YamlParser {
+     return node;
+   }
+ 
++  // yaml-cpp 0.7 (ROS Humble) does not provide unordered_map conversion.
++  template <typename K, typename V>
++  static void fromYamlImpl(std::unordered_map<K, V>& value, const YAML::Node& node, std::string& error) {
++    if (!node.IsMap()) {
++      error = "Data is not a map";
++      return;
++    }
++    value.clear();
++    for (const auto& entry : node) {
++      value.emplace(entry.first.as<K>(), entry.second.as<V>());
++    }
++  }
++
++  template <typename K, typename V>
++  static YAML::Node toYamlImpl(const std::unordered_map<K, V>& value, std::string& /* error */) {
++    YAML::Node node(YAML::NodeType::Map);
++    for (const auto& entry : value) {
++      node[entry.first] = entry.second;
++    }
++    return node;
++  }
++
+   // Verify data overflow.
+   template <typename T, typename std::enable_if<is_int<T>, bool>::type = true>
+   static bool checkIntRange(const YAML::Node& node, std::string& error) {

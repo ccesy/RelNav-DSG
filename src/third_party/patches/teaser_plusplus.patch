@@ -1,0 +1,13 @@
+diff --git a/test/teaser/CMakeLists.txt b/test/teaser/CMakeLists.txt
+index d0c8ad227756888e319ccd789d76d84167b2211b..0e8e2b9b70c8aa7d165ca788bbb1b86cfce7b228 100644
+--- a/test/teaser/CMakeLists.txt
++++ b/test/teaser/CMakeLists.txt
+@@ -45,6 +45,8 @@ endif()
+ gtest_add_tests(TARGET all_tests
+         TEST_LIST allTests)
+ set_tests_properties(${allTests} PROPERTIES TIMEOUT 120)
++# The large certification fixture takes about 294 s on the local validation host.
++set_tests_properties(DRSCertifierTest.LargeInstance PROPERTIES TIMEOUT 600)
+ 
+ # Copy test data files to binary directory
+ file(COPY .

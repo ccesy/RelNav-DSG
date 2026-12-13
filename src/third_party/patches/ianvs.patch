@@ -1,0 +1,82 @@
+diff --git a/ianvs/include/ianvs/image_publisher.h b/ianvs/include/ianvs/image_publisher.h
+index feccdb51626bddbefe6c618b2ac2f319e25aa263..221198e4377a78b7613682d66b630953b63547e7 100644
+--- a/ianvs/include/ianvs/image_publisher.h
++++ b/ianvs/include/ianvs/image_publisher.h
+@@ -1,4 +1,5 @@
+ #pragma once
++#include <stdexcept>
+ #include <memory>
+ 
+ #include <rclcpp/node_interfaces/node_interfaces.hpp>
+diff --git a/ianvs/include/ianvs/image_subscription.h b/ianvs/include/ianvs/image_subscription.h
+index abd274cb07f9564d4bfff5a6e8f28a6d576f5560..d499caf7ed186e4964786b8ddcc8e31f17bb7aac 100644
+--- a/ianvs/include/ianvs/image_subscription.h
++++ b/ianvs/include/ianvs/image_subscription.h
+@@ -1,4 +1,5 @@
+ #pragma once
++#include <stdexcept>
+ #include <message_filters/simple_filter.h>
+ 
+ #include <memory>
+diff --git a/ianvs/include/ianvs/node_handle.h b/ianvs/include/ianvs/node_handle.h
+index 804f6899d5f0c0650a9e79c43a870ecb04f83644..4b1434230460bfdff48fdd6cca58ed7574971274 100644
+--- a/ianvs/include/ianvs/node_handle.h
++++ b/ianvs/include/ianvs/node_handle.h
+@@ -1,4 +1,5 @@
+ #pragma once
++#include <stdexcept>
+ #include <chrono>
+ 
+ #include <rclcpp/callback_group.hpp>
+@@ -114,7 +115,9 @@ class NodeHandle {
+   }
+ 
+   rclcpp::Time now() const {
+-    return node_.get<rclcpp::node_interfaces::NodeClockInterface>()->get_clock()->now();
++    // Humble's Clock::now() is non-const, including for a node's shared clock.
++    return std::const_pointer_cast<rclcpp::Clock>(
++               node_.get<rclcpp::node_interfaces::NodeClockInterface>()->get_clock())->now();
+   }
+ 
+   rclcpp::Clock::SharedPtr clock() {
+@@ -173,7 +176,7 @@ typename NodeHandle::Service<T> NodeHandle::create_service(const std::string& na
+   auto base = node_.get<rclcpp::node_interfaces::NodeBaseInterface>();
+   auto services = node_.get<rclcpp::node_interfaces::NodeServicesInterface>();
+   const auto new_name = join_namespace(ns_, name);
+-  return rclcpp::create_service<T>(base, services, new_name, callback, qos, group);
++  return rclcpp::create_service<T>(base, services, new_name, callback, qos.get_rmw_qos_profile(), group);
+ }
+ 
+ template <typename T, typename CallbackT, typename Cls>
+@@ -202,7 +205,7 @@ typename NodeHandle::Client<T> NodeHandle::create_client(const std::string& name
+   auto graph = node_.get<rclcpp::node_interfaces::NodeGraphInterface>();
+   auto services = node_.get<rclcpp::node_interfaces::NodeServicesInterface>();
+   const auto new_name = join_namespace(ns_, name);
+-  return rclcpp::create_client<T>(base, graph, services, new_name, qos, group);
++  return rclcpp::create_client<T>(base, graph, services, new_name, qos.get_rmw_qos_profile(), group);
+ }
+ 
+ template <typename CallbackT>
+@@ -222,7 +225,7 @@ NodeHandle::Timer NodeHandle::create_timer(std::chrono::milliseconds period_ms,
+ 
+   auto clock = node_.get<rclcpp::node_interfaces::NodeClockInterface>();
+   auto to_return = rclcpp::create_timer(
+-      clock->get_clock(), period_ms, callback, group, base.get(), timer.get());
++      base, timer, clock->get_clock(), rclcpp::Duration(period_ms), callback, group);
+   to_return->reset();
+   return to_return;
+ }
+diff --git a/ianvs/src/bindings/image_encodings.cpp b/ianvs/src/bindings/image_encodings.cpp
+index 6ac0dfbb9b614553ea245efbf2b1ac45a2e5ba45..22fe74adfd3b65317b75f06ff3a6a02e1943476a 100644
+--- a/ianvs/src/bindings/image_encodings.cpp
++++ b/ianvs/src/bindings/image_encodings.cpp
+@@ -17,7 +17,8 @@ std::string get_dtype_str(const std::string& encoding) {
+   std::string prefix = "u";
+ 
+   std::smatch m;
+-  if (std::regex_match(encoding, m, enc::cv_type_regex)) {
++  static const std::regex cv_type_regex("(8|16|32|64)(U|S|F)C([0-9]*)");
++  if (std::regex_match(encoding, m, cv_type_regex)) {
+     if (m.str(2) == "S") {
+       prefix = "i";
+     } else if (m.str(2) == "F") {

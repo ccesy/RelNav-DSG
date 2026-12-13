@@ -1,3 +1,4 @@
+# Local source patches: patches/ and local_modifications.json; see the root README.
 repositories:
   DBoW2:
     type: git

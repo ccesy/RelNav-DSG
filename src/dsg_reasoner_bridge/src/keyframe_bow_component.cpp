@@ -25,7 +25,7 @@
 #include <sensor_msgs/msg/camera_info.hpp>
 #include <message_filters/subscriber.h>
 #include <message_filters/synchronizer.h>
-#include <message_filters/sync_policies/exact_time.h>
+#include <message_filters/sync_policies/approximate_time.h>
 #include <string>
 #include <stdexcept>
 #include <vector>
@@ -94,6 +94,8 @@ class KeyframeBowComponent final : public rclcpp::Node {
     if (!depth_topic.empty()) {
       const auto info_topic = this->declare_parameter<std::string>("camera_info_topic", "");
       if (info_topic.empty()) throw std::invalid_argument("RGB-D loop closure requires camera_info_topic");
+      const int64_t max_sync_error_ns = this->declare_parameter<int64_t>("max_sync_error_ns", 8000000LL);
+      if (max_sync_error_ns < 0) throw std::invalid_argument("max_sync_error_ns must be nonnegative.");
       loop_min_time_s_ = this->declare_parameter<double>("loop_min_time_s", 25.0);
       // A fixed score cutoff rejected geometrically valid simulated revisits.
       // Use BoW to rank candidates; registered depth verifies their geometry.
@@ -105,9 +107,14 @@ class KeyframeBowComponent final : public rclcpp::Node {
           [this](sensor_msgs::msg::CameraInfo::ConstSharedPtr info) { camera_info_ = *info; });
       rgb_filter_.subscribe(this, image_topic, rmw_qos_profile_sensor_data);
       depth_filter_.subscribe(this, depth_topic, rmw_qos_profile_sensor_data);
-      rgbd_sync_ = std::make_shared<message_filters::Synchronizer<RgbdSync>>(RgbdSync(2), rgb_filter_, depth_filter_);
+      RgbdSync policy(5);
+      policy.setMaxIntervalDuration(rclcpp::Duration::from_nanoseconds(max_sync_error_ns));
+      rgbd_sync_ = std::make_shared<message_filters::Synchronizer<RgbdSync>>(policy);
+      rgbd_sync_->connectInput(rgb_filter_, depth_filter_);
       rgbd_sync_->registerCallback(std::bind(&KeyframeBowComponent::on_rgbd, this,
                                             std::placeholders::_1, std::placeholders::_2));
+      RCLCPP_INFO(this->get_logger(), "RGB-D retrieval: RGB=%s depth=%s info=%s sync tolerance=%ld ns",
+                  image_topic.c_str(), depth_topic.c_str(), info_topic.c_str(), max_sync_error_ns);
       return;
     }
 
@@ -153,7 +160,7 @@ class KeyframeBowComponent final : public rclcpp::Node {
   }
 
  private:
-  using RgbdSync = message_filters::sync_policies::ExactTime<sensor_msgs::msg::Image, sensor_msgs::msg::Image>;
+  using RgbdSync = message_filters::sync_policies::ApproximateTime<sensor_msgs::msg::Image, sensor_msgs::msg::Image>;
 
   struct VisualKeyframe {
     uint64_t key;
