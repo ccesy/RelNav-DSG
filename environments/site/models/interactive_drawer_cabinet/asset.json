@@ -1,0 +1,42 @@
+{
+  "model_name": "interactive_drawer_cabinet",
+  "description": "Project-original cyan cabinet with an orange physical prismatic drawer; not a downloaded ManiSkill/PartNet asset.",
+  "source_kind": "project_original",
+  "bounds_min": [
+    -0.52,
+    -0.3625,
+    0
+  ],
+  "bounds_max": [
+    0.52,
+    0.325,
+    1.05
+  ],
+  "swept_bounds_min": [
+    -0.52,
+    -0.7425,
+    0
+  ],
+  "swept_bounds_max": [
+    0.52,
+    0.325,
+    1.05
+  ],
+  "joints": {
+    "drawer_slide": {
+      "type": "prismatic",
+      "limits": [
+        0,
+        0.38
+      ],
+      "topic": "/props/cabinet/cmd_pos"
+    }
+  },
+  "joint_state_topic": "/props/cabinet/joint_states",
+  "front_direction": "-Y",
+  "license": "Apache-2.0 (project-original generated geometry)",
+  "notes": [
+    "Base fixed to world; drawer remains dynamic and collidable.",
+    "The topic drives a simulated actuator; the current car has no arm or gripper."
+  ]
+}

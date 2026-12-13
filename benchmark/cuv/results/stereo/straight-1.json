@@ -1,0 +1,11 @@
+{
+  "mode": "stereo",
+  "sequence": "straight-1",
+  "input_frames": 486,
+  "output_poses": 486,
+  "failed_indices": [],
+  "imu_used": 0,
+  "replay_s": 0.31120341799760354,
+  "version": "17.0.1+51631ba",
+  "use_gpu": true
+}

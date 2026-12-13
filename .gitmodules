@@ -1,0 +1,60 @@
+[submodule "GuideNav"]
+	path = GuideNav
+	url = https://github.com/guidedogrobot-navigation/GuideNav.git
+[submodule "RelNav-DSG/src/third_party/DBoW2"]
+	path = RelNav-DSG/src/third_party/DBoW2
+	url = https://github.com/dorian3d/DBoW2.git
+[submodule "RelNav-DSG/src/third_party/config_utilities"]
+	path = RelNav-DSG/src/third_party/config_utilities
+	url = https://github.com/MIT-SPARK/config_utilities.git
+[submodule "RelNav-DSG/src/third_party/hydra"]
+	path = RelNav-DSG/src/third_party/hydra
+	url = https://github.com/MIT-SPARK/Hydra.git
+[submodule "RelNav-DSG/src/third_party/hydra_ros"]
+	path = RelNav-DSG/src/third_party/hydra_ros
+	url = https://github.com/MIT-SPARK/Hydra-ROS.git
+[submodule "RelNav-DSG/src/third_party/ianvs"]
+	path = RelNav-DSG/src/third_party/ianvs
+	url = https://github.com/MIT-SPARK/Ianvs.git
+[submodule "RelNav-DSG/src/third_party/isaac_ros_common"]
+	path = RelNav-DSG/src/third_party/isaac_ros_common
+	url = https://github.com/NVIDIA-ISAAC-ROS/isaac_ros_common.git
+[submodule "RelNav-DSG/src/third_party/isaac_ros_nitros"]
+	path = RelNav-DSG/src/third_party/isaac_ros_nitros
+	url = https://github.com/NVIDIA-ISAAC-ROS/isaac_ros_nitros.git
+[submodule "RelNav-DSG/src/third_party/kimera_pgmo"]
+	path = RelNav-DSG/src/third_party/kimera_pgmo
+	url = https://github.com/MIT-SPARK/Kimera-PGMO.git
+[submodule "RelNav-DSG/src/third_party/kimera_rpgo"]
+	path = RelNav-DSG/src/third_party/kimera_rpgo
+	url = https://github.com/MIT-SPARK/Kimera-RPGO.git
+[submodule "RelNav-DSG/src/third_party/llama.cpp"]
+	path = RelNav-DSG/src/third_party/llama.cpp
+	url = https://github.com/ggml-org/llama.cpp.git
+[submodule "RelNav-DSG/src/third_party/open_vins"]
+	path = RelNav-DSG/src/third_party/open_vins
+	url = https://github.com/rpng/open_vins.git
+[submodule "RelNav-DSG/src/third_party/pose_graph_tools"]
+	path = RelNav-DSG/src/third_party/pose_graph_tools
+	url = https://github.com/MIT-SPARK/pose_graph_tools.git
+[submodule "RelNav-DSG/src/third_party/semantic_inference"]
+	path = RelNav-DSG/src/third_party/semantic_inference
+	url = https://github.com/MIT-SPARK/semantic_inference.git
+[submodule "RelNav-DSG/src/third_party/spark_dsg"]
+	path = RelNav-DSG/src/third_party/spark_dsg
+	url = https://github.com/MIT-SPARK/Spark-DSG.git
+[submodule "RelNav-DSG/src/third_party/spatial_hash"]
+	path = RelNav-DSG/src/third_party/spatial_hash
+	url = https://github.com/MIT-SPARK/Spatial-Hash.git
+[submodule "RelNav-DSG/src/third_party/teaser_plusplus"]
+	path = RelNav-DSG/src/third_party/teaser_plusplus
+	url = https://github.com/MIT-SPARK/TEASER-plusplus.git
+[submodule "cuVSLAM"]
+	path = cuVSLAM
+	url = https://github.com/nvidia-isaac/cuVSLAM.git
+[submodule "rtabmap"]
+	path = rtabmap
+	url = https://github.com/introlab/rtabmap.git
+[submodule "rtabmap_ros"]
+	path = rtabmap_ros
+	url = https://github.com/introlab/rtabmap_ros.git

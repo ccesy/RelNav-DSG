@@ -1,0 +1,52 @@
+{
+  "asset_id": "005_tomato_soup_can",
+  "model_name": "ms_ycb_tomato_soup_can",
+  "label": "Red and white tomato soup can",
+  "dataset": "ManiSkill2 YCB",
+  "source_url": "https://huggingface.co/datasets/haosulab/ManiSkill2/resolve/main/data/mani_skill2_ycb.zip",
+  "archive_sha256": "1551724fd1ac7bad9807ebcf46dd4a788caed5c9499c1225b9bfa080ffbefcb3",
+  "license": "CC-BY-NC-4.0",
+  "scale": 1.0,
+  "mass_kg": 0.35,
+  "mass_note": "Approximate interaction mass chosen for simulation; not calibrated real object mass.",
+  "bounds": [
+    [
+      -0.034572798758745193,
+      -0.034572649747133255,
+      0.0
+    ],
+    [
+      0.034572798758745193,
+      0.034572649747133255,
+      0.10251746326684952
+    ]
+  ],
+  "size_m": [
+    0.06914559751749039,
+    0.06914529949426651,
+    0.10251746326684952
+  ],
+  "origin": "XY centered; lowest mesh/collision point is local Z=0",
+  "center_of_mass_m": [
+    -0.00014243390934449933,
+    3.31211861663739e-05,
+    0.05088848628667249
+  ],
+  "source_mesh_offset_m": [
+    -0.0,
+    -0.0,
+    0.05125873163342476
+  ],
+  "collision_parts": 6,
+  "collision_faces": 1700,
+  "skipped_degenerate_faces": 14,
+  "conversion": "Original visual OBJ/MTL/PNG retained; visual.obj adds generated normals for Ogre2 compatibility, retaining UVs with uniquely named materials/textures. Each connected collision PLY part is convex-hulled and exported separately as STL. Inertia from the compound convex geometry normalized to nominal mass. Oversized variant scales all geometry by 2.",
+  "source_file_sha256": {
+    "material_0.png": "ca727b8cd8ed9b14b40c191f8d2959711b0e0ee0ff06313cb093be2abb340a9f",
+    "material_0.mtl": "a1fb81bded71d9fe3364ad73d0cac79b989aac3788a705f342af64fe3ca2438a",
+    "texture_map.png": "ca727b8cd8ed9b14b40c191f8d2959711b0e0ee0ff06313cb093be2abb340a9f",
+    "collision.ply": "7d9f830c470d35a1b219cbb130c98730f2151dd783156e3d023d75bbd51de99a",
+    "textured.obj": "71dfa3f89dee830d087f46a633a73591e6a9a1a463bc47986a37f26c8827c59b",
+    "textured.mtl": "24df6d9fd8366665821941bde13d9e4226d570193608ba4c9e4111b2908b8ec5"
+  }
+}

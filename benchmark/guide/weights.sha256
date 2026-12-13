@@ -1,0 +1,4 @@
+36751d751cf70820e8ea0d1da7873e58194c8e35cfc29ad323ba58b50d021867  ../../GuideNav/model_weights/efficientnet_85x85.pth
+7f5810bc96def8f7552d5b7e68d53c4786f81167d28291b21c0d90e1fca14934  ../../GuideNav/model_weights/torch_hub_checkpoints/checkpoints/efficientnet_b0_rwightman-7f5810bc.pth
+e2b98b1473c6d9ca178b47fe9d8ef02449268ee57ca6af748596600289b06021  siyan824/reloc3r-512/config.json
+d02f5f4d749c926195981fbd8de7f78009a72f9a1d3b9b8708dd9794bf5455c1  siyan824/reloc3r-512/model.safetensors

@@ -1,0 +1,51 @@
+<?xml version='1.0' encoding='utf-8'?>
+<sdf version="1.9">
+  <model name="ms_ycb_cracker_box">
+    <static>false</static>
+    <link name="body">
+      <inertial>
+        <pose>-0.0008395691247 -7.053839429e-05 0.1081552882 0 0 0</pose>
+        <mass>0.1</mass>
+        <inertia>
+          <ixx>0.000599670961356</ixx>
+          <ixy>-2.86573460547e-07</ixy>
+          <ixz>2.87338522804e-06</ixz>
+          <iyy>0.000421959946254</iyy>
+          <iyz>5.05700208376e-07</iyz>
+          <izz>0.000259210111196</izz>
+        </inertia>
+      </inertial>
+      <velocity_decay>
+        <linear>0.04</linear>
+        <angular>0.04</angular>
+      </velocity_decay>
+      <visual name="textured_visual">
+        <pose>-0 -0 0.1085665673 0 0 0</pose>
+        <geometry>
+          <mesh>
+            <uri>model://ms_ycb_cracker_box/meshes/visual.obj</uri>
+            <scale>1 1 1</scale>
+          </mesh>
+        </geometry>
+      </visual>
+      <collision name="convex_00">
+        <geometry>
+          <mesh>
+            <uri>model://ms_ycb_cracker_box/meshes/collision_00.stl</uri>
+          </mesh>
+        </geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>0.45</mu>
+              <mu2>0.45</mu2>
+            </ode>
+          </friction>
+          <bounce>
+            <restitution_coefficient>0</restitution_coefficient>
+          </bounce>
+        </surface>
+      </collision>
+    </link>
+  </model>
+</sdf>

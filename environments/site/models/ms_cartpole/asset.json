@@ -1,0 +1,52 @@
+{
+  "model_name": "ms_cartpole",
+  "description": "Actual ManiSkill bundled cartpole MJCF converted to a controllable cyan/orange science exhibit.",
+  "source_url": "https://github.com/mani-skill/ManiSkill/blob/main/mani_skill/envs/tasks/control/assets/cartpole.xml",
+  "source_sha256": "1d6058ebf2bee9709c6557db46174d5ffda315467b8711a20667192b12e6cb24",
+  "source_kind": "ManiSkill repository MJCF; not PartNet",
+  "bounds_min": [
+    -2.075,
+    -0.325,
+    0
+  ],
+  "bounds_max": [
+    2.075,
+    0.325,
+    2.045
+  ],
+  "swept_bounds_min": [
+    -2.78,
+    -0.325,
+    0
+  ],
+  "swept_bounds_max": [
+    2.78,
+    0.325,
+    2.045
+  ],
+  "joints": {
+    "slider": {
+      "type": "prismatic",
+      "limits": [
+        -1.8,
+        1.8
+      ],
+      "topic": "/props/cartpole/slide_cmd"
+    },
+    "hinge_1": {
+      "type": "revolute",
+      "limits": [
+        -1.2,
+        1.2
+      ],
+      "topic": "/props/cartpole/hinge_cmd"
+    }
+  },
+  "joint_state_topic": "/props/cartpole/joint_states",
+  "modifications": [
+    "Converted MJCF capsule into cylinder plus spheres. Preserved cart size/mass, rail geometry, slider travel, pole length/mass.",
+    "Added world-fixed pedestal and PD controllers; enabled external collision; added hinge travel limits/damping for stable exhibit.",
+    "Assigned cyan cart, orange pole, yellow tips for visual navigation; this is not the original control benchmark."
+  ],
+  "license": "ManiSkill repository license / asset notice CC-BY-NC-4.0; see vendored UPSTREAM_LICENSE and upstream source."
+}

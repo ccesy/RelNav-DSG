@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>relnav_cpu_semseg</name>
+  <version>0.1.0</version>
+  <description>OpenCV DNN CPU image segmentation for ReLNav.</description>
+  <maintainer email="sunteng@local.dev">sunteng</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>sensor_msgs</depend>
+  <depend>message_filters</depend>
+  <depend>rclcpp</depend>
+  <depend>libopencv-dev</depend>
+  <depend>yaml-cpp</depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

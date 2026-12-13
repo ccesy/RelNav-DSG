@@ -1,0 +1,2 @@
+﻿teach_end_yaw_error_deg,reason,steps,valid_direction,duration_s,dx_m,max_cross_track_m,teach_end_error_m,mean_command_mps
+10.0708488,goal,578,577,165.264,9.3532326,0.0926204,0.6129446,0.0626751

@@ -1,0 +1,6 @@
+- ros_topic_name: /go2/camera/depth/points
+  gz_topic_name: /go2/camera/rgbd/points
+  ros_type_name: sensor_msgs/msg/PointCloud2
+  gz_type_name: ignition.msgs.PointCloudPacked
+  direction: GZ_TO_ROS
+  publisher_queue: 2

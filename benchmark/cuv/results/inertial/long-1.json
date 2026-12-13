@@ -1,0 +1,13 @@
+{
+  "mode": "inertial",
+  "sequence": "long-1",
+  "input_frames": 1520,
+  "output_poses": 1519,
+  "failed_indices": [
+    1213
+  ],
+  "imu_used": 50127,
+  "replay_s": 18.697746188001474,
+  "version": "17.0.1+51631ba",
+  "use_gpu": true
+}

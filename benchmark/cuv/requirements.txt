@@ -1,0 +1,9 @@
+cuvslam @ https://github.com/nvidia-isaac/cuVSLAM/releases/download/v17.0.1/cuvslam-17.0.1%2Bcu12-cp310-cp310-manylinux_2_35_x86_64.whl#sha256=c4fac1e9f577c2bfe8160a9595ce8f8c8b44b98308344bffd991925821599cc1
+numpy==1.26.4
+nvidia-cublas-cu12==12.8.4.1
+nvidia-cuda-runtime-cu12==12.8.90
+nvidia-cusolver-cu12==11.7.3.90
+nvidia-cusparse-cu12==12.5.8.93
+nvidia-nvjitlink-cu12==12.8.93
+PyYAML==6.0.4
+scipy==1.13.1

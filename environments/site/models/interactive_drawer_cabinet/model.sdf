@@ -1,0 +1,464 @@
+<?xml version='1.0' encoding='utf-8'?>
+<sdf version="1.9">
+  <model name="interactive_drawer_cabinet">
+    <static>false</static>
+    <self_collide>false</self_collide>
+    <link name="cabinet_base">
+      <inertial>
+        <pose>0 0 0.5 0 0 0</pose>
+        <mass>25</mass>
+        <inertia>
+          <ixx>2.8841666666666668</ixx>
+          <iyy>4.166666666666667</iyy>
+          <izz>2.8841666666666668</izz>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyz>0</iyz>
+        </inertia>
+      </inertial>
+      <collision name="plinth_collision">
+        <pose>0 0 0.045 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>1 0.62 0.09</size>
+          </box>
+        </geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>0.6</mu>
+              <mu2>0.6</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+      <visual name="plinth_visual">
+        <pose>0 0 0.045 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>1 0.62 0.09</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.025 0.08 0.13 1</ambient>
+          <diffuse>0.025 0.08 0.13 1</diffuse>
+        </material>
+      </visual>
+      <collision name="back_collision">
+        <pose>0 0.295 0.55 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>1 0.03 0.92</size>
+          </box>
+        </geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>0.6</mu>
+              <mu2>0.6</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+      <visual name="back_visual">
+        <pose>0 0.295 0.55 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>1 0.03 0.92</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.015 0.65 0.75 1</ambient>
+          <diffuse>0.015 0.65 0.75 1</diffuse>
+        </material>
+      </visual>
+      <collision name="side_-0.48_collision">
+        <pose>-0.48 0 0.55 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.04 0.62 0.92</size>
+          </box>
+        </geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>0.6</mu>
+              <mu2>0.6</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+      <visual name="side_-0.48_visual">
+        <pose>-0.48 0 0.55 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.04 0.62 0.92</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.015 0.65 0.75 1</ambient>
+          <diffuse>0.015 0.65 0.75 1</diffuse>
+        </material>
+      </visual>
+      <collision name="side_0.48_collision">
+        <pose>0.48 0 0.55 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.04 0.62 0.92</size>
+          </box>
+        </geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>0.6</mu>
+              <mu2>0.6</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+      <visual name="side_0.48_visual">
+        <pose>0.48 0 0.55 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.04 0.62 0.92</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.015 0.65 0.75 1</ambient>
+          <diffuse>0.015 0.65 0.75 1</diffuse>
+        </material>
+      </visual>
+      <collision name="top_collision">
+        <pose>0 0 1.02 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>1.04 0.65 0.06</size>
+          </box>
+        </geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>0.6</mu>
+              <mu2>0.6</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+      <visual name="top_visual">
+        <pose>0 0 1.02 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>1.04 0.65 0.06</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.015 0.65 0.75 1</ambient>
+          <diffuse>0.015 0.65 0.75 1</diffuse>
+        </material>
+      </visual>
+      <collision name="shelf_collision">
+        <pose>0 0 0.28 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.94 0.6 0.035</size>
+          </box>
+        </geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>0.6</mu>
+              <mu2>0.6</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+      <visual name="shelf_visual">
+        <pose>0 0 0.28 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.94 0.6 0.035</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.92 0.95 0.94 1</ambient>
+          <diffuse>0.92 0.95 0.94 1</diffuse>
+        </material>
+      </visual>
+      <collision name="divider_collision">
+        <pose>0 0 0.67 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.94 0.6 0.03</size>
+          </box>
+        </geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>0.6</mu>
+              <mu2>0.6</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+      <visual name="divider_visual">
+        <pose>0 0 0.67 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.94 0.6 0.03</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.92 0.95 0.94 1</ambient>
+          <diffuse>0.92 0.95 0.94 1</diffuse>
+        </material>
+      </visual>
+      <collision name="lower_front_collision">
+        <pose>0 -0.305 0.18 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.92 0.035 0.17</size>
+          </box>
+        </geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>0.6</mu>
+              <mu2>0.6</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+      <visual name="lower_front_visual">
+        <pose>0 -0.305 0.18 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.92 0.035 0.17</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.025 0.08 0.13 1</ambient>
+          <diffuse>0.025 0.08 0.13 1</diffuse>
+        </material>
+      </visual>
+    </link>
+    <link name="drawer">
+      <pose>0 0 0.84 0 0 0</pose>
+      <inertial>
+        <pose>0 0 0 0 0 0</pose>
+        <mass>2</mass>
+        <inertia>
+          <ixx>0.06256666666666667</ixx>
+          <iyy>0.14715</iyy>
+          <izz>0.18541666666666667</izz>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyz>0</iyz>
+        </inertia>
+      </inertial>
+      <collision name="bottom_collision">
+        <pose>0 -0.005 -0.13 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.9 0.55 0.025</size>
+          </box>
+        </geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>0.6</mu>
+              <mu2>0.6</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+      <visual name="bottom_visual">
+        <pose>0 -0.005 -0.13 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.9 0.55 0.025</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.92 0.95 0.94 1</ambient>
+          <diffuse>0.92 0.95 0.94 1</diffuse>
+        </material>
+      </visual>
+      <collision name="front_collision">
+        <pose>0 -0.295 0 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.94 0.045 0.29</size>
+          </box>
+        </geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>0.6</mu>
+              <mu2>0.6</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+      <visual name="front_visual">
+        <pose>0 -0.295 0 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.94 0.045 0.29</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>1 0.32 0.025 1</ambient>
+          <diffuse>1 0.32 0.025 1</diffuse>
+        </material>
+      </visual>
+      <collision name="back_collision">
+        <pose>0 0.255 0 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.9 0.025 0.27</size>
+          </box>
+        </geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>0.6</mu>
+              <mu2>0.6</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+      <visual name="back_visual">
+        <pose>0 0.255 0 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.9 0.025 0.27</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.92 0.95 0.94 1</ambient>
+          <diffuse>0.92 0.95 0.94 1</diffuse>
+        </material>
+      </visual>
+      <collision name="wall_-0.44_collision">
+        <pose>-0.44 -0.015 0 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.52 0.27</size>
+          </box>
+        </geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>0.6</mu>
+              <mu2>0.6</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+      <visual name="wall_-0.44_visual">
+        <pose>-0.44 -0.015 0 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.52 0.27</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.92 0.95 0.94 1</ambient>
+          <diffuse>0.92 0.95 0.94 1</diffuse>
+        </material>
+      </visual>
+      <collision name="wall_0.44_collision">
+        <pose>0.44 -0.015 0 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.52 0.27</size>
+          </box>
+        </geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>0.6</mu>
+              <mu2>0.6</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+      <visual name="wall_0.44_visual">
+        <pose>0.44 -0.015 0 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.02 0.52 0.27</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.92 0.95 0.94 1</ambient>
+          <diffuse>0.92 0.95 0.94 1</diffuse>
+        </material>
+      </visual>
+      <collision name="pull_collision">
+        <pose>0 -0.34 0 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.3 0.045 0.04</size>
+          </box>
+        </geometry>
+        <surface>
+          <friction>
+            <ode>
+              <mu>0.6</mu>
+              <mu2>0.6</mu2>
+            </ode>
+          </friction>
+        </surface>
+      </collision>
+      <visual name="pull_visual">
+        <pose>0 -0.34 0 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.3 0.045 0.04</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>1 0.82 0.02 1</ambient>
+          <diffuse>1 0.82 0.02 1</diffuse>
+        </material>
+      </visual>
+    </link>
+    <joint name="world_fixed" type="fixed">
+      <parent>world</parent>
+      <child>cabinet_base</child>
+      <pose>0 0 0 0 0 0</pose>
+    </joint>
+    <joint name="drawer_slide" type="prismatic">
+      <parent>cabinet_base</parent>
+      <child>drawer</child>
+      <pose>0 0 0 0 0 0</pose>
+      <axis>
+        <xyz>0 -1 0</xyz>
+        <limit>
+          <lower>0</lower>
+          <upper>0.38</upper>
+          <effort>100</effort>
+          <velocity>0.5</velocity>
+        </limit>
+        <dynamics>
+          <damping>1.5</damping>
+          <friction>0.05</friction>
+        </dynamics>
+      </axis>
+    </joint>
+    <plugin filename="ignition-gazebo-joint-position-controller-system" name="ignition::gazebo::systems::JointPositionController">
+      <joint_name>drawer_slide</joint_name>
+      <topic>/props/cabinet/cmd_pos</topic>
+      <p_gain>160</p_gain>
+      <i_gain>0</i_gain>
+      <d_gain>35</d_gain>
+      <cmd_max>100</cmd_max>
+      <cmd_min>-100</cmd_min>
+    </plugin>
+    <plugin filename="ignition-gazebo-joint-state-publisher-system" name="ignition::gazebo::systems::JointStatePublisher">
+      <topic>/props/cabinet/joint_states</topic>
+      <joint_name>drawer_slide</joint_name>
+    </plugin>
+  </model>
+</sdf>

@@ -1,0 +1,52 @@
+{
+  "asset_id": "003_cracker_box",
+  "model_name": "ms_ycb_cracker_box",
+  "label": "Red Cheez-It cracker box",
+  "dataset": "ManiSkill2 YCB",
+  "source_url": "https://huggingface.co/datasets/haosulab/ManiSkill2/resolve/main/data/mani_skill2_ycb.zip",
+  "archive_sha256": "1551724fd1ac7bad9807ebcf46dd4a788caed5c9499c1225b9bfa080ffbefcb3",
+  "license": "CC-BY-NC-4.0",
+  "scale": 1.0,
+  "mass_kg": 0.1,
+  "mass_note": "Approximate interaction mass chosen for simulation; not calibrated real object mass.",
+  "bounds": [
+    [
+      -0.03618890047073364,
+      -0.0820280984044075,
+      0.0
+    ],
+    [
+      0.03618890047073364,
+      0.0820280984044075,
+      0.21713314950466156
+    ]
+  ],
+  "size_m": [
+    0.07237780094146729,
+    0.164056196808815,
+    0.21713314950466156
+  ],
+  "origin": "XY centered; lowest mesh/collision point is local Z=0",
+  "center_of_mass_m": [
+    -0.0008395691247308043,
+    -7.053839429390626e-05,
+    0.10815528820628077
+  ],
+  "source_mesh_offset_m": [
+    -0.0,
+    -0.0,
+    0.10856656730175018
+  ],
+  "collision_parts": 1,
+  "collision_faces": 404,
+  "skipped_degenerate_faces": 0,
+  "conversion": "Original visual OBJ/MTL/PNG retained; visual.obj adds generated normals for Ogre2 compatibility, retaining UVs with uniquely named materials/textures. Each connected collision PLY part is convex-hulled and exported separately as STL. Inertia from the compound convex geometry normalized to nominal mass. Oversized variant scales all geometry by 2.",
+  "source_file_sha256": {
+    "material_0.png": "401484d0f9aa66784383844c4ff5a277c1aceecb1de542423f9ee075e06d21e1",
+    "material_0.mtl": "a1fb81bded71d9fe3364ad73d0cac79b989aac3788a705f342af64fe3ca2438a",
+    "texture_map.png": "401484d0f9aa66784383844c4ff5a277c1aceecb1de542423f9ee075e06d21e1",
+    "collision.ply": "06009b854a0d2a6ffe16471f885b57da8c965c425c82c68da73f86cd7a0a12ed",
+    "textured.obj": "00f0c7f4d4659efb14ba967ac676691b00d170da547be2990182918f20c6f99e",
+    "textured.mtl": "24df6d9fd8366665821941bde13d9e4226d570193608ba4c9e4111b2908b8ec5"
+  }
+}

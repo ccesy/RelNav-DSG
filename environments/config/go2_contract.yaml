@@ -1,0 +1,41 @@
+version: 1
+profile: go2_head_d435i
+package: indoor_go2
+launch_argument: 'robot:=go2'
+capabilities:
+  dynamic_standing: true
+  joint_position_control: true
+  velocity_locomotion: true
+  lidar_3d: false
+  rgbd: true
+  stereo: true
+  imu: true
+frames:
+  odometry: odom
+  body: base_link
+  color: camera_color_optical_frame
+  depth: camera_depth_optical_frame
+  left: camera_infra1_optical_frame
+  right: camera_infra2_optical_frame
+topics:
+  clock: {name: /clock, type: rosgraph_msgs/msg/Clock}
+  odometry: {name: /odom, type: nav_msgs/msg/Odometry, source: simulation_ground_truth_3d}
+  joint_states: {name: /joint_states, type: sensor_msgs/msg/JointState}
+  color: {name: /go2/camera/color/image_raw, type: sensor_msgs/msg/Image}
+  depth: {name: /go2/camera/depth/image_rect_raw, type: sensor_msgs/msg/Image}
+  velocity_command: {name: /cmd_vel, type: geometry_msgs/msg/Twist, requires: "locomotion:=true"}
+  cloud: {name: /go2/camera/depth/points, type: sensor_msgs/msg/PointCloud2}
+  left: {name: /go2/camera/infra1/image_raw, type: sensor_msgs/msg/Image}
+  right: {name: /go2/camera/infra2/image_raw, type: sensor_msgs/msg/Image}
+  imu: {name: /go2/camera/imu, type: sensor_msgs/msg/Imu}
+joint_control:
+  topic_template: /go2/joints/{joint}/cmd_pos
+  type: std_msgs/msg/Float64
+  units: radians_relative_to_standing_reference
+  official_angle_conversion: 'q_official = q_ros + offset'
+  offsets_file: go2/config/standing_joint_offsets.json
+camera:
+  mount_xyz_m: [0.327, 0.0, 0.055]
+  stereo_baseline_m: 0.05
+  default_resolution: [424, 240]
+  default_rate_hz: 15

@@ -1,0 +1,38 @@
+# Versioned ROS 2 contract shared by SuperNav, Nav2, learned policies and
+# ordinary ROS nodes. Topic names are absolute in the current single-robot
+# launch; a future multi-robot launch can prefix them with a namespace.
+version: 1
+clock:
+  topic: /clock
+  type: rosgraph_msgs/msg/Clock
+  required: true
+frames:
+  global: map
+  odometry: odom
+  base: base_footprint
+  body: base_link
+  lidar: lidar_link
+topics:
+  command_velocity: {name: /cmd_vel, type: geometry_msgs/msg/Twist, direction: ros_to_sim}
+  odometry: {name: /odom, type: nav_msgs/msg/Odometry, direction: sim_to_ros}
+  joint_states: {name: /joint_states, type: sensor_msgs/msg/JointState, direction: sim_to_ros}
+  lidar_points: {name: /car/lidar/points, type: sensor_msgs/msg/PointCloud2, direction: sim_to_ros, qos: sensor_data}
+  color: {name: /car/camera/color/image_raw, type: sensor_msgs/msg/Image, direction: sim_to_ros, qos: sensor_data}
+  depth: {name: /car/camera/depth/image_rect_raw, type: sensor_msgs/msg/Image, direction: sim_to_ros, qos: sensor_data}
+  color_info: {name: /car/camera/color/camera_info, type: sensor_msgs/msg/CameraInfo, direction: sim_to_ros, qos: sensor_data}
+  depth_info: {name: /car/camera/depth/camera_info, type: sensor_msgs/msg/CameraInfo, direction: sim_to_ros, qos: sensor_data}
+  imu: {name: /car/camera/imu, type: sensor_msgs/msg/Imu, direction: sim_to_ros, qos: sensor_data}
+navigation:
+  optional_action: /navigate_to_pose
+  optional_action_type: nav2_msgs/action/NavigateToPose
+  velocity_safety: stop_on_shutdown_and_timeout
+  body_footprint_width_m: 0.62
+  body_footprint_length_m: 0.62
+sensor_units:
+  depth: metres
+  lidar_range: metres
+  yaw: radians
+  camera_optical: z_forward_x_right_y_down
+tasks:
+  required_fields: [task_id, instruction, scene, spawn]
+  spawn_fields: [x, y, yaw]

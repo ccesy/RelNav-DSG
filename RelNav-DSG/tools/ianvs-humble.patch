@@ -1,0 +1,75 @@
+diff --git a/ianvs/CMakeLists.txt b/ianvs/CMakeLists.txt
+index cdbea97..ee75762 100644
+--- a/ianvs/CMakeLists.txt
++++ b/ianvs/CMakeLists.txt
+@@ -42,6 +42,10 @@ target_include_directories(
+   ${PROJECT_NAME} PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+                          $<INSTALL_INTERFACE:include/${PROJECT_NAME}>
+ )
++if(rclcpp_VERSION VERSION_LESS 17)
++  target_include_directories(${PROJECT_NAME} PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/humble>)
++  install(DIRECTORY humble/ DESTINATION include/${PROJECT_NAME}/)
++endif()
+ target_compile_definitions(${PROJECT_NAME} PRIVATE "${PROJECT_NAME}_BUILDING_LIBRARY")
+ ament_target_dependencies(${PROJECT_NAME} PUBLIC sensor_msgs std_srvs)
+ if(NOT BUILD_SHARED_LIBS)
+diff --git a/ianvs/humble/rclcpp/node_interfaces/node_interfaces.hpp b/ianvs/humble/rclcpp/node_interfaces/node_interfaces.hpp
+new file mode 100644
+index 0000000..5ec932b
+--- /dev/null
++++ b/ianvs/humble/rclcpp/node_interfaces/node_interfaces.hpp
+@@ -0,0 +1,54 @@
++#pragma once
++
++// Humble provides individual accessors but lacks Iron's interface bundle.
++// Keep only shared interface pointers, never a reference to the source node.
++#include <memory>
++#include <type_traits>
++#include <rclcpp/create_subscription.hpp>
++#include <rclcpp/node_interfaces/get_node_base_interface.hpp>
++#include <rclcpp/node_interfaces/get_node_clock_interface.hpp>
++#include <rclcpp/node_interfaces/get_node_graph_interface.hpp>
++#include <rclcpp/node_interfaces/get_node_logging_interface.hpp>
++#include <rclcpp/node_interfaces/get_node_parameters_interface.hpp>
++#include <rclcpp/node_interfaces/get_node_services_interface.hpp>
++#include <rclcpp/node_interfaces/get_node_timers_interface.hpp>
++#include <rclcpp/node_interfaces/get_node_topics_interface.hpp>
++
++namespace rclcpp::node_interfaces {
++namespace ianvs_humble {
++template <typename Interface>
++struct Accessor;
++
++#define IANVS_ACCESSOR(Type, Getter)                                   \
++  template <>                                                         \
++  struct Accessor<Type> {                                             \
++    template <typename Node>                                          \
++    explicit Accessor(Node& node) : ptr(node_interfaces::Getter(node)) {} \
++    std::shared_ptr<Type> Getter() const { return ptr; }              \
++    std::shared_ptr<Type> ptr;                                        \
++  }
++
++IANVS_ACCESSOR(NodeBaseInterface, get_node_base_interface);
++IANVS_ACCESSOR(NodeClockInterface, get_node_clock_interface);
++IANVS_ACCESSOR(NodeGraphInterface, get_node_graph_interface);
++IANVS_ACCESSOR(NodeLoggingInterface, get_node_logging_interface);
++IANVS_ACCESSOR(NodeParametersInterface, get_node_parameters_interface);
++IANVS_ACCESSOR(NodeServicesInterface, get_node_services_interface);
++IANVS_ACCESSOR(NodeTimersInterface, get_node_timers_interface);
++IANVS_ACCESSOR(NodeTopicsInterface, get_node_topics_interface);
++#undef IANVS_ACCESSOR
++}  // namespace ianvs_humble
++
++template <typename... Interfaces>
++class NodeInterfaces : public ianvs_humble::Accessor<Interfaces>... {
++ public:
++  template <typename Node,
++            std::enable_if_t<!std::is_same_v<std::decay_t<Node>, NodeInterfaces>, int> = 0>
++  NodeInterfaces(Node&& node) : ianvs_humble::Accessor<Interfaces>(node)... {}
++
++  template <typename Interface>
++  std::shared_ptr<Interface> get() const {
++    return ianvs_humble::Accessor<Interface>::ptr;
++  }
++};
++}  // namespace rclcpp::node_interfaces

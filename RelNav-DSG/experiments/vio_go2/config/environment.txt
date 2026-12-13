@@ -1,0 +1,14 @@
+Recorded on 2026-12-13T19:39:33+08:00
+Repository 6eaa2b142efc52cafcd4285e5756f62f443f4680 + local modifications
+OpenVINS 69488123ed9362dd44b6f28e7f4680abbff1442b + local patch
+ROS humble
+libignition-gazebo6:amd64	6.17.0-1~jammy
+ros-humble-ros-gz-bridge	0.244.17-1jammy.20250506.151647
+3.10.12 (main, Mar  3 2026, 11:56:32) [GCC 11.4.0]
+numpy 1.24.4 scipy 1.8.0 opencv 4.8.0
+fb062b78df4a4b6f92075e41a89bb61c58dab1b0a4492dafa8886ce8a4913a0d  environments/install/indoor_site/share/indoor_site/worlds/indoor_site_fast.sdf
+55d7e4e3ed9d73e1035bac1e5fa552849eac2ff43736e2d680aae36067948427  .runtime/vio/lib/ov_msckf/run_subscribe_msckf
+8ec785b60b87387352b66e821856c832f270585e2e8f20adba8ec3ceb28a8b5e  src/third_party/patches/open_vins.patch
+15e32d24035958259063b1793692d13503f06ce58f736380ea1b3a22c9bc37db  environments/go2/src/velocity_policy.cpp
+66ce521bd77445c3bef91aba1d8df4799fdbb7a797b2a136bc9abf6cb181fe5d  environments/go2/urdf/d435i.xacro
+39e6e84b198fef242c52136c545a6189b42fa0cf8c83a2c353747f4dce22aebb  environments/go2/urdf/go2.urdf.xacro

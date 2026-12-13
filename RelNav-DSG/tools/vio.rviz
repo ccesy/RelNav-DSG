@@ -1,0 +1,105 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Global Options:
+    Fixed Frame: gazebo_view
+    Background Color: 35; 38; 43
+    Frame Rate: 20
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Gazebo XY
+      Enabled: true
+      Cell Size: 1
+      Plane Cell Count: 30
+    - Class: rviz_default_plugins/Map
+      Name: Hydra Free Space
+      Enabled: true
+      Alpha: 0.65
+      Topic:
+        Value: /relnav/free_space
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+    - Class: kimera_pgmo_rviz/MeshDisplay
+      Name: Hydra Backend Mesh
+      Enabled: true
+      Cull Backfaces: false
+      Enable Lighting: false
+      Toggle Visibility All: true
+      Topic:
+        Value: /hydra_visualizer/mesh
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+        Depth: 5
+    - Class: rviz_default_plugins/Axes
+      Name: Go2
+      Enabled: true
+      Reference Frame: base_link
+      Length: 0.55
+      Radius: 0.035
+    - Class: rviz_default_plugins/Path
+      Name: OpenVINS Odometry
+      Enabled: true
+      Line Style: Billboards
+      Line Width: 0.045
+      Color: 0; 210; 255
+      Topic:
+        Value: /relnav/vio_path
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+    - Class: rviz_default_plugins/Path
+      Name: Hydra Optimized
+      Enabled: true
+      Line Style: Billboards
+      Line Width: 0.028
+      Color: 10; 255; 60
+      Topic:
+        Value: /relnav/optimized_path
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+    - Class: rviz_default_plugins/Marker
+      Name: Accepted Loops
+      Enabled: true
+      Topic:
+        Value: /relnav/loop_edges
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+    - Class: rviz_default_plugins/Path
+      Name: Nav2 Plan
+      Enabled: true
+      Line Style: Billboards
+      Line Width: 0.045
+      Color: 255; 180; 0
+      Topic:
+        Value: /plan
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Instant Depth
+      Enabled: false
+      Topic:
+        Value: /go2/camera/depth/points
+        Reliability Policy: Best Effort
+      Color Transformer: AxisColor
+      Axis: Z
+      Style: Points
+      Size (Pixels): 2
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/SetGoal
+      Topic:
+        Value: /goal_pose
+        Reliability Policy: Reliable
+        Durability Policy: Volatile
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 10
+      Pitch: 1.46
+      Yaw: 3.14
+      Focal Point:
+        X: 2
+        Y: 0
+        Z: 0

@@ -1,0 +1,49 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Global Options:
+    Fixed Frame: gazebo_view
+    Background Color: 35; 38; 43
+    Frame Rate: 30
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Gazebo XY
+      Enabled: true
+      Plane: XY
+      Cell Size: 1
+      Plane Cell Count: 30
+    - Class: rviz_default_plugins/Axes
+      Name: Go2
+      Enabled: true
+      Reference Frame: base_link
+      Length: 0.7
+      Radius: 0.035
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Depth
+      Enabled: true
+      Topic:
+        Value: /go2/camera/depth/points
+        Reliability Policy: Best Effort
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Depth: 2
+      Color Transformer: AxisColor
+      Axis: Z
+      Style: Points
+      Size (Pixels): 3
+      Decay Time: 0
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 9
+      Pitch: 0.85
+      Yaw: 3.14
+      Focal Point:
+        X: 2
+        Y: 0
+        Z: 0

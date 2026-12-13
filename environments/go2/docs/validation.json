@@ -1,0 +1,103 @@
+{
+  "date": "2026-12-11",
+  "environment": "Gazebo Fortress 6.18 / ROS 2 Humble, indoor_site full scene",
+  "static": {
+    "ok": true,
+    "links": 53,
+    "leg_joints": [
+      "FL_calf_joint",
+      "FL_hip_joint",
+      "FL_thigh_joint",
+      "FR_calf_joint",
+      "FR_hip_joint",
+      "FR_thigh_joint",
+      "RL_calf_joint",
+      "RL_hip_joint",
+      "RL_thigh_joint",
+      "RR_calf_joint",
+      "RR_hip_joint",
+      "RR_thigh_joint"
+    ],
+    "mesh_files": 7,
+    "camera_xyz_m": [
+      0.327,
+      0.0,
+      0.055
+    ],
+    "sensors": {
+      "rgbd_camera": 1,
+      "camera": 2,
+      "imu": 1
+    },
+    "stereo_baseline_m": 0.05,
+    "standing_controllers": 12,
+    "ros_bridges": 25,
+    "odometry": "3D simulator ground truth"
+  },
+  "initial_standing": {
+    "body_height_m": [
+      0.3146296505709059,
+      0.31463065103916343
+    ],
+    "last_joint_positions": {
+      "FL_calf_joint": -0.03563148766160051,
+      "FL_hip_joint": 2.7011281137151922e-05,
+      "FL_thigh_joint": -0.0028749676856604117,
+      "FR_calf_joint": -0.03563437825768354,
+      "FR_hip_joint": -3.239514468472087e-05,
+      "FR_thigh_joint": -0.0028867682350996312,
+      "RL_calf_joint": -0.036871064028008695,
+      "RL_hip_joint": 7.854295697620501e-06,
+      "RL_thigh_joint": -0.0022801180252039863,
+      "RR_calf_joint": -0.03688076695468584,
+      "RR_hip_joint": -2.144274104838206e-06,
+      "RR_thigh_joint": -0.0022894126845140407
+    },
+    "max_abs_roll_pitch_rad": 0.0004915466418154164,
+    "max_joint_deviation_from_stand_rad": 0.03688076695468584,
+    "max_xy_drift_m": 1.0732413275716156e-07,
+    "samples": 147,
+    "simulation_seconds": 5.0
+  },
+  "joint_command": {
+    "joint": "FL_thigh_joint",
+    "start": 0.000693491703816244,
+    "target": 0.12,
+    "observed": 0.07493425014209824,
+    "returned": -0.007039045272389418,
+    "ok": true
+  },
+  "standing_after_command": {
+    "body_height_m": [
+      0.3148275960606019,
+      0.3148285963095638
+    ],
+    "last_joint_positions": {
+      "FL_calf_joint": -0.03682694682461001,
+      "FL_hip_joint": -0.003817493602048185,
+      "FL_thigh_joint": -0.00701181477565104,
+      "FR_calf_joint": -0.035975216655665276,
+      "FR_hip_joint": 0.0036626344885982917,
+      "FR_thigh_joint": -0.0015549979053251914,
+      "RL_calf_joint": -0.03657062189388974,
+      "RL_hip_joint": -0.0003446340002503736,
+      "RL_thigh_joint": 0.00033232586766038447,
+      "RR_calf_joint": -0.03562126462773947,
+      "RR_hip_joint": 0.00046332937540355775,
+      "RR_thigh_joint": -0.0020549071015846083
+    },
+    "max_abs_roll_pitch_rad": 0.0006481930226680958,
+    "max_joint_deviation_from_stand_rad": 0.03682831115710148,
+    "max_xy_drift_m": 1.894260573736498e-07,
+    "samples": 147,
+    "simulation_seconds": 5.000000000000007
+  },
+  "sensor_and_tf_smoke_ok": true,
+  "car_regression_ok": true,
+  "limitations": [
+    "Standing PD only; no velocity gait controller",
+    "D435i functional approximation",
+    "Odometry is simulator ground truth",
+    "Joint coordinates are relative to standing reference"
+  ]
+}

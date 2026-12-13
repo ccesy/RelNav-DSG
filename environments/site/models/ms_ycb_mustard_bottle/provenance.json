@@ -1,0 +1,52 @@
+{
+  "asset_id": "006_mustard_bottle",
+  "model_name": "ms_ycb_mustard_bottle",
+  "label": "Yellow mustard bottle",
+  "dataset": "ManiSkill2 YCB",
+  "source_url": "https://huggingface.co/datasets/haosulab/ManiSkill2/resolve/main/data/mani_skill2_ycb.zip",
+  "archive_sha256": "1551724fd1ac7bad9807ebcf46dd4a788caed5c9499c1225b9bfa080ffbefcb3",
+  "license": "CC-BY-NC-4.0",
+  "scale": 1.0,
+  "mass_kg": 0.45,
+  "mass_note": "Approximate interaction mass chosen for simulation; not calibrated real object mass.",
+  "bounds": [
+    [
+      -0.04951082915067673,
+      -0.030145689845085144,
+      0.0
+    ],
+    [
+      0.04951082915067673,
+      0.030145689845085144,
+      0.19553016126155853
+    ]
+  ],
+  "size_m": [
+    0.09902165830135345,
+    0.06029137969017029,
+    0.19553016126155853
+  ],
+  "origin": "XY centered; lowest mesh/collision point is local Z=0",
+  "center_of_mass_m": [
+    0.00011382799431566551,
+    -4.596457300376713e-05,
+    0.08179765223023669
+  ],
+  "source_mesh_offset_m": [
+    -0.0,
+    -0.0,
+    0.09776508063077927
+  ],
+  "collision_parts": 1,
+  "collision_faces": 1096,
+  "skipped_degenerate_faces": 0,
+  "conversion": "Original visual OBJ/MTL/PNG retained; visual.obj adds generated normals for Ogre2 compatibility, retaining UVs with uniquely named materials/textures. Each connected collision PLY part is convex-hulled and exported separately as STL. Inertia from the compound convex geometry normalized to nominal mass. Oversized variant scales all geometry by 2.",
+  "source_file_sha256": {
+    "material_0.png": "fe6bfe64e470d14b8d1ad95127ef91e7c9aa319b7a73d8cb7598dfc094a84584",
+    "material_0.mtl": "a1fb81bded71d9fe3364ad73d0cac79b989aac3788a705f342af64fe3ca2438a",
+    "texture_map.png": "fe6bfe64e470d14b8d1ad95127ef91e7c9aa319b7a73d8cb7598dfc094a84584",
+    "collision.ply": "76c2aa02e08109b9fbe65634f3f0cb7021314a8ce1e781403af3606b4bdd77a8",
+    "textured.obj": "f13077f26b1fa22da09a5b55b0cad9b3c404922c860a98d0e4f3a70e9165e0ba",
+    "textured.mtl": "24df6d9fd8366665821941bde13d9e4226d570193608ba4c9e4111b2908b8ec5"
+  }
+}
