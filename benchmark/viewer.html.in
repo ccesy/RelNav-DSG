@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>东立机器人 · Go2 定位与路线复走实验</title>
+<title>Go2 定位与路线复走实验</title>
 <style>
 *{box-sizing:border-box}body{background:#f2f5f6;color:#173640;margin:0;font:15px/1.55 "Noto Sans CJK SC",sans-serif}main{max-width:1180px;margin:auto;padding:30px 24px}
 header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}small,.note{color:#526b76}h1,h2,p{margin:0 0 9px}h1{font-size:26px;letter-spacing:.02em}h2{font-size:18px}
@@ -10,7 +10,7 @@ table{width:100%;text-align:right;border-collapse:collapse;white-space:nowrap;fo
 #chart{width:100%;display:block;min-width:700px}svg text{font-size:13px;fill:#526b76}label{margin-right:15px;display:inline-block;cursor:pointer}input{margin-right:5px}.note{font-size:13px;margin:8px 0 0}b{color:#0b6564}#live{border-left:4px solid #d1a350;padding-left:12px;margin:16px 0 0}#meta{margin:0;color:#47646d}
 </style>
 <main>
-<header><h1>东立机器人 · Go2 定位与路线复走</h1><small>2026.12.13　/　Gazebo Fortress　/　单轮实测</small></header>
+<header><h1>Go2 定位与路线复走</h1><small>2026.12.13　/　Gazebo Fortress　/　单轮实测</small></header>
 <p>同一场景、同一测试路线，按相机时间和机身真值对齐。点击工况查看完整轨迹误差和失跟区间。</p>
 <nav id="tabs"></nav>
 <section><header><h2 id="title"></h2><select id="kind"><option value="1">三维位置误差（米）</option><option value="2">累计航向误差绝对值（度）</option></select></header>

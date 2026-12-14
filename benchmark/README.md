@@ -1,8 +1,8 @@
-# 东立 Go2 实验工作区
+# Go2 实验工作区
 
 > Git 快照包含小型指标、轨迹和报告。以下复跑命令中的原始记录、日志、归档和本机依赖仅保留在实验工作站，需先准备对应输入。
 
-[实测结论](results/东立Go2对比实验.md) · [离线交互图](results/Go2对比实验.html) · [输入质量](results/inputs.csv) · [定位结果](results/odometry.csv) · [地点匹配](results/guidenav.csv) · [闭环](results/live.csv)
+[实测结论](results/Go2对比实验.md) · [离线交互图](results/Go2对比实验.html) · [输入质量](results/inputs.csv) · [定位结果](results/odometry.csv) · [地点匹配](results/guidenav.csv) · [闭环](results/live.csv)
 
 项目根目录为 `/home/csy/Desktop/indoor`。原 `environments` 与 `RelNav-DSG` 同级。ReLNav 默认查找同级目录，兼容原嵌套布局，支持显式给出 `RELNAV_ENV_ROOT`。本次仅重建仿真的构建产物，旧环境生成目录以及更新前的 setup 文件在 `benchmark/.previous/`。下列命令均从项目根目录执行，使用系统 Python 3.10、ROS 2 Humble 和本机已有的隔离环境。
 

@@ -4,7 +4,7 @@
 
 ## 先看结果
 
-- [东立 Go2 七类工况对比结论](benchmark/results/东立Go2对比实验.md) · [下载后离线打开交互图](benchmark/results/Go2对比实验.html)
+- [Go2 七类工况对比结论](benchmark/results/Go2对比实验.md) · [下载后离线打开交互图](benchmark/results/Go2对比实验.html)
 - [45 组里程计指标](benchmark/results/odometry.csv) · [9 组独立示教匹配](benchmark/results/guidenav.csv) · [自主复走](benchmark/results/live.csv) · [输入质量](benchmark/results/inputs.csv)
 - [既有 OpenVINS 29 次试验](RelNav-DSG/experiments/vio_go2/README.md) · [试验明细](RelNav-DSG/experiments/vio_go2/trials.csv)
 - [研发总文档](docs/纯视觉导航研发总文档.md) · [PDF](docs/纯视觉导航研发总文档.pdf) · [GPU 启动](docs/GPU启动.md)
