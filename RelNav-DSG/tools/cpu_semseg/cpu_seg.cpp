@@ -138,7 +138,10 @@ class SegNode : public rclcpp::Node {
     label.data.assign(map.datastart, map.dataend);
     last_ = t;
     colors_->publish(*rgb);
-    depths_->publish(*depth);
+    // Match the TRT tuple contract without modifying the sensor message.
+    auto paired = std::make_unique<Image>(*depth);
+    paired->header.stamp = rgb->header.stamp;
+    depths_->publish(std::move(paired));
     labels_->publish(label);
   }
 

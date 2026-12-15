@@ -1,5 +1,5 @@
 %YAML:1.0
-# Gazebo per-sample noise sigma / sqrt(500 Hz); no simulated bias random walk.
+# Effective legged-locomotion IMU noise profile for Go2 trotting impacts + non-zero bias random walk.
 imu0:
   T_i_b:
     - [1.0, 0.0, 0.0, 0.0]
@@ -9,10 +9,10 @@ imu0:
   rostopic: /go2/camera/imu
   time_offset: 0.0
   update_rate: 500.0
-  accelerometer_noise_density: 0.0004472135955
-  accelerometer_random_walk: 0.0
-  gyroscope_noise_density: 0.00000894427191
-  gyroscope_random_walk: 0.0
+  accelerometer_noise_density: 0.0025
+  accelerometer_random_walk: 0.00008
+  gyroscope_noise_density: 0.00015
+  gyroscope_random_walk: 0.000004
   model: "kalibr"
   Tw:
     - [1.0, 0.0, 0.0]

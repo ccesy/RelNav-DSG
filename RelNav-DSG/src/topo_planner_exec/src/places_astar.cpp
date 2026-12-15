@@ -1,5 +1,6 @@
 #include "topo_planner_exec/places_astar.hpp"
 
+#include <spark_dsg/edge_attributes.h>
 #include <spark_dsg/node_attributes.h>
 
 #include <algorithm>
@@ -8,9 +9,17 @@
 #include <queue>
 #include <stdexcept>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace topo_planner_exec {
 namespace {
+
+// A weighted Hydra edge records the minimum free radius along the entire segment.
+double edge_clearance(const spark_dsg::SceneGraphLayer& layer, spark_dsg::NodeId a,
+                      spark_dsg::NodeId b, double endpoint_clearance) {
+  const auto& info = *layer.getEdge(a, b).info;
+  return info.weighted ? std::min(endpoint_clearance, info.weight) : endpoint_clearance;
+}
 
 double point_to_segment_distance_m(const Eigen::Vector3d& pt,
                                    const Eigen::Vector3d& seg_a,
@@ -66,6 +75,36 @@ std::optional<spark_dsg::NodeId> PlacesAstar::find_nearest_valid_place(
     }
   }
   return best_id;
+}
+
+std::optional<spark_dsg::NodeId> PlacesAstar::nearest_reachable_place(
+    const spark_dsg::SceneGraphLayer& layer, spark_dsg::NodeId start,
+    const Eigen::Vector3d& anchor_map_m) const {
+  // Search the same clearance-filtered connected component as A*.
+  std::unordered_set<spark_dsg::NodeId> visited{start};
+  std::queue<spark_dsg::NodeId> queue;
+  queue.push(start);
+  std::optional<spark_dsg::NodeId> best;
+  double best_distance = std::numeric_limits<double>::infinity();
+  while (!queue.empty()) {
+    const auto& node = layer.getNode(queue.front());
+    queue.pop();
+    // The goal projector uses a horizontal safety disc, even for elevated GVD vertices.
+    const Eigen::Vector3d delta = node.attributes().position - anchor_map_m;
+    if (delta.squaredNorm() < best_distance &&
+        delta.head<2>().norm() + robot_radius_m_ <= get_node_clearance_m(node) + kEpsilon) {
+      best = node.id;
+      best_distance = delta.squaredNorm();
+    }
+    for (auto next : node.siblings()) {
+      if (visited.count(next)) continue;
+      const double clearance = get_node_clearance_m(layer.getNode(next));
+      if (edge_clearance(layer, node.id, next, clearance) <= robot_radius_m_) continue;
+      visited.insert(next);
+      queue.push(next);
+    }
+  }
+  return best;
 }
 
 PlannedTopoPath PlacesAstar::plan_route(const spark_dsg::SceneGraphLayer& places_layer,
@@ -138,7 +177,8 @@ PlannedTopoPath PlacesAstar::plan_route(const spark_dsg::SceneGraphLayer& places
         continue;
       }
       const double clear_v = get_node_clearance_m(*v_node);
-      const double edge_clearance_m = std::min(clear_u, clear_v);
+      const double edge_clearance_m = edge_clearance(
+          places_layer, current.id, neighbor_id, std::min(clear_u, clear_v));
       if (edge_clearance_m <= robot_radius_m_) {
         continue;  // Hard physical collision constraint: r_uv <= r_robot -> cost = inf
       }
@@ -182,7 +222,7 @@ PlannedTopoPath PlacesAstar::plan_route(const spark_dsg::SceneGraphLayer& places
   }
   std::reverse(raw_chain.begin(), raw_chain.end());
 
-  output.waypoints = prune_collinear_waypoints(raw_chain);
+  output.waypoints = prune_collinear_waypoints(places_layer, raw_chain);
   double length_m = 0.0;
   for (size_t i = 1; i < output.waypoints.size(); ++i) {
     length_m += (output.waypoints[i].position_map_m - output.waypoints[i - 1].position_map_m).norm();
@@ -193,6 +233,7 @@ PlannedTopoPath PlacesAstar::plan_route(const spark_dsg::SceneGraphLayer& places
 }
 
 std::vector<PlannedWaypoint> PlacesAstar::prune_collinear_waypoints(
+    const spark_dsg::SceneGraphLayer& places_layer,
     const std::vector<PlannedWaypoint>& raw_chain) const {
   if (raw_chain.size() <= 2) {
     return raw_chain;
@@ -211,6 +252,10 @@ std::vector<PlannedWaypoint> PlacesAstar::prune_collinear_waypoints(
         break;
       }
 
+      // A shortcut must not reintroduce a measured bottleneck rejected by A*.
+      const auto* edge = places_layer.findEdge(raw_chain[anchor_idx].place_id,
+                                               raw_chain[candidate_idx].place_id);
+      if (edge && edge->info->weighted && edge->info->weight <= robot_radius_m_) break;
       bool envelope_safe = true;
       for (size_t mid_idx = anchor_idx + 1; mid_idx < candidate_idx; ++mid_idx) {
         const double perp_dist_m =

@@ -1,0 +1,18 @@
+{
+  "mode": "inertial",
+  "sequence": "texture-1",
+  "input_frames": 499,
+  "output_poses": 499,
+  "failed_indices": [],
+  "imu_used": 16435,
+  "replay_s": 2.297087902000385,
+  "version": "17.0.1+51631ba",
+  "use_gpu": true,
+  "slam_config": "cuvslam.Slam.Config(map_cache_path=, use_gpu=True, sync_mode=True, enable_reading_internals=True, planar_constraints=False, gt_align_mode=False, map_cell_size=0.0, max_landmarks_distance=100.0, max_map_size=300, throttling_time_ms=0, retention_time_ms=5000)",
+  "graph_nodes": 92,
+  "graph_edges": 91,
+  "map_landmarks": 10040,
+  "loop_closures": 0,
+  "loop_closure_ns": [],
+  "reported_pgo_ns": []
+}

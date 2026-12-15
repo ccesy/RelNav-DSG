@@ -11,6 +11,7 @@ CASES='static straight turn rectangle long texture speed20 speed35 speed60'.spli
 METHODS={'OpenVINS':'data/{}/raw_vio.txt','RTAB':'rtab/results/{}.tum',
          'RTABflow':'rtab/flow/results/{}.tum','cuStereo':'cuv/results/stereo/{}.tum','cuIMU':'cuv/results/inertial/{}.tum'}
 OUT=ROOT/'results'
+SLAM=ROOT/'slam_640x480_30fps'
 
 def write_csv(path,records):
     if not records: return
@@ -20,8 +21,8 @@ def write_csv(path,records):
         for r in records:
             w.writerow({k:round(float(v),7) if isinstance(v,(float,np.floating)) else v for k,v in r.items()})
 
-def load_case(case,rep=1):
-    d=ROOT/'data'/f'{case}-{rep}'
+def load_case(case,rep=1,*,data_dir=ROOT/'data'):
+    d=data_dir/f'{case}-{rep}'
     meta=json.loads((d/'run.json').read_text())
     assert (d/'DONE').exists() and not meta['reason']
     ts=np.loadtxt(d/'frames.txt')
@@ -78,12 +79,13 @@ def assessment(truth,est):
                  yaw_delta_error_deg=dyaw[-1]-dyaw[0],yaw_end_error_deg=abs((dyaw[-1]+180)%360-180))
     return r,np.column_stack([g[:,0]-t[0],g[:,1:4],e[:,1:4],err,dyaw])
 
-def quality(d,meta,ts,gt,truth):
+def quality(d,meta,ts,gt,truth,*,image_size=(424,240)):
     case=meta['case']
     imu=np.loadtxt(d/'imu.txt')
     info=meta['capture']
+    width,height=image_size
     for f,n in [('left',1),('right',1),('rgb',3),('depth',4)]:
-        assert (d/(f+'.bin')).stat().st_size==len(ts)*424*240*n
+        assert (d/(f+'.bin')).stat().st_size==len(ts)*width*height*n
     assert np.all(np.diff(imu[:,0])>0)
     features=np.loadtxt(d/'features.txt')
     mask=(features[:,0]>=meta['start']) & (features[:,0]<=meta['stop'])

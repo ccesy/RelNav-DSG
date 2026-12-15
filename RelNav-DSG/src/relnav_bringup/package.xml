@@ -12,6 +12,7 @@
   <exec_depend>relnav_msgs</exec_depend>
   <exec_depend>trt_semseg_ros</exec_depend>
   <exec_depend>dsg_reasoner_bridge</exec_depend>
+  <exec_depend>relnav_pgo</exec_depend>
   <exec_depend>topo_planner_exec</exec_depend>
   <exec_depend>ov_msckf</exec_depend>
   <exec_depend>hydra_ros</exec_depend>

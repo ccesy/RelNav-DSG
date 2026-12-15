@@ -27,8 +27,8 @@ def generate_launch_description():
     ]), value_type=str)
     args = [('bridge_clock', 'false'), ('use_sim_time', 'true'),
             ('world', 'indoor_site'), ('x', '0'), ('y', '0'), ('z', '0.05'),
-            ('yaw', '0'), ('camera_width', '424'), ('camera_height', '240'),
-            ('camera_rate', '15'), ('lidar_samples', '720'),
+            ('yaw', '0'), ('camera_width', '640'), ('camera_height', '480'),
+            ('camera_rate', '30'), ('lidar_samples', '720'),
             ('lidar_channels', '64'), ('lidar_rate', '10'),
             ('lidar_min_angle', '-0.7853981633974483'),
             ('lidar_max_angle', '0.5235987755982988')]

@@ -1,3 +1,10 @@
+#include "dsg_reasoner_bridge/dense_loop_verifier.hpp"
+#include "dsg_reasoner_bridge/keyframe_store.hpp"
+#include "dsg_reasoner_bridge/map_corrector.hpp"
+#include "dsg_reasoner_bridge/odom_covariance_adapter.hpp"
+#include <relnav_msgs/msg/keyframe_info.hpp>
+#include <cv_bridge/cv_bridge.h>
+#include <yaml-cpp/yaml.h>
 #include <tf2/exceptions.h>
 #include <tf2_eigen/tf2_eigen.hpp>
 #include <tf2_ros/buffer.h>
@@ -25,7 +32,7 @@
 #include <sensor_msgs/msg/camera_info.hpp>
 #include <message_filters/subscriber.h>
 #include <message_filters/synchronizer.h>
-#include <message_filters/sync_policies/approximate_time.h>
+#include <message_filters/sync_policies/exact_time.h>
 #include <string>
 #include <stdexcept>
 #include <vector>
@@ -74,15 +81,15 @@ class KeyframeBowComponent final : public rclcpp::Node {
 
     orb_ = cv::ORB::create(std::max(50, num_orb_features));
 
-    cb_group_ = this->create_callback_group(
-        rclcpp::CallbackGroupType::MutuallyExclusive);
-
-    // Keyframe pose graph and BoW share one key sequence so Hydra (RosPoseGraphs tracker)
-    // attaches every BoW vector to the agent node NodeSymbol(prefix, pose_id) it was built for.
+    max_speed_mps_ = declare_parameter("max_valid_speed_mps", 1.8);
+    odometry_ = create_subscription<nav_msgs::msg::Odometry>(
+        "/ov_msckf/odom_base", rclcpp::SensorDataQoS().keep_last(256),
+        [this](nav_msgs::msg::Odometry::ConstSharedPtr msg) { if (!degraded_) covariance_.push(*msg); });
+    pub_info_ = create_publisher<relnav_msgs::msg::KeyframeInfo>("/relnav/pgo/keyframe_info", 100);
     const std::string bow_topic =
         this->declare_parameter<std::string>("bow_topic", "/hydra/bow_vectors");
     const std::string pose_graph_topic =
-        this->declare_parameter<std::string>("pose_graph_topic", "/hydra/pose_graph");
+        this->declare_parameter<std::string>("pose_graph_topic", "/relnav/pgo/pose_graph_raw");
     pub_bow_ = this->create_publisher<pose_graph_tools_msgs::msg::BowQueries>(
         bow_topic, rclcpp::QoS(100).reliable());
     pub_pose_graph_ = this->create_publisher<pose_graph_tools_msgs::msg::PoseGraph>(
@@ -94,27 +101,26 @@ class KeyframeBowComponent final : public rclcpp::Node {
     if (!depth_topic.empty()) {
       const auto info_topic = this->declare_parameter<std::string>("camera_info_topic", "");
       if (info_topic.empty()) throw std::invalid_argument("RGB-D loop closure requires camera_info_topic");
-      const int64_t max_sync_error_ns = this->declare_parameter<int64_t>("max_sync_error_ns", 8000000LL);
-      if (max_sync_error_ns < 0) throw std::invalid_argument("max_sync_error_ns must be nonnegative.");
-      loop_min_time_s_ = this->declare_parameter<double>("loop_min_time_s", 25.0);
-      // A fixed score cutoff rejected geometrically valid simulated revisits.
-      // Use BoW to rank candidates; registered depth verifies their geometry.
-      loop_min_score_ = this->declare_parameter<double>("loop_min_score", 0.0);
+      camchain_path_ = declare_parameter("camchain_path", "");
+      base_imu_xyz_ = declare_parameter("T_base_imu_xyz_m", std::vector<double>{});
+      color_offset_ = declare_parameter("color_offset_from_left_m", 0.0);
+      loop_min_time_s_ = declare_parameter("loop_min_time_s", 25.0);
+      loop_min_score_ = declare_parameter("loop_min_score", 0.065);
       loop_min_inliers_ = this->declare_parameter<int>("loop_min_inliers", 15);
       loop_reprojection_px_ = this->declare_parameter<double>("loop_reprojection_px", 3.0);
       sub_info_ = this->create_subscription<sensor_msgs::msg::CameraInfo>(
           info_topic, rclcpp::SensorDataQoS(),
           [this](sensor_msgs::msg::CameraInfo::ConstSharedPtr info) { camera_info_ = *info; });
+      map_corrector_ = std::make_unique<MapCorrector>(*this, store_, camera_info_, base_T_camera_, degraded_);
+      online_labels_ = create_publisher<Image>("/relnav/online/label_image", 5);
       rgb_filter_.subscribe(this, image_topic, rmw_qos_profile_sensor_data);
       depth_filter_.subscribe(this, depth_topic, rmw_qos_profile_sensor_data);
-      RgbdSync policy(5);
-      policy.setMaxIntervalDuration(rclcpp::Duration::from_nanoseconds(max_sync_error_ns));
-      rgbd_sync_ = std::make_shared<message_filters::Synchronizer<RgbdSync>>(policy);
-      rgbd_sync_->connectInput(rgb_filter_, depth_filter_);
+      label_filter_.subscribe(this, "/semantic/label_image", rmw_qos_profile_sensor_data);
+      rgbd_sync_ = std::make_shared<message_filters::Synchronizer<RgbdSync>>(
+          RgbdSync(5), rgb_filter_, depth_filter_, label_filter_);
       rgbd_sync_->registerCallback(std::bind(&KeyframeBowComponent::on_rgbd, this,
-                                            std::placeholders::_1, std::placeholders::_2));
-      RCLCPP_INFO(this->get_logger(), "RGB-D retrieval: RGB=%s depth=%s info=%s sync tolerance=%ld ns",
-                  image_topic.c_str(), depth_topic.c_str(), info_topic.c_str(), max_sync_error_ns);
+                                            std::placeholders::_1, std::placeholders::_2,
+                                            std::placeholders::_3));
       return;
     }
 
@@ -147,20 +153,18 @@ class KeyframeBowComponent final : public rclcpp::Node {
         nvidia::isaac_ros::nitros::NitrosDiagnosticsConfig{},
         rclcpp::SensorDataQoS().keep_last(2));
 #else
-    rclcpp::SubscriptionOptions sub_opts;
-    sub_opts.callback_group = cb_group_;
     sub_img_ = this->create_subscription<sensor_msgs::msg::Image>(
         image_topic,
         rclcpp::SensorDataQoS().keep_last(2),
         [this](sensor_msgs::msg::Image::UniquePtr msg) {
           this->on_image_msg(std::move(msg));
-        },
-        sub_opts);
+        });
 #endif
   }
 
  private:
-  using RgbdSync = message_filters::sync_policies::ApproximateTime<sensor_msgs::msg::Image, sensor_msgs::msg::Image>;
+  using Image = sensor_msgs::msg::Image;
+  using RgbdSync = message_filters::sync_policies::ExactTime<Image, Image, Image>;
 
   struct VisualKeyframe {
     uint64_t key;
@@ -168,30 +172,47 @@ class KeyframeBowComponent final : public rclcpp::Node {
     DBoW2::BowVector words;
     cv::Mat descriptors;
     std::vector<cv::Point3f> points;
-    Eigen::Isometry3d T_base_camera;
   };
 
-  void on_rgbd(const sensor_msgs::msg::Image::ConstSharedPtr& rgb_message,
-               const sensor_msgs::msg::Image::ConstSharedPtr& depth_message) {
-    const auto& rgb = *rgb_message;
-    const auto& depth = *depth_message;
-    if (camera_info_.k[0] == 0.0) return;  // CameraInfo is supplied asynchronously by the sensor.
-    if (rgb.width != depth.width || rgb.height != depth.height) {
-      throw std::invalid_argument("Loop-closure depth must be registered to the RGB optical frame");
+  void check_extrinsics() {
+    if (camchain_path_.empty()) return;
+    const auto calibration = YAML::LoadFile(camchain_path_)["cam0"]["T_imu_cam"];
+    Eigen::Isometry3d expected = Eigen::Isometry3d::Identity();
+    for (int r = 0; r < 3; ++r) {
+      for (int c = 0; c < 4; ++c) expected.matrix()(r, c) = calibration[r][c].as<double>();
+      expected.translation()[r] += base_imu_xyz_.at(r);
     }
-    cv::Mat gray;
-    const cv::Mat color(rgb.height, rgb.width, CV_8UC3, const_cast<uint8_t*>(rgb.data.data()), rgb.step);
-    if (rgb.encoding == "rgb8") cv::cvtColor(color, gray, cv::COLOR_RGB2GRAY);
-    else if (rgb.encoding == "bgr8") cv::cvtColor(color, gray, cv::COLOR_BGR2GRAY);
-    else throw std::invalid_argument("RGB-D loop closure expects rgb8 or bgr8");
-    cv::Mat meters;
-    if (depth.encoding == "32FC1") {
-      meters = cv::Mat(depth.height, depth.width, CV_32FC1, const_cast<uint8_t*>(depth.data.data()), depth.step);
-    } else if (depth.encoding == "16UC1") {
-      cv::Mat(depth.height, depth.width, CV_16UC1, const_cast<uint8_t*>(depth.data.data()), depth.step)
-          .convertTo(meters, CV_32FC1, 0.001);
-    } else throw std::invalid_argument("Unsupported loop-closure depth encoding");
-    process_frame(gray, rgb.header.stamp, rgb.header.frame_id, meters);
+    expected.translation().y() += color_offset_;
+    if (!expected.matrix().isApprox(base_T_camera_.matrix(), 1e-6)) {
+      const auto delta = expected.inverse() * base_T_camera_;
+      RCLCPP_WARN(get_logger(), "Optical TF differs from OpenVINS cam0 plus RGB baseline by %.6f m, %.6f rad",
+                  delta.translation().norm(), Eigen::AngleAxisd(delta.linear()).angle());
+    }
+  }
+
+  void on_rgbd(const Image::ConstSharedPtr& rgb, const Image::ConstSharedPtr& depth,
+               const Image::ConstSharedPtr& labels) {
+    if (degraded_ || camera_info_.k[0] == 0.0) return;
+    if (rgb->width != depth->width || rgb->height != depth->height ||
+        rgb->width != labels->width || rgb->height != labels->height ||
+        rgb->width != camera_info_.width || rgb->height != camera_info_.height ||
+        rgb->header.frame_id != camera_info_.header.frame_id ||
+        labels->encoding != "mono16" ||
+        (rgb->encoding != "rgb8" && rgb->encoding != "bgr8")) {
+      throw std::invalid_argument("Expected registered RGB-D, MONO16 labels and matching optical CameraInfo");
+    }
+    const auto color = cv_bridge::toCvShare(rgb, "rgb8");
+    const auto mask = cv_bridge::toCvShare(labels);
+    const auto raw_depth = cv_bridge::toCvShare(depth);
+    cv::Mat gray, meters;
+    cv::cvtColor(color->image, gray, cv::COLOR_RGB2GRAY);
+    if (depth->encoding == "32FC1") meters = raw_depth->image;
+    else if (depth->encoding == "16UC1") raw_depth->image.convertTo(meters, CV_32F, 0.001);
+    else throw std::invalid_argument("Expected 32FC1 or 16UC1 depth");
+    // Only forward a label when this frame has a valid pose and passes motion checks.
+    if (process_frame(gray, rgb->header.stamp, rgb->header.frame_id, meters, color->image, mask->image)) {
+      online_labels_->publish(*labels);
+    }
   }
 
   static double extract_yaw_rad(const Eigen::Matrix3d& rot) {
@@ -235,10 +256,13 @@ class KeyframeBowComponent final : public rclcpp::Node {
     process_frame(gray, msg->header.stamp, msg->header.frame_id);
   }
 
-  void process_frame(const cv::Mat& gray_img,
+  bool process_frame(const cv::Mat& gray_img,
                      const builtin_interfaces::msg::Time& exact_stamp,
                      const std::string& frame_id,
-                     const cv::Mat& depth = cv::Mat()) {
+                     const cv::Mat& depth = {}, const cv::Mat& rgb = {}, const cv::Mat& labels = {}) {
+    if (degraded_) return false;
+    const int64_t time_ns = rclcpp::Time(exact_stamp).nanoseconds();
+    covariance_.discardBefore(time_ns);
     // Query TF at the exact historical camera acquisition timestamp (never TimePointZero)
     Eigen::Isometry3d T_odom_base = Eigen::Isometry3d::Identity();
     try {
@@ -249,8 +273,13 @@ class KeyframeBowComponent final : public rclcpp::Node {
           query_time,
           rclcpp::Duration::from_seconds(tf_lookup_timeout_s_));
       T_odom_base = tf2::transformToEigen(tf_msg);
+      if (!has_last_keyframe_) {
+        base_T_camera_ = tf2::transformToEigen(tf_buffer_.lookupTransform(
+            base_frame_id_, frame_id, tf2::TimePointZero));
+        check_extrinsics();
+      }
     } catch (const tf2::TransformException&) {
-      return;
+      return false;
     }
 
     if (has_last_keyframe_) {
@@ -260,7 +289,7 @@ class KeyframeBowComponent final : public rclcpp::Node {
           last_keyframe_T_odom_base_.linear().transpose() * T_odom_base.linear();
       const double yaw_rad = std::abs(extract_yaw_rad(dR));
       if (trans_m < min_keyframe_translation_m_ && yaw_rad < min_keyframe_yaw_rad_) {
-        return;
+        return true;
       }
     }
 
@@ -276,11 +305,52 @@ class KeyframeBowComponent final : public rclcpp::Node {
     DBoW2::BowVector words;
     vocabulary_.transform(features, words);
 
-    std::vector<pose_graph_tools_msgs::msg::PoseGraphEdge> loops;
-    if (!depth.empty() && !descriptors.empty()) {
-      loops = find_loop_closures(keyframe_key, exact_stamp, frame_id, keypoints, descriptors, words, depth);
+    relnav_msgs::msg::KeyframeInfo info;
+    info.header.stamp = exact_stamp;
+    info.header.frame_id = frame_id;
+    const auto cov = covariance_.advance(time_ns, T_odom_base, descriptors.rows, max_speed_mps_, info.velocity_jump);
+    const double step_m = has_last_keyframe_
+        ? (T_odom_base.translation() - last_keyframe_T_odom_base_.translation()).norm()
+        : 0.0;
+    if (info.velocity_jump) {
+      ++consecutive_jumps_;
+      if (!has_last_keyframe_ || step_m >= 2.5 || consecutive_jumps_ >= 3) {
+        degraded_ = true;
+      }
+    } else {
+      consecutive_jumps_ = 0;
     }
-    publish_pose_graph_increment(keyframe_key, T_odom_base, exact_stamp, loops);
+
+    std::vector<pose_graph_tools_msgs::msg::PoseGraphEdge> loops;
+    if (!depth.empty() && !degraded_) {
+      if (!info.velocity_jump) {
+        loops = find_loop_closures(keyframe_key, exact_stamp, keypoints, descriptors, words, depth, info);
+      } else {
+        RCLCPP_WARN(get_logger(),
+                    "Transient velocity jump (%.2f m) at key %lu: soft-disconnecting odom covariance and skipping TSDF frame",
+                    step_m, keyframe_key);
+      }
+      store_.insert(time_ns, T_odom_base, rgb, depth, labels, info.velocity_jump);
+      if (info.velocity_jump) {
+        std::vector<cv::Point3f> points;
+        points.reserve(keypoints.size());
+        const cv::Matx33d K(camera_info_.k.data());
+        for (const auto& kp : keypoints) {
+          float z = depth.at<float>(cvRound(kp.pt.y), cvRound(kp.pt.x));
+          if (!(z > 0.0f) || !std::isfinite(z)) z = std::numeric_limits<float>::quiet_NaN();
+          points.emplace_back((kp.pt.x - K(0, 2)) * z / K(0, 0), (kp.pt.y - K(1, 2)) * z / K(1, 1), z);
+        }
+        visual_keyframes_.push_back({keyframe_key, rclcpp::Time(exact_stamp).seconds(),
+                                     words, descriptors.clone(), std::move(points)});
+      }
+    }
+    pub_info_->publish(info);
+    publish_pose_graph_increment(keyframe_key, T_odom_base, exact_stamp, loops, cov);
+    if (degraded_) {
+      RCLCPP_ERROR(get_logger(), "Sustained/catastrophic velocity jump (%.2f m, streak=%zu) at key %lu, suspending map input",
+                   step_m, consecutive_jumps_, keyframe_key);
+      return false;
+    }
     last_keyframe_T_odom_base_ = T_odom_base;
     last_keyframe_stamp_ = exact_stamp;
     has_last_keyframe_ = true;
@@ -302,35 +372,51 @@ class KeyframeBowComponent final : public rclcpp::Node {
     out_msg.destination_robot_id = robot_id_;
     out_msg.queries.push_back(std::move(query));
     pub_bow_->publish(out_msg);
+    return !info.velocity_jump;
+  }
+
+  Eigen::Vector3d keyframe_map_position(size_t index) const {
+    const auto& frame = *store_.frames()[index];
+    if (map_corrector_) {
+      return map_corrector_->keyframePositionMap(index, frame.odom_T_base);
+    }
+    return frame.odom_T_base.translation();
   }
 
   std::vector<pose_graph_tools_msgs::msg::PoseGraphEdge> find_loop_closures(
-      uint64_t key, const builtin_interfaces::msg::Time& stamp, const std::string& frame,
+      uint64_t key, const builtin_interfaces::msg::Time& stamp,
       const std::vector<cv::KeyPoint>& keypoints, const cv::Mat& descriptors,
-      const DBoW2::BowVector& words, const cv::Mat& depth) {
-    Eigen::Isometry3d T_base_camera;
-    try {
-      T_base_camera = tf2::transformToEigen(tf_buffer_.lookupTransform(
-          base_frame_id_, frame, rclcpp::Time(stamp), rclcpp::Duration::from_seconds(tf_lookup_timeout_s_)));
-    } catch (const tf2::TransformException&) { return {}; }
+      const DBoW2::BowVector& words, const cv::Mat& depth, relnav_msgs::msg::KeyframeInfo& info) {
     const double time_s = rclcpp::Time(stamp).seconds();
     const cv::Matx33d K(camera_info_.k.data());
     std::vector<std::pair<double, size_t>> candidates;
-    size_t eligible = 0;
-    double best_score = 0.0;
+    const double self = visual_keyframes_.empty() ? 0.0 : vocabulary_.score(words, visual_keyframes_.back().words);
     for (size_t i = 0; i < visual_keyframes_.size(); ++i) {
       const auto& previous = visual_keyframes_[i];
       if (time_s - previous.time_s < loop_min_time_s_) continue;
-      ++eligible;
-      const double score = vocabulary_.score(words, previous.words);
-      best_score = std::max(best_score, score);
-      if (score >= loop_min_score_) candidates.emplace_back(score, i);
+      candidates.emplace_back(vocabulary_.score(words, previous.words), i);
     }
     std::sort(candidates.rbegin(), candidates.rend());
-    if (candidates.size() > 2) candidates.resize(2);  // Same candidate budget as Hydra's BoW search.
-    RCLCPP_INFO(get_logger(),
-                "RGB-D retrieval key=%lu stamp=%.3f features=%d history=%zu eligible=%zu candidates=%zu best_score=%.3f",
-                key, time_s, descriptors.rows, visual_keyframes_.size(), eligible, candidates.size(), best_score);
+    if (!candidates.empty()) {
+      // Score-ordered islands in corrected map coordinates so multi-lap revisits share one island.
+      const Eigen::Vector3d centre = keyframe_map_position(candidates.front().second);
+      const double best = candidates.front().first;
+      double second = 0;
+      for (const auto& [score, i] : candidates) {
+        if ((keyframe_map_position(i) - centre).norm() > 3.5) {
+          second = score;
+          break;
+        }
+      }
+      candidates.erase(std::remove_if(candidates.begin(), candidates.end(), [&](const auto& item) {
+        return best < 1.30 * second || item.first < loop_min_score_ ||
+               item.first < 0.25 * std::max(self, 0.1) ||
+               (keyframe_map_position(item.second) - centre).norm() > 2.5;
+      }), candidates.end());
+      if (candidates.size() > 2) candidates.resize(2);
+      RCLCPP_INFO(get_logger(), "RGB-D key=%lu best=%.4f second=%.4f self=%.4f candidates=%zu",
+                  key, best, second, self, candidates.size());
+    }
     std::vector<pose_graph_tools_msgs::msg::PoseGraphEdge> loops;
     for (const auto& candidate : candidates) {
       const auto& previous = visual_keyframes_[candidate.second];
@@ -396,9 +482,13 @@ class KeyframeBowComponent final : public rclcpp::Node {
                     previous.key, key, reverse_inliers, points.size());
         continue;
       }
-      // PnP returns current_camera_T_previous_camera. GTSAM edges need
-      // previous_base_T_current_base; both camera extrinsics are measured TF.
-      const auto relative = previous.T_base_camera * T_current_previous.inverse() * T_base_camera.inverse();
+      const auto dense = verify_dense_loop(store_.frames()[previous.key]->depth_m(), depth, K,
+                                          T_previous_current, base_T_camera_);
+      RCLCPP_INFO(get_logger(), "Dense %lu -> %lu overlap=%.3f conflict=%.3f rmse=%.4f accepted=%d",
+                  previous.key, key, dense.overlap, dense.occlusion, dense.rmse_m, dense.accepted);
+      if (!dense.accepted) continue;
+      info.loop_overlaps.push_back(dense.overlap);
+      const auto& relative = dense.previous_T_current;
       pose_graph_tools_msgs::msg::PoseGraphEdge edge;
       edge.header.stamp = stamp;
       edge.key_from = previous.key;
@@ -406,6 +496,7 @@ class KeyframeBowComponent final : public rclcpp::Node {
       edge.robot_from = edge.robot_to = robot_id_;
       edge.type = pose_graph_tools_msgs::msg::PoseGraphEdge::LOOPCLOSE;
       edge.pose = isometry_to_pose_msg(relative);
+      std::copy_n(dense.covariance_ros.data(), 36, edge.covariance.begin());
       loops.push_back(edge);
       RCLCPP_INFO(get_logger(), "RGB-D loop %lu -> %lu: BoW=%.3f, PnP inliers=%d/%zu, reverse=%d, relative_translation=%.3f m",
                   previous.key, key, candidate.first, inliers.rows, points.size(), reverse_inliers, relative.translation().norm());
@@ -416,7 +507,7 @@ class KeyframeBowComponent final : public rclcpp::Node {
       if (!(z > 0.0f) || !std::isfinite(z)) z = std::numeric_limits<float>::quiet_NaN();
       points.emplace_back((kp.pt.x - K(0, 2)) * z / K(0, 0), (kp.pt.y - K(1, 2)) * z / K(1, 1), z);
     }
-    visual_keyframes_.push_back({key, time_s, words, descriptors.clone(), std::move(points), T_base_camera});
+    visual_keyframes_.push_back({key, time_s, words, descriptors.clone(), std::move(points)});
     return loops;
   }
 
@@ -438,41 +529,34 @@ class KeyframeBowComponent final : public rclcpp::Node {
   void publish_pose_graph_increment(uint64_t key,
                                     const Eigen::Isometry3d& T_odom_base,
                                     const builtin_interfaces::msg::Time& exact_stamp,
-                                    const std::vector<pose_graph_tools_msgs::msg::PoseGraphEdge>& loops) {
-    if (!has_last_keyframe_) {
-      return;  // first keyframe becomes the prev node of the next increment
-    }
+                                    const std::vector<pose_graph_tools_msgs::msg::PoseGraphEdge>& loops,
+                                    const OdomCovarianceAdapter::Matrix& cov) {
     pose_graph_tools_msgs::msg::PoseGraph graph;
     graph.header.stamp = exact_stamp;
     graph.header.frame_id = odom_frame_id_;
 
-    pose_graph_tools_msgs::msg::PoseGraphNode prev_node;
-    prev_node.header.stamp = last_keyframe_stamp_;
-    prev_node.header.frame_id = odom_frame_id_;
-    prev_node.robot_id = static_cast<int32_t>(robot_id_);
-    prev_node.key = key - 1;
-    prev_node.pose = isometry_to_pose_msg(last_keyframe_T_odom_base_);
-
-    pose_graph_tools_msgs::msg::PoseGraphNode curr_node;
-    curr_node.header.stamp = exact_stamp;
-    curr_node.header.frame_id = odom_frame_id_;
-    curr_node.robot_id = static_cast<int32_t>(robot_id_);
-    curr_node.key = key;
-    curr_node.pose = isometry_to_pose_msg(T_odom_base);
-
-    pose_graph_tools_msgs::msg::PoseGraphEdge edge;
-    edge.header.stamp = exact_stamp;
-    edge.key_from = prev_node.key;
-    edge.key_to = curr_node.key;
-    edge.robot_from = prev_node.robot_id;
-    edge.robot_to = curr_node.robot_id;
-    edge.type = pose_graph_tools_msgs::msg::PoseGraphEdge::ODOM;
-    edge.pose = isometry_to_pose_msg(last_keyframe_T_odom_base_.inverse() * T_odom_base);
-
-    graph.nodes.push_back(prev_node);
-    graph.nodes.push_back(curr_node);
-    graph.edges.push_back(edge);
-    graph.edges.insert(graph.edges.end(), loops.begin(), loops.end());
+    pose_graph_tools_msgs::msg::PoseGraphNode node;
+    node.header = graph.header;
+    node.robot_id = robot_id_;
+    node.key = key;
+    node.pose = isometry_to_pose_msg(T_odom_base);
+    if (has_last_keyframe_) {
+      auto prev = node;
+      prev.key = key - 1;
+      prev.header.stamp = last_keyframe_stamp_;
+      prev.pose = isometry_to_pose_msg(last_keyframe_T_odom_base_);
+      graph.nodes.push_back(prev);
+      auto& edge = graph.edges.emplace_back();
+      edge.header.stamp = exact_stamp;
+      edge.key_from = key - 1;
+      edge.key_to = key;
+      edge.robot_from = edge.robot_to = robot_id_;
+      edge.type = pose_graph_tools_msgs::msg::PoseGraphEdge::ODOM;
+      edge.pose = isometry_to_pose_msg(last_keyframe_T_odom_base_.inverse() * T_odom_base);
+      std::copy_n(cov.data(), 36, edge.covariance.begin());
+      graph.edges.insert(graph.edges.end(), loops.begin(), loops.end());
+    }
+    graph.nodes.push_back(node);
     pub_pose_graph_->publish(graph);
   }
 
@@ -490,17 +574,28 @@ class KeyframeBowComponent final : public rclcpp::Node {
 
   cv::Ptr<cv::ORB> orb_;
   OrbVocabulary vocabulary_;
-  message_filters::Subscriber<sensor_msgs::msg::Image> rgb_filter_, depth_filter_;
+  message_filters::Subscriber<sensor_msgs::msg::Image> rgb_filter_, depth_filter_, label_filter_;
   std::shared_ptr<message_filters::Synchronizer<RgbdSync>> rgbd_sync_;
   rclcpp::Subscription<sensor_msgs::msg::CameraInfo>::SharedPtr sub_info_;
   sensor_msgs::msg::CameraInfo camera_info_;
   std::vector<VisualKeyframe> visual_keyframes_;
-  double loop_min_time_s_{25.0}, loop_min_score_{0.0}, loop_reprojection_px_{3.0};
+  KeyframeStore store_;
+  OdomCovarianceAdapter covariance_;
+  rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odometry_;
+  rclcpp::Publisher<relnav_msgs::msg::KeyframeInfo>::SharedPtr pub_info_;
+  Eigen::Isometry3d base_T_camera_;
+  std::string camchain_path_;
+  std::vector<double> base_imu_xyz_;
+  double color_offset_, max_speed_mps_;
+  size_t consecutive_jumps_{0};
+  bool degraded_ = false;
+  std::unique_ptr<MapCorrector> map_corrector_;
+  double loop_min_time_s_, loop_min_score_, loop_reprojection_px_;
   int loop_min_inliers_{15};
   bool has_last_keyframe_{false};
   Eigen::Isometry3d last_keyframe_T_odom_base_{Eigen::Isometry3d::Identity()};
 
-  rclcpp::CallbackGroup::SharedPtr cb_group_;
+  rclcpp::Publisher<Image>::SharedPtr online_labels_;
 #if RELNAV_HAS_NITROS
   std::shared_ptr<nvidia::isaac_ros::nitros::ManagedNitrosSubscriber<
       nvidia::isaac_ros::nitros::NitrosImageView>>

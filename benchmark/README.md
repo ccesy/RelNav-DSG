@@ -1,5 +1,50 @@
 # Go2 实验工作区
 
+## Go2 完整 SLAM，640×480、30 fps
+
+[本轮交互图](slam_640x480_30fps/Go2完整SLAM对比.html) · [轨迹指标](slam_640x480_30fps/metrics.csv) · [输入质量](slam_640x480_30fps/inputs.csv) · [逐帧误差](slam_640x480_30fps/tracks/) · [GuideNav](slam_640x480_30fps/guide/guidenav.csv)
+
+2026-12-14 在 Gazebo Fortress 中重新采集。左右灰度、RGB 和对齐深度每路 640×480，水平视场 87°，焦距 337.209640 px，主点 (320, 240)，基线 5 cm，IMU 500 Hz。相机设置为 30 fps，仿真时钟下通常交替间隔 32 和 34 ms。OpenVINS 按相邻帧的最小间隔限频，原上限 30 Hz 会跳过约一半双目帧。接收上限设为 34 Hz，以容纳启动时的 30 ms 间隔。ReLNav 保留原来的语义分割限频。
+
+**直线 10 米**的 RTAB RGB-D 默认档从 98/431 帧提高到 877/877 帧，评分期间匹配内点中位数从 11 增至 56。完整 SLAM 终点误差从 9.48 米降至 5.09 米。两轮分别启动仿真，同时改变了分辨率与帧率，不能把差异单独归因于某一项。
+
+下表为单次仿真的在线 SLAM 三维终点误差，单位为米。原地旋转一行采用累计偏航变化的绝对误差，单位为度。ReLNav 在指标表中对应 `OpenVINS` 的 `slam` 行。
+
+| 工况 | ReLNav | RTAB 默认 | RTAB 光流 | cuVSLAM 双目 | cuVSLAM 双目 + IMU |
+|---|---:|---:|---:|---:|---:|
+| 静止 60 秒 | 0.0095 | 0.0016 | 0.0016 | 0.0067 | 0.0096 |
+| 直线 10 米 | 0.146 | 5.089 | 5.714 | 0.405 | 0.472 |
+| 原地旋转 | 1.190° | 6.444° | 0.488° | 0.112° | 0.067° |
+| 矩形往返 | 850.072 | 无终点 | 2.175 | 2.017 | 78.889 |
+| 长走廊 51 米 | 956.722 | 18.281 | 18.823 | 6.022 | 11.211 |
+| 低纹理 10 米 | 0.681 | 5.431 | 39.474 | 0.498 | 0.510 |
+| 设定 0.20 m/s | 0.357 | 4.794 | 6.116 | 0.403 | 0.571 |
+| 设定 0.35 m/s | 0.189 | 4.965 | 3.316 | 0.713 | 1.202 |
+| 设定 0.60 m/s | 0.238 | 5.015 | 6.345 | 0.787 | 0.099 |
+
+矩形往返中 RTAB 默认档的有效覆盖率为 90.70%，缺少终点。矩形和长走廊中 OpenVINS 前端已经发散，ReLNav 在线校正后仍有数百米误差。长走廊中 ReLNav 覆盖率为 100%，可见每帧输出位姿也可能严重偏离真值。
+
+本轮原始记录在 `benchmark/new-data`。9 条测试共 12,799 组四路同步图像，211,253 个 IMU 样本，相邻 IMU 时间戳均相差 2 ms。另有 9 条独立 RGB 示教记录。18 条记录实测 30.304–30.308 fps，最大帧间隔 34 ms。静止和长走廊采集出现过缺帧和真值中断，重采记录按输入完整性选取。旧记录留在本机 `benchmark/.previous/`。
+
+长走廊首次并行回放时内存不足，RTAB 默认档被系统终止，Hydra 退出时也未能按时保存地图。两者均用同一份输入分批重跑，ReLNav 重跑时临时把退出保存等待时间从 60 秒延长至 300 秒。沿用原评分窗口和首帧位置、偏航对齐规则，不拟合尺度，不补失跟。每一对前端和后端使用同次记录的里程计。
+
+在仓库根目录用以下命令复核本轮。生成图表只需要已保存的 CSV，核验数据库和重新评分还需要本机原始记录与后端日志。
+
+```bash
+python3 benchmark/test_score.py
+python3 benchmark/rtab/verify.py --slam
+python3 benchmark/score_slam.py
+python3 benchmark/dashboard.py --slam
+```
+
+采集和 ReLNav 回放前执行 `export FASTRTPS_DEFAULT_PROFILES_FILE="$PWD/RelNav-DSG/src/relnav_bringup/config/fastdds_image_transport.xml"`，让收发两端使用项目的 64 MiB 共享内存配置。采集用 `python3 benchmark/collect.py benchmark/new-data --reps 1 2`，已有 DONE 的序列会跳过。复跑使用 `bash benchmark/rtab/slam.sh`、`benchmark/cuv/run.sh --slam benchmark/new-data/*-1`，以及按[上一轮工作站说明](slam/Go2完整SLAM对比.md)加载环境后执行的 `python3 benchmark/relnav_slam.py benchmark/new-data/*-1`。GuideNav 在独立工作副本运行，将该副本的 `benchmark/data` 指向本轮输入，使用本轮的 `guide/replay.py` 和 `guide/summarize.py`，保持 1 Hz 示教和 4 Hz 回放。
+
+## 历史结果，424×240、15 fps
+
+[完整 SLAM 同输入对照](slam/Go2完整SLAM对比.md) · [交互图](slam/Go2完整SLAM对比.html) · [90 条轨迹指标](slam/metrics.csv)
+
+2026-12-14 上一轮的原始记录在 `benchmark/data/`，结果在 `benchmark/slam/`。下方为 12 月 13 日的首轮记录和命令，仅适用于该轮代码与输入。在当前工作区运行旧命令会混用数据或覆盖历史表格。
+
 > Git 快照包含小型指标、轨迹和报告。以下复跑命令中的原始记录、日志、归档和本机依赖仅保留在实验工作站，需先准备对应输入。
 
 [实测结论](results/Go2对比实验.md) · [离线交互图](results/Go2对比实验.html) · [输入质量](results/inputs.csv) · [定位结果](results/odometry.csv) · [地点匹配](results/guidenav.csv) · [闭环](results/live.csv)

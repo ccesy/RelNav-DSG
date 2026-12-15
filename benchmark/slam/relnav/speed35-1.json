@@ -1,0 +1,28 @@
+{
+  "images": 492,
+  "labels": 243,
+  "verified_pairs": [
+    [
+      0,
+      22
+    ],
+    [
+      0,
+      23
+    ],
+    [
+      0,
+      24
+    ],
+    [
+      0,
+      25
+    ]
+  ],
+  "graph_updates": 204,
+  "map_tf": 231,
+  "nodes": 27,
+  "edges": 31,
+  "loops": 0,
+  "rejected": 4
+}

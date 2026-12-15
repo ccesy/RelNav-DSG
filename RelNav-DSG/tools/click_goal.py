@@ -12,6 +12,7 @@ from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from rclpy.time import Time
+from std_msgs.msg import Bool
 from std_srvs.srv import Trigger
 from tf2_geometry_msgs import do_transform_pose
 from tf2_ros import Buffer, TransformException, TransformListener
@@ -24,12 +25,14 @@ class ClickGoal(Node):
         self.listener = TransformListener(self.tf, self)
         self.nav = ActionClient(self, NavigateToPose, '/navigate_to_pose')
         self.have_grid = False
+        self.degraded = False
         self.active = self.queued = None
         self.cancel_requested = False
         self.pending = False
         qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.grid_pub = self.create_publisher(OccupancyGrid, '/relnav/free_space', qos)
         self.create_subscription(OccupancyGrid, '/hydra/gvd/occupancy', self.update, qos)
+        self.create_subscription(Bool, '/relnav/localization_degraded', self.localization, qos)
         self.create_subscription(PoseStamped, '/goal_pose', self.click, 1)
         self.create_service(Trigger, '/relnav/cancel_click', self.cancel)
 
@@ -44,8 +47,17 @@ class ClickGoal(Node):
         self.have_grid = True
         self.grid_pub.publish(msg)
 
+    def localization(self, msg):
+        self.degraded = msg.data
+        if self.degraded:
+            self.queued = None
+            if self.pending or self.active:
+                self.stop_current()
+
     def click(self, msg):
         warn = self.get_logger().warning
+        if self.degraded:
+            return warn('定位已退化，暂停接受导航目标')
         if not self.nav.server_is_ready():
             return warn('Nav2 尚未就绪，请等待启动完成后重新选点')
         p, q = msg.pose.position, msg.pose.orientation

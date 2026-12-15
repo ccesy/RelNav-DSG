@@ -23,9 +23,9 @@ def stream(folder, hz, teach=False):
     if not (folder / 'DONE').is_file():
         raise ValueError(f'Incomplete recording: {folder}')
     ts = np.loadtxt(folder / 'frames.txt', ndmin=1)
-    if not np.all(np.diff(ts)>0) or (folder/'rgb.bin').stat().st_size != len(ts)*240*424*3:
+    if not np.all(np.diff(ts)>0) or (folder/'rgb.bin').stat().st_size != len(ts)*480*640*3:
         raise ValueError(f'Invalid RGB stream: {folder}')
-    rgb = np.memmap(folder / 'rgb.bin', dtype='u1', mode='r', shape=(len(ts),240,424,3))
+    rgb = np.memmap(folder / 'rgb.bin', dtype='u1', mode='r', shape=(len(ts),480,640,3))
     # Trim the simulator startup. Use only recording boundaries and camera times.
     meta = json.loads((folder / 'run.json').read_text())
     begin = meta['start'] if teach else meta['start'] - 4/hz

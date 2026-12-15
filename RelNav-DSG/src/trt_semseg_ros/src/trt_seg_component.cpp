@@ -119,6 +119,13 @@ class TrtSegComponent final : public rclcpp::Node {
 #endif
   }
 
+  void publish_synced_depth(const Image& depth, const builtin_interfaces::msg::Time& rgb_stamp) {
+    // Only the synchronized output uses the RGB exposure as the tuple stamp.
+    auto paired = std::make_unique<Image>(depth);
+    paired->header.stamp = rgb_stamp;
+    pub_synced_depth_->publish(std::move(paired));
+  }
+
   static std::unordered_map<int, uint16_t> load_label_space(const std::string& yaml_path) {
     std::unordered_map<int, uint16_t> mapping;
     if (yaml_path.empty()) {
@@ -225,7 +232,7 @@ class TrtSegComponent final : public rclcpp::Node {
       }
       pub_synced_rgb_->publish(std::move(rgb_out));
     }
-    pub_synced_depth_->publish(*matched_depth);
+    publish_synced_depth(*matched_depth, sensor_header.stamp);
     pub_label_image_->publish(std::move(label_msg));
   }
 #else
@@ -264,7 +271,7 @@ class TrtSegComponent final : public rclcpp::Node {
     auto label_msg = rasterize_label_image(exact_header, w, h, detections);
 
     pub_synced_rgb_->publish(*rgb_msg);
-    pub_synced_depth_->publish(*matched_depth);
+    publish_synced_depth(*matched_depth, exact_header.stamp);
     pub_label_image_->publish(std::move(label_msg));
   }
 #endif

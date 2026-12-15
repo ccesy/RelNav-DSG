@@ -1,5 +1,5 @@
 diff --git a/ov_core/CMakeLists.txt b/ov_core/CMakeLists.txt
-index ecc1cc82b784769aac3308900faea5f254aa89f5..41c4444372d5609e45a9eb6097e421e93a89746d 100644
+index ecc1cc8..41c4444 100644
 --- a/ov_core/CMakeLists.txt
 +++ b/ov_core/CMakeLists.txt
 @@ -4,9 +4,9 @@ project(ov_core)
@@ -15,7 +15,7 @@ index ecc1cc82b784769aac3308900faea5f254aa89f5..41c4444372d5609e45a9eb6097e421e9
  find_package(Boost REQUIRED COMPONENTS system filesystem thread date_time)
  message(STATUS "OPENCV: " ${OpenCV_VERSION} " | BOOST: " ${Boost_VERSION})
 diff --git a/ov_core/src/feat/FeatureInitializer.cpp b/ov_core/src/feat/FeatureInitializer.cpp
-index 05b8d9e1b0425b931cb0e5b6ec2ec3d9ffd44c6e..f9a14af61439926e2503c26ddb2da8c1d1a47cca 100644
+index 05b8d9e..f9a14af 100644
 --- a/ov_core/src/feat/FeatureInitializer.cpp
 +++ b/ov_core/src/feat/FeatureInitializer.cpp
 @@ -94,6 +94,18 @@ bool FeatureInitializer::single_triangulation(std::shared_ptr<Feature> feat,
@@ -76,7 +76,7 @@ index 05b8d9e1b0425b931cb0e5b6ec2ec3d9ffd44c6e..f9a14af61439926e2503c26ddb2da8c1
 \ No newline at end of file
 +}
 diff --git a/ov_core/src/track/TrackDescriptor.cpp b/ov_core/src/track/TrackDescriptor.cpp
-index 915873d4edec0e25f3db25371b11e2548910d4aa..40c5681da98b3822c8fd7a7be89eacb80c5cfd71 100644
+index 915873d..40c5681 100644
 --- a/ov_core/src/track/TrackDescriptor.cpp
 +++ b/ov_core/src/track/TrackDescriptor.cpp
 @@ -480,6 +480,13 @@ void TrackDescriptor::perform_detection_stereo(const cv::Mat &img0, const cv::Ma
@@ -94,20 +94,21 @@ index 915873d4edec0e25f3db25371b11e2548910d4aa..40c5681da98b3822c8fd7a7be89eacb8
    std::vector<std::vector<cv::DMatch>> matches0to1, matches1to0;
  
 diff --git a/ov_core/src/track/TrackKLT.cpp b/ov_core/src/track/TrackKLT.cpp
-index d2fe388f1bb76c0c80ff927cc454daeab1e0ea6a..5211cfc8732a7eb099940dfd6d767e4ef5caaa04 100644
+index d2fe388..02d2122 100644
 --- a/ov_core/src/track/TrackKLT.cpp
 +++ b/ov_core/src/track/TrackKLT.cpp
-@@ -28,6 +28,9 @@
+@@ -28,6 +28,10 @@
  #include "feat/FeatureDatabase.h"
  #include "utils/opencv_lambda_body.h"
  #include "utils/print.h"
 +#include "utils/quat_ops.h"
 +
 +#include <Eigen/QR>
++#include <cmath>
  
  using namespace ov_core;
  
-@@ -271,11 +274,82 @@ void TrackKLT::feed_stereo(const CameraData &message, size_t msg_id_left, size_t
+@@ -271,11 +275,82 @@ void TrackKLT::feed_stereo(const CameraData &message, size_t msg_id_left, size_t
    //===================================================================================
    //===================================================================================
  
@@ -159,7 +160,7 @@ index d2fe388f1bb76c0c80ff927cc454daeab1e0ea6a..5211cfc8732a7eb099940dfd6d767e4e
 +      const Eigen::Vector2d depths = rays.colPivHouseholderQr().solve(-t_RL);
 +      const double depth_right = (R_RL * (depths(0) * x_left) + t_RL)(2);
 +      const bool is_consistent = denom_left > 0.0 && denom_right > 0.0 &&
-+                                 error * focal <= 2.0 * std::min(denom_left, denom_right) &&
++                                 error * focal <= 1.5 * std::min(denom_left, denom_right) &&
 +                                 depths(0) > 0.0 && depth_right > 0.0;
 +      if (!is_consistent) {
 +        // Also suppress the right-eye monocular insertion below: an inconsistent
@@ -195,7 +196,7 @@ index d2fe388f1bb76c0c80ff927cc454daeab1e0ea6a..5211cfc8732a7eb099940dfd6d767e4e
    rT5 = boost::posix_time::microsec_clock::local_time();
  
    //===================================================================================
-@@ -305,8 +379,8 @@ void TrackKLT::feed_stereo(const CameraData &message, size_t msg_id_left, size_t
+@@ -305,8 +380,8 @@ void TrackKLT::feed_stereo(const CameraData &message, size_t msg_id_left, size_t
    // Loop through all left points
    for (size_t i = 0; i < pts_left_new.size(); i++) {
      // Ensure we do not have any bad KLT tracks (i.e., points are negative)
@@ -206,8 +207,141 @@ index d2fe388f1bb76c0c80ff927cc454daeab1e0ea6a..5211cfc8732a7eb099940dfd6d767e4e
        continue;
      // See if we have the same feature in the right
      bool found_right = false;
+@@ -662,15 +737,77 @@ void TrackKLT::perform_detection_stereo(const std::vector<cv::Mat> &img0pyr, con
+     if (!pts0_new.empty()) {
+ 
+       // Do our KLT tracking from the left to the right frame of reference
+-      // NOTE: we have a pretty big window size here since our projection might be bad
+-      // NOTE: but this might cause failure in cases of repeated textures (eg. checkerboard)
+       std::vector<uchar> mask;
+-      // perform_matching(img0pyr, img1pyr, kpts0_new, kpts1_new, cam_id_left, cam_id_right, mask);
+       std::vector<float> error;
+       cv::TermCriteria term_crit = cv::TermCriteria(cv::TermCriteria::COUNT | cv::TermCriteria::EPS, 30, 0.01);
+       cv::calcOpticalFlowPyrLK(img0pyr, img1pyr, pts0_new, pts1_new, mask, error, win_size, pyr_levels, term_crit,
+                                cv::OPTFLOW_USE_INITIAL_FLOW);
+ 
++      // Independent reverse right-to-left KLT check to reject repeated horizontal textures
++      std::vector<cv::Point2f> pts0_back = pts1_new;
++      std::vector<uchar> mask_back;
++      std::vector<float> error_back;
++      cv::calcOpticalFlowPyrLK(img1pyr, img0pyr, pts1_new, pts0_back, mask_back, error_back, win_size, pyr_levels, term_crit,
++                               cv::OPTFLOW_USE_INITIAL_FLOW);
++
++      const bool has_stereo_calib = !camera_extrinsics.empty() &&
++                                    camera_extrinsics.count(cam_id_left) && camera_extrinsics.count(cam_id_right);
++      Eigen::Matrix3d R_RL = Eigen::Matrix3d::Identity();
++      Eigen::Vector3d t_RL = Eigen::Vector3d::Zero();
++      Eigen::Matrix3d E = Eigen::Matrix3d::Zero();
++      double focal = 1.0;
++      if (has_stereo_calib) {
++        const auto &left_pose = camera_extrinsics.at(cam_id_left);
++        const auto &right_pose = camera_extrinsics.at(cam_id_right);
++        R_RL = right_pose->Rot() * left_pose->Rot().transpose();
++        t_RL = right_pose->pos() - R_RL * left_pose->pos();
++        E = skew_x(t_RL) * R_RL;
++        const auto K_left = camera_calib.at(cam_id_left)->get_K();
++        const auto K_right = camera_calib.at(cam_id_right)->get_K();
++        focal = std::max({K_left(0, 0), K_left(1, 1), K_right(0, 0), K_right(1, 1)});
++      }
++
++      const cv::Mat &imgL0 = img0pyr.at(0);
++      const cv::Mat &imgR0 = img1pyr.at(0);
++      constexpr int kPatchRadius = 4; // 9x9 ZNCC verification window
++      auto patch_zncc_ok = [&](const cv::Point2f &pl, const cv::Point2f &pr) -> bool {
++        const int xl = static_cast<int>(std::lround(pl.x));
++        const int yl = static_cast<int>(std::lround(pl.y));
++        const int xr = static_cast<int>(std::lround(pr.x));
++        const int yr = static_cast<int>(std::lround(pr.y));
++        if (xl < kPatchRadius || xl >= imgL0.cols - kPatchRadius || yl < kPatchRadius || yl >= imgL0.rows - kPatchRadius ||
++            xr < kPatchRadius || xr >= imgR0.cols - kPatchRadius || yr < kPatchRadius || yr >= imgR0.rows - kPatchRadius) {
++          return false;
++        }
++        double sum_l = 0.0, sum_r = 0.0;
++        constexpr int kCount = (2 * kPatchRadius + 1) * (2 * kPatchRadius + 1);
++        for (int dy = -kPatchRadius; dy <= kPatchRadius; ++dy) {
++          const uint8_t *row_l = imgL0.ptr<uint8_t>(yl + dy);
++          const uint8_t *row_r = imgR0.ptr<uint8_t>(yr + dy);
++          for (int dx = -kPatchRadius; dx <= kPatchRadius; ++dx) {
++            sum_l += row_l[xl + dx];
++            sum_r += row_r[xr + dx];
++          }
++        }
++        const double mean_l = sum_l / kCount;
++        const double mean_r = sum_r / kCount;
++        double num = 0.0, den_l = 0.0, den_r = 0.0;
++        for (int dy = -kPatchRadius; dy <= kPatchRadius; ++dy) {
++          const uint8_t *row_l = imgL0.ptr<uint8_t>(yl + dy);
++          const uint8_t *row_r = imgR0.ptr<uint8_t>(yr + dy);
++          for (int dx = -kPatchRadius; dx <= kPatchRadius; ++dx) {
++            const double dl = row_l[xl + dx] - mean_l;
++            const double dr = row_r[xr + dx] - mean_r;
++            num += dl * dr;
++            den_l += dl * dl;
++            den_r += dr * dr;
++          }
++        }
++        if (den_l <= 1e-3 || den_r <= 1e-3)
++          return false;
++        return (num / std::sqrt(den_l * den_r)) >= 0.70;
++      };
++
+       // Loop through and record only ones that are valid
+       for (size_t i = 0; i < pts0_new.size(); i++) {
+ 
+@@ -680,12 +817,32 @@ void TrackKLT::perform_detection_stereo(const std::vector<cv::Mat> &img0pyr, con
+         bool oob_right = ((int)pts1_new.at(i).x < 0 || (int)pts1_new.at(i).x >= img1pyr.at(0).cols || (int)pts1_new.at(i).y < 0 ||
+                           (int)pts1_new.at(i).y >= img1pyr.at(0).rows);
+ 
+-        // Check to see if it there is already a feature in the right image at this location
+-        //  1) If this is not already in the right image, then we should treat it as a stereo
+-        //  2) Otherwise we will treat this as just a monocular track of the feature
+-        // TODO: we should check to see if we can combine this new feature and the one in the right
+-        // TODO: seems if reject features which overlay with right features already we have very poor tracking perf
+-        if (!oob_left && !oob_right && mask[i] == 1) {
++        const float raw_disp = pts0_new.at(i).x - pts1_new.at(i).x;
++        bool stereo_valid = !oob_left && !oob_right && mask[i] == 1 &&
++                            i < mask_back.size() && mask_back[i] == 1 &&
++                            cv::norm(pts0_back.at(i) - pts0_new.at(i)) <= 1.5f &&
++                            raw_disp >= -0.5f &&
++                            (raw_disp <= 2.5f || patch_zncc_ok(pts0_new.at(i), pts1_new.at(i)));
++
++        if (stereo_valid && has_stereo_calib) {
++          const auto l = camera_calib.at(cam_id_left)->undistort_cv(pts0_new.at(i));
++          const auto r = camera_calib.at(cam_id_right)->undistort_cv(pts1_new.at(i));
++          const Eigen::Vector3d x_left(l.x, l.y, 1.0), x_right(r.x, r.y, 1.0);
++          const Eigen::Vector3d line_right = E * x_left, line_left = E.transpose() * x_right;
++          const double denom_right = line_right.head<2>().norm(), denom_left = line_left.head<2>().norm();
++          const double epi_err = std::abs(x_right.dot(line_right));
++          Eigen::Matrix<double, 3, 2> rays;
++          rays.col(0) = R_RL * x_left;
++          rays.col(1) = -x_right;
++          const Eigen::Vector2d depths = rays.colPivHouseholderQr().solve(-t_RL);
++          const double depth_right = (R_RL * (depths(0) * x_left) + t_RL)(2);
++          // Allow far vanishing-point rays (tiny subpixel disparity) while rejecting near (<0.25m) fake stereo jumps.
++          const bool depth_ok = (raw_disp <= 1.0f) || (depths(0) >= 0.25 && depth_right >= 0.25);
++          stereo_valid = denom_left > 0.0 && denom_right > 0.0 &&
++                         epi_err * focal <= 1.5 * std::min(denom_left, denom_right) && depth_ok;
++        }
++
++        if (stereo_valid) {
+           // update the uv coordinates
+           kpts0_new.at(i).pt = pts0_new.at(i);
+           kpts1_new.at(i).pt = pts1_new.at(i);
+@@ -697,11 +854,9 @@ void TrackKLT::perform_detection_stereo(const std::vector<cv::Mat> &img0pyr, con
+           ids0.push_back(temp);
+           ids1.push_back(temp);
+         } else if (!oob_left) {
+-          // update the uv coordinates
++          // Demote inconsistent stereo match to monocular bearing track (retains far-field orientation constraints)
+           kpts0_new.at(i).pt = pts0_new.at(i);
+-          // append the new uv coordinate
+           pts0.push_back(kpts0_new.at(i));
+-          // move id forward and append this new point
+           size_t temp = ++currid;
+           ids0.push_back(temp);
+         }
 diff --git a/ov_core/src/track/TrackKLT.h b/ov_core/src/track/TrackKLT.h
-index f3ed6ea3e5594b88c584f275206509de82ad92af..72b6196c53218be277c3d08f05648ea91ba698f0 100644
+index f3ed6ea..72b6196 100644
 --- a/ov_core/src/track/TrackKLT.h
 +++ b/ov_core/src/track/TrackKLT.h
 @@ -23,6 +23,7 @@
@@ -245,7 +379,7 @@ index f3ed6ea3e5594b88c584f275206509de82ad92af..72b6196c53218be277c3d08f05648ea9
    int pyr_levels = 5;
    cv::Size win_size = cv::Size(15, 15);
 diff --git a/ov_core/src/utils/print.cpp b/ov_core/src/utils/print.cpp
-index 36195e92d8a3ef280add7e9ae485f5568f6d1038..67e54069a31c32459adf8983226e1a0de82e413b 100644
+index 36195e9..67e5406 100644
 --- a/ov_core/src/utils/print.cpp
 +++ b/ov_core/src/utils/print.cpp
 @@ -20,6 +20,7 @@
@@ -280,7 +414,7 @@ index 36195e92d8a3ef280add7e9ae485f5568f6d1038..67e54069a31c32459adf8983226e1a0d
    if (level == "ALL")
      setPrintLevel(PrintLevel::ALL);
 diff --git a/ov_core/src/utils/print.h b/ov_core/src/utils/print.h
-index 94e842df2ea5d2533ce900a38ec1a2631587b5bd..38920cbb87c27e982b6eed30bff34f61b2d09077 100644
+index 94e842d..38920cb 100644
 --- a/ov_core/src/utils/print.h
 +++ b/ov_core/src/utils/print.h
 @@ -27,8 +27,10 @@
@@ -304,14 +438,8 @@ index 94e842df2ea5d2533ce900a38ec1a2631587b5bd..38920cbb87c27e982b6eed30bff34f61
    /// The current print level
    static PrintLevel current_print_level;
  
-diff --git a/ov_data/COLCON_IGNORE b/ov_data/COLCON_IGNORE
-new file mode 100644
-index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-diff --git a/ov_eval/COLCON_IGNORE b/ov_eval/COLCON_IGNORE
-new file mode 100644
-index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 diff --git a/ov_init/CMakeLists.txt b/ov_init/CMakeLists.txt
-index 0e7c58ade6dcaee90032f748ef177dd859320eaa..0832bd7b38ce9fa2c2ae23c8eb03e53626641417 100644
+index 0e7c58a..0832bd7 100644
 --- a/ov_init/CMakeLists.txt
 +++ b/ov_init/CMakeLists.txt
 @@ -5,9 +5,9 @@ project(ov_init)
@@ -327,7 +455,7 @@ index 0e7c58ade6dcaee90032f748ef177dd859320eaa..0832bd7b38ce9fa2c2ae23c8eb03e536
  find_package(Boost REQUIRED COMPONENTS system filesystem thread date_time)
  find_package(Ceres REQUIRED)
 diff --git a/ov_init/src/init/InertialInitializer.cpp b/ov_init/src/init/InertialInitializer.cpp
-index 5f9efeb535bd2ac58c09a85afc7d3660f39f4db1..183fa83a1143f8987cf810fc4e2528b357740f01 100644
+index 5f9efeb..b67bbed 100644
 --- a/ov_init/src/init/InertialInitializer.cpp
 +++ b/ov_init/src/init/InertialInitializer.cpp
 @@ -20,6 +20,7 @@
@@ -392,8 +520,17 @@ index 5f9efeb535bd2ac58c09a85afc7d3660f39f4db1..183fa83a1143f8987cf810fc4e2528b3
    // Remove all measurements that are older then our initialization window
    // Then we will try to use all features that are in the feature database!
    _db->cleanup_measurements(oldest_time);
+@@ -118,7 +141,7 @@ bool InertialInitializer::initialize(double &timestamp, Eigen::MatrixXd &covaria
+     FeatureHelper::compute_disparity(_db, avg_disp1, var_disp1, num_features1, newest_cam_time, newest_time_allowed);
+ 
+     // Return if we can't compute the disparity
+-    int feat_thresh = 15;
++    int feat_thresh = 8;
+     if (num_features0 < feat_thresh || num_features1 < feat_thresh) {
+       PRINT_WARNING(YELLOW "[init]: not enough feats to compute disp: %d,%d < %d\n" RESET, num_features0, num_features1, feat_thresh);
+       return false;
 diff --git a/ov_init/src/init/InertialInitializer.h b/ov_init/src/init/InertialInitializer.h
-index 9269a9d5ef3b07f3ecaa19de3c9935a20cd3ae9d..05f5a5d74e22192f913560464b0de7b3697a78e9 100644
+index 9269a9d..05f5a5d 100644
 --- a/ov_init/src/init/InertialInitializer.h
 +++ b/ov_init/src/init/InertialInitializer.h
 @@ -23,6 +23,8 @@
@@ -416,10 +553,25 @@ index 9269a9d5ef3b07f3ecaa19de3c9935a20cd3ae9d..05f5a5d74e22192f913560464b0de7b3
    /// Static initialization helper class
    std::shared_ptr<StaticInitializer> init_static;
 diff --git a/ov_init/src/static/StaticInitializer.cpp b/ov_init/src/static/StaticInitializer.cpp
-index be2308be165998cf784a18a4a9c88e8e1fca1cd6..02aa7b2d376de168677dd89291ad794bab33c01b 100644
+index be2308b..b7beec6 100644
 --- a/ov_init/src/static/StaticInitializer.cpp
 +++ b/ov_init/src/static/StaticInitializer.cpp
-@@ -45,6 +45,7 @@ bool StaticInitializer::initialize(double &timestamp, Eigen::MatrixXd &covarianc
+@@ -23,12 +23,14 @@
+ 
+ #include "utils/helper.h"
+ 
++#include "feat/FeatureDatabase.h"
+ #include "feat/FeatureHelper.h"
+ #include "types/IMU.h"
+ #include "utils/colors.h"
+ #include "utils/print.h"
+ #include "utils/quat_ops.h"
+ #include "utils/sensor_data.h"
++#include <algorithm>
+ 
+ using namespace ov_core;
+ using namespace ov_type;
+@@ -45,6 +47,7 @@ bool StaticInitializer::initialize(double &timestamp, Eigen::MatrixXd &covarianc
    // Newest and oldest imu timestamp
    double newesttime = imu_data->at(imu_data->size() - 1).timestamp;
    double oldesttime = imu_data->at(0).timestamp;
@@ -427,7 +579,7 @@ index be2308be165998cf784a18a4a9c88e8e1fca1cd6..02aa7b2d376de168677dd89291ad794b
  
    // Return if we don't have enough for two windows
    if (newesttime - oldesttime < params.init_window_time) {
-@@ -63,6 +64,9 @@ bool StaticInitializer::initialize(double &timestamp, Eigen::MatrixXd &covarianc
+@@ -63,6 +66,9 @@ bool StaticInitializer::initialize(double &timestamp, Eigen::MatrixXd &covarianc
      }
    }
  
@@ -437,8 +589,125 @@ index be2308be165998cf784a18a4a9c88e8e1fca1cd6..02aa7b2d376de168677dd89291ad794b
    // Return if both of these failed
    if (window_1to0.size() < 2 || window_2to1.size() < 2) {
      PRINT_INFO(YELLOW "[init-s]: unable to select window of IMU readings, not enough readings\n" RESET);
+@@ -71,15 +77,21 @@ bool StaticInitializer::initialize(double &timestamp, Eigen::MatrixXd &covarianc
+ 
+   // Calculate the sample variance for the newest window from 1 to 0
+   Eigen::Vector3d a_avg_1to0 = Eigen::Vector3d::Zero();
++  Eigen::Vector3d w_avg_1to0 = Eigen::Vector3d::Zero();
+   for (const ImuData &data : window_1to0) {
+     a_avg_1to0 += data.am;
++    w_avg_1to0 += data.wm;
+   }
+   a_avg_1to0 /= (int)window_1to0.size();
++  w_avg_1to0 /= (int)window_1to0.size();
+   double a_var_1to0 = 0;
++  double w_var_1to0 = 0;
+   for (const ImuData &data : window_1to0) {
+     a_var_1to0 += (data.am - a_avg_1to0).dot(data.am - a_avg_1to0);
++    w_var_1to0 += (data.wm - w_avg_1to0).dot(data.wm - w_avg_1to0);
+   }
+   a_var_1to0 = std::sqrt(a_var_1to0 / ((int)window_1to0.size() - 1));
++  w_var_1to0 = std::sqrt(w_var_1to0 / ((int)window_1to0.size() - 1));
+ 
+   // Calculate the sample variance for the second newest window from 2 to 1
+   Eigen::Vector3d a_avg_2to1 = Eigen::Vector3d::Zero();
+@@ -91,11 +103,14 @@ bool StaticInitializer::initialize(double &timestamp, Eigen::MatrixXd &covarianc
+   a_avg_2to1 = a_avg_2to1 / window_2to1.size();
+   w_avg_2to1 = w_avg_2to1 / window_2to1.size();
+   double a_var_2to1 = 0;
++  double w_var_2to1 = 0;
+   for (const ImuData &data : window_2to1) {
+     a_var_2to1 += (data.am - a_avg_2to1).dot(data.am - a_avg_2to1);
++    w_var_2to1 += (data.wm - w_avg_2to1).dot(data.wm - w_avg_2to1);
+   }
+   a_var_2to1 = std::sqrt(a_var_2to1 / ((int)window_2to1.size() - 1));
+-  PRINT_DEBUG(YELLOW "[init-s]: IMU excitation stats: %.3f,%.3f\n" RESET, a_var_2to1, a_var_1to0);
++  w_var_2to1 = std::sqrt(w_var_2to1 / ((int)window_2to1.size() - 1));
++  PRINT_DEBUG(YELLOW "[init-s]: IMU excitation stats: %.3f,%.3f (gyro %.4f,%.4f)\n" RESET, a_var_2to1, a_var_1to0, w_var_2to1, w_var_1to0);
+ 
+   // If it is below the threshold and we want to wait till we detect a jerk
+   if (a_var_1to0 < params.init_imu_thresh && wait_for_jerk) {
+@@ -112,9 +127,11 @@ bool StaticInitializer::initialize(double &timestamp, Eigen::MatrixXd &covarianc
+ 
+   // If it is above the threshold and we are not waiting for a jerk
+   // Then we are not stationary (i.e. moving) so we should wait till we are
+-  if ((a_var_1to0 > params.init_imu_thresh || a_var_2to1 > params.init_imu_thresh) && !wait_for_jerk) {
+-    PRINT_INFO(YELLOW "[init-s]: to much IMU excitation, above threshold %.3f,%.3f > %.3f\n" RESET, a_var_2to1, a_var_1to0,
+-               params.init_imu_thresh);
++  const double gyro_thresh = 0.05 * params.init_imu_thresh;
++  if ((a_var_1to0 > params.init_imu_thresh || a_var_2to1 > params.init_imu_thresh ||
++       w_var_1to0 > gyro_thresh || w_var_2to1 > gyro_thresh) && !wait_for_jerk) {
++    PRINT_INFO(YELLOW "[init-s]: to much IMU excitation, accel %.3f,%.3f > %.3f or gyro %.4f,%.4f > %.4f\n" RESET,
++               a_var_2to1, a_var_1to0, params.init_imu_thresh, w_var_2to1, w_var_1to0, gyro_thresh);
+     return false;
+   }
+ 
+@@ -124,10 +141,47 @@ bool StaticInitializer::initialize(double &timestamp, Eigen::MatrixXd &covarianc
+   InitializerHelper::gram_schmidt(z_axis, Ro);
+   Eigen::Vector4d q_GtoI = rot_2_quat(Ro);
+ 
++  // Bound real body angular micro-sway (e.g. quadruped PD leg stance creep) via normalized visual flow
++  // so physical stance pitch rate is never locked in as fake turn-on gyro bias.
++  double omega_vis = 0.0;
++  if (_db != nullptr) {
++    const double t_lo = window_2to1.front().timestamp;
++    const double t_hi = !wait_for_jerk ? window_1to0.back().timestamp : window_2to1.back().timestamp;
++    std::vector<double> rates;
++    for (const auto &id_feat : _db->get_internal_data()) {
++      const auto &feat = id_feat.second;
++      for (const auto &cam_times : feat->timestamps) {
++        const size_t cam_id = cam_times.first;
++        const auto &ts = cam_times.second;
++        const auto &uvs_n = feat->uvs_norm.at(cam_id);
++        int first_idx = -1, last_idx = -1;
++        for (size_t k = 0; k < ts.size(); ++k) {
++          if (ts[k] >= t_lo - 0.05 && ts[k] <= t_hi + 0.05) {
++            if (first_idx < 0) first_idx = static_cast<int>(k);
++            last_idx = static_cast<int>(k);
++          }
++        }
++        if (first_idx >= 0 && last_idx > first_idx && ts[last_idx] - ts[first_idx] >= 0.15) {
++          const Eigen::Vector2f du = uvs_n[last_idx].head<2>() - uvs_n[first_idx].head<2>();
++          rates.push_back(static_cast<double>(du.norm()) / (ts[last_idx] - ts[first_idx]));
++        }
++      }
++    }
++    if (rates.size() >= 5) {
++      std::nth_element(rates.begin(), rates.begin() + rates.size() / 2, rates.end());
++      omega_vis = rates[rates.size() / 2];
++    }
++  }
++
+   // Set our biases equal to our noise (subtract our gravity from accelerometer bias)
+   Eigen::Vector3d gravity_inG;
+   gravity_inG << 0.0, 0.0, params.gravity_mag;
+-  Eigen::Vector3d bg = w_avg_2to1;
++  const Eigen::Vector3d w_ref = !wait_for_jerk ? 0.5 * (w_avg_2to1 + w_avg_1to0) : w_avg_2to1;
++  Eigen::Vector3d bg = Eigen::Vector3d::Zero();
++  const double sway_deadband = 1.25 * omega_vis;
++  for (int c = 0; c < 3; ++c) {
++    bg(c) = std::copysign(std::max(0.0, std::abs(w_ref(c)) - sway_deadband), w_ref(c));
++  }
+   Eigen::Vector3d ba = a_avg_2to1 - quat_2_Rot(q_GtoI) * gravity_inG;
+ 
+   // Set our state variables
+@@ -144,9 +198,11 @@ bool StaticInitializer::initialize(double &timestamp, Eigen::MatrixXd &covarianc
+   order.clear();
+   order.push_back(t_imu);
+   covariance = std::pow(0.02, 2) * Eigen::MatrixXd::Identity(t_imu->size(), t_imu->size());
+-  covariance.block(0, 0, 3, 3) = std::pow(0.02, 2) * Eigen::Matrix3d::Identity(); // q
+-  covariance.block(3, 3, 3, 3) = std::pow(0.05, 2) * Eigen::Matrix3d::Identity(); // p
+-  covariance.block(6, 6, 3, 3) = std::pow(0.01, 2) * Eigen::Matrix3d::Identity(); // v (static)
++  covariance.block(0, 0, 3, 3) = std::pow(0.01, 2) * Eigen::Matrix3d::Identity();     // q
++  covariance.block(3, 3, 3, 3) = std::pow(0.05, 2) * Eigen::Matrix3d::Identity();     // p
++  covariance.block(6, 6, 3, 3) = std::pow(0.01, 2) * Eigen::Matrix3d::Identity();     // v (static)
++  covariance.block(9, 9, 3, 3) = std::pow(0.0008, 2) * Eigen::Matrix3d::Identity();   // bg (de-biased with visual sway rejection)
++  covariance.block(12, 12, 3, 3) = std::pow(0.004, 2) * Eigen::Matrix3d::Identity();  // ba
+ 
+   // A VIO system has 4dof unobservable directions which can be arbitrarily picked.
+   // This means that on startup, we can fix the yaw and position to be 100 percent known.
 diff --git a/ov_msckf/CMakeLists.txt b/ov_msckf/CMakeLists.txt
-index 5f8a2eb6373d71d59536369b3cae3c6df4ec3ec6..0fd14cb4037be5d82095b27796175659a5c06aa0 100644
+index 5f8a2eb..0fd14cb 100644
 --- a/ov_msckf/CMakeLists.txt
 +++ b/ov_msckf/CMakeLists.txt
 @@ -4,9 +4,9 @@ project(ov_msckf)
@@ -454,7 +723,7 @@ index 5f8a2eb6373d71d59536369b3cae3c6df4ec3ec6..0fd14cb4037be5d82095b27796175659
  find_package(Boost REQUIRED COMPONENTS system filesystem thread date_time)
  find_package(Ceres REQUIRED)
 diff --git a/ov_msckf/cmake/ROS1.cmake b/ov_msckf/cmake/ROS1.cmake
-index 2ea4292cfdd331f50e399ecd9d4724dad27bd857..791ca7eb61606ea8d99c3eaedd32eec0a26508f0 100644
+index 2ea4292..791ca7e 100644
 --- a/ov_msckf/cmake/ROS1.cmake
 +++ b/ov_msckf/cmake/ROS1.cmake
 @@ -86,6 +86,7 @@ list(APPEND LIBRARY_SOURCES
@@ -466,7 +735,7 @@ index 2ea4292cfdd331f50e399ecd9d4724dad27bd857..791ca7eb61606ea8d99c3eaedd32eec0
  )
  if (catkin_FOUND AND ENABLE_ROS)
 diff --git a/ov_msckf/cmake/ROS2.cmake b/ov_msckf/cmake/ROS2.cmake
-index eacffbb208673f188a2d286b6ad59c9a65abb5e2..134aaf3af1f954310e5a6d04faddb3346a6c0e43 100644
+index eacffbb..134aaf3 100644
 --- a/ov_msckf/cmake/ROS2.cmake
 +++ b/ov_msckf/cmake/ROS2.cmake
 @@ -64,6 +64,7 @@ list(APPEND LIBRARY_SOURCES
@@ -495,7 +764,7 @@ index eacffbb208673f188a2d286b6ad59c9a65abb5e2..134aaf3af1f954310e5a6d04faddb334
  install(DIRECTORY launch/ DESTINATION share/${PROJECT_NAME}/launch/)
  install(DIRECTORY ../config/ DESTINATION share/${PROJECT_NAME}/config/)
 diff --git a/ov_msckf/src/core/VioManager.cpp b/ov_msckf/src/core/VioManager.cpp
-index 6a0d7b9144e71cfec8a1e7e3ae59f55da7c89c3c..0710a323813073be455962156cf7493bfd281e38 100644
+index 6a0d7b9..7ee03b8 100644
 --- a/ov_msckf/src/core/VioManager.cpp
 +++ b/ov_msckf/src/core/VioManager.cpp
 @@ -39,10 +39,14 @@
@@ -650,22 +919,38 @@ index 6a0d7b9144e71cfec8a1e7e3ae59f55da7c89c3c..0710a323813073be455962156cf7493b
  }
  
  void VioManager::do_feature_propagate_update(const ov_core::CameraData &message) {
-@@ -342,6 +401,29 @@ void VioManager::do_feature_propagate_update(const ov_core::CameraData &message)
+@@ -342,6 +401,45 @@ void VioManager::do_feature_propagate_update(const ov_core::CameraData &message)
    }
    rT3 = boost::posix_time::microsec_clock::local_time();
  
++  bool is_currently_stationary = false;
 +  if (stationary_detector_ && state->_timestamp == message.timestamp) {
 +    const auto decision = stationary_detector_->observe(message.timestamp, *trackFEATS->get_feature_database(), *propagator);
++    is_currently_stationary = (decision.motion == StationaryDetector::Motion::Stationary);
 +    if (params.stationary_mode == "detect" && Printer::current_print_level <= Printer::PrintLevel::DEBUG)
 +      log_detect_prior(state);
 +    // Sliding windows give immediate release on motion. EKF observations require
 +    // disjoint support, including both camera endpoints and the raw IMU samples.
 +    const bool fresh = decision.start > last_velocity_window_end_;
-+    did_zupt_update = params.stationary_mode == "velocity" && fresh &&
-+                      decision.motion == StationaryDetector::Motion::Stationary;
++    did_zupt_update = params.stationary_mode == "velocity" && fresh && is_currently_stationary;
 +    if (did_zupt_update) {
 +      UpdaterZeroVelocity::observe_velocity(state, decision, params.zupt_velocity_noise, params.imu_noises.sigma_a,
 +                                            last_velocity_window_end_);
++      // Observe zero angular velocity only when visual flow confirms rigid rotational stillness
++      // (avoiding locking quadruped PD stance micro-sway into gyro bias).
++      const auto imu_samples = propagator->imu_window(decision.imu_start, decision.imu_end);
++      if (decision.flow_px <= 0.08 && imu_samples.size() >= 10 && decision.imu_end > decision.imu_start) {
++        Eigen::Vector3d w_mean = Eigen::Vector3d::Zero();
++        for (const auto &s : imu_samples) {
++          w_mean += s.wm;
++        }
++        w_mean /= static_cast<double>(imu_samples.size());
++        const Eigen::Vector3d res_bg = w_mean - state->_imu->bias_g();
++        const double win_dt = std::max(0.1, decision.imu_end - decision.imu_start);
++        const double var_bg = std::max(1e-6, (params.imu_noises.sigma_w * params.imu_noises.sigma_w) / win_dt);
++        StateHelper::EKFUpdate(state, {state->_imu->bg()}, Eigen::Matrix3d::Identity(), res_bg,
++                               var_bg * Eigen::Matrix3d::Identity());
++      }
 +      last_velocity_window_end_ = decision.end;
 +    }
 +    PRINT_DEBUG("[stationarity] stamp=%.9f start=%.9f result=%s reason=%s stereo=%zu tracks=%zu flow_px=%.9g "
@@ -680,7 +965,17 @@ index 6a0d7b9144e71cfec8a1e7e3ae59f55da7c89c3c..0710a323813073be455962156cf7493b
    // If we have not reached max clones, we should just return...
    // This isn't super ideal, but it keeps the logic after this easier...
    // We can start processing things when we have at least 5 clones since we can start triangulating things...
-@@ -546,6 +628,12 @@ void VioManager::do_feature_propagate_update(const ov_core::CameraData &message)
+@@ -439,7 +537,8 @@ void VioManager::do_feature_propagate_update(const ov_core::CameraData &message)
+ 
+   // Append a new SLAM feature if we have the room to do so
+   // Also check that we have waited our delay amount (normally prevents bad first set of slam points)
+-  if (state->_options.max_slam_features > 0 && message.timestamp - startup_time >= params.dt_slam_delay &&
++  if (!is_currently_stationary && state->_options.max_slam_features > 0 &&
++      message.timestamp - startup_time >= params.dt_slam_delay &&
+       (int)state->_features_SLAM.size() < state->_options.max_slam_features + curr_aruco_tags) {
+     // Get the total amount to add, then the max amount that we can add given our marginalize feature array
+     int amount_to_add = (state->_options.max_slam_features + curr_aruco_tags) - (int)state->_features_SLAM.size();
+@@ -546,6 +645,12 @@ void VioManager::do_feature_propagate_update(const ov_core::CameraData &message)
    rT5 = boost::posix_time::microsec_clock::local_time();
    updaterSLAM->delayed_init(state, feats_slam_DELAYED);
    rT6 = boost::posix_time::microsec_clock::local_time();
@@ -694,7 +989,7 @@ index 6a0d7b9144e71cfec8a1e7e3ae59f55da7c89c3c..0710a323813073be455962156cf7493b
    //===================================================================================
    // Update our visualization feature set, and clean up the old features
 diff --git a/ov_msckf/src/core/VioManager.h b/ov_msckf/src/core/VioManager.h
-index 3fd7089017920f7f5d94fcb1b86f8759e8d6c65c..4dab0c17e5ac89ffc82e178361fd7d2a440eb214 100644
+index 3fd7089..4dab0c1 100644
 --- a/ov_msckf/src/core/VioManager.h
 +++ b/ov_msckf/src/core/VioManager.h
 @@ -30,6 +30,7 @@
@@ -772,7 +1067,7 @@ index 3fd7089017920f7f5d94fcb1b86f8759e8d6c65c..4dab0c17e5ac89ffc82e178361fd7d2a
    // Good features that where used in the last update (used in visualization)
    std::vector<Eigen::Vector3d> good_features_MSCKF;
 diff --git a/ov_msckf/src/core/VioManagerHelper.cpp b/ov_msckf/src/core/VioManagerHelper.cpp
-index 48198bc14e68064d9a0ef81a3386d4f2b6d55926..47f00230f3fe8092fe6d6270e2443a16b544fe8e 100644
+index 48198bc..47f0023 100644
 --- a/ov_msckf/src/core/VioManagerHelper.cpp
 +++ b/ov_msckf/src/core/VioManagerHelper.cpp
 @@ -76,6 +76,8 @@ void VioManager::initialize_with_gt(Eigen::Matrix<double, 17, 1> imustate) {
@@ -827,7 +1122,7 @@ index 48198bc14e68064d9a0ef81a3386d4f2b6d55926..47f00230f3fe8092fe6d6270e2443a16
    return false;
  }
 diff --git a/ov_msckf/src/core/VioManagerOptions.h b/ov_msckf/src/core/VioManagerOptions.h
-index 0df7d159cef85d2181ee0709a558b64d0fc2b39b..fd103472bbacfdc528a466e56e5a5e8f267f5420 100644
+index 0df7d15..fd10347 100644
 --- a/ov_msckf/src/core/VioManagerOptions.h
 +++ b/ov_msckf/src/core/VioManagerOptions.h
 @@ -26,6 +26,7 @@
@@ -894,7 +1189,7 @@ index 0df7d159cef85d2181ee0709a558b64d0fc2b39b..fd103472bbacfdc528a466e56e5a5e8f
 \ No newline at end of file
 +#endif // OV_MSCKF_VIOMANAGEROPTIONS_H
 diff --git a/ov_msckf/src/ros/ROS2Visualizer.cpp b/ov_msckf/src/ros/ROS2Visualizer.cpp
-index e91cd7430e042a8a62cc91ec571ee8be46022b5c..200ed222a7a3e88bef3ff76843ceffe94b083ba2 100644
+index e91cd74..200ed22 100644
 --- a/ov_msckf/src/ros/ROS2Visualizer.cpp
 +++ b/ov_msckf/src/ros/ROS2Visualizer.cpp
 @@ -47,8 +47,10 @@ ROS2Visualizer::ROS2Visualizer(std::shared_ptr<rclcpp::Node> node, std::shared_p
@@ -1365,7 +1660,7 @@ index e91cd7430e042a8a62cc91ec571ee8be46022b5c..200ed222a7a3e88bef3ff76843ceffe9
      arrIMU.poses.push_back(poses_gt.at(i));
    }
 diff --git a/ov_msckf/src/ros/ROS2Visualizer.h b/ov_msckf/src/ros/ROS2Visualizer.h
-index a737f80aa36941faee7fd71318a298f51a7c9bcb..cc1c685104d78ccd8c89b981b609ce50f65537d4 100644
+index a737f80..cc1c685 100644
 --- a/ov_msckf/src/ros/ROS2Visualizer.h
 +++ b/ov_msckf/src/ros/ROS2Visualizer.h
 @@ -49,6 +49,7 @@
@@ -1433,7 +1728,7 @@ index a737f80aa36941faee7fd71318a298f51a7c9bcb..cc1c685104d78ccd8c89b981b609ce50
    // Files and if we should save total state
    bool save_total_state = false;
 diff --git a/ov_msckf/src/run_subscribe_msckf.cpp b/ov_msckf/src/run_subscribe_msckf.cpp
-index 6a5b3413c740d79990c0caecaa1a1e1e7af596d5..a59663ac8138af4b3281e82e40c29bd4b4247b0e 100644
+index 6a5b341..a59663a 100644
 --- a/ov_msckf/src/run_subscribe_msckf.cpp
 +++ b/ov_msckf/src/run_subscribe_msckf.cpp
 @@ -35,13 +35,6 @@
@@ -1468,7 +1763,7 @@ index 6a5b3413c740d79990c0caecaa1a1e1e7af596d5..a59663ac8138af4b3281e82e40c29bd4
  #endif
  
 diff --git a/ov_msckf/src/state/Propagator.cpp b/ov_msckf/src/state/Propagator.cpp
-index 47879ecca51a0ed4c56b4316f9ae2e2f356d3b87..120a6a0e7687d4b557df65c61f3092ab9abddbda 100644
+index 47879ec..120a6a0 100644
 --- a/ov_msckf/src/state/Propagator.cpp
 +++ b/ov_msckf/src/state/Propagator.cpp
 @@ -20,6 +20,7 @@
@@ -1580,7 +1875,7 @@ index 47879ecca51a0ed4c56b4316f9ae2e2f356d3b87..120a6a0e7687d4b557df65c61f3092ab
 \ No newline at end of file
 +}
 diff --git a/ov_msckf/src/state/Propagator.h b/ov_msckf/src/state/Propagator.h
-index 26b4af31612b68b0f13d93444ce4b1b5e824e7b5..7fbbfbda1a4e6a3e052bc2b46d462787cf5b8469 100644
+index 26b4af3..7fbbfbd 100644
 --- a/ov_msckf/src/state/Propagator.h
 +++ b/ov_msckf/src/state/Propagator.h
 @@ -65,8 +65,10 @@ public:
@@ -1639,9 +1934,454 @@ index 26b4af31612b68b0f13d93444ce4b1b5e824e7b5..7fbbfbda1a4e6a3e052bc2b46d462787
    /// Container for the noise values
    NoiseManager _noises;
  
+diff --git a/ov_msckf/src/update/UpdaterMSCKF.cpp b/ov_msckf/src/update/UpdaterMSCKF.cpp
+index 9a00ade..a64c968 100644
+--- a/ov_msckf/src/update/UpdaterMSCKF.cpp
++++ b/ov_msckf/src/update/UpdaterMSCKF.cpp
+@@ -61,6 +61,8 @@ void UpdaterMSCKF::update(std::shared_ptr<State> state, std::vector<std::shared_
+   if (feature_vec.empty())
+     return;
+ 
++  const size_t input_count = feature_vec.size();
++
+   // Start timing
+   boost::posix_time::ptime rT0, rT1, rT2, rT3, rT4, rT5;
+   rT0 = boost::posix_time::microsec_clock::local_time();
+@@ -86,12 +88,15 @@ void UpdaterMSCKF::update(std::shared_ptr<State> state, std::vector<std::shared_
+ 
+     // Remove if we don't have enough
+     if (ct_meas < 2) {
++      PRINT_DEBUG("[feature rejection] stage=time_cleanup reason=insufficient_clone_measurements feature=%zu stamp=%.9f caller=MSCKF\n",
++                  (*it0)->featid, state->_timestamp);
+       (*it0)->to_delete = true;
+       it0 = feature_vec.erase(it0);
+     } else {
+       it0++;
+     }
+   }
++  const size_t valid_count = feature_vec.size();
+   rT1 = boost::posix_time::microsec_clock::local_time();
+ 
+   // 2. Create vector of cloned *CAMERA* poses at each of our clone timesteps
+@@ -132,6 +137,9 @@ void UpdaterMSCKF::update(std::shared_ptr<State> state, std::vector<std::shared_
+       success_refine = initializer_feat->single_gaussnewton(*it1, clones_cam);
+     }
+ 
++    PRINT_DEBUG("[feature attempt] stamp=%.9f caller=MSCKF feature=%zu anchor=%.9f triangulated=%d refined=%d\n",
++                state->_timestamp, (*it1)->featid, (*it1)->anchor_clone_timestamp, success_tri, success_refine);
++
+     // Remove the feature if not a success
+     if (!success_tri || !success_refine) {
+       (*it1)->to_delete = true;
+@@ -140,6 +148,7 @@ void UpdaterMSCKF::update(std::shared_ptr<State> state, std::vector<std::shared_
+     }
+     it1++;
+   }
++  const size_t triangulated_count = feature_vec.size();
+   rT2 = boost::posix_time::microsec_clock::local_time();
+ 
+   // Calculate the max possible measurement size
+@@ -223,6 +232,8 @@ void UpdaterMSCKF::update(std::shared_ptr<State> state, std::vector<std::shared_
+ 
+     // Check if we should delete or not
+     if (chi2 > _options.chi2_multipler * chi2_check) {
++      PRINT_DEBUG("[feature rejection] stage=innovation reason=chi2 feature=%zu stamp=%.9f caller=MSCKF\n",
++                  (*it2)->featid, state->_timestamp);
+       (*it2)->to_delete = true;
+       it2 = feature_vec.erase(it2);
+       // PRINT_DEBUG("featid = %d\n", feat.featid);
+@@ -254,6 +265,8 @@ void UpdaterMSCKF::update(std::shared_ptr<State> state, std::vector<std::shared_
+     ct_meas += res.rows();
+     it2++;
+   }
++  PRINT_DEBUG("[MSCKF observations] stamp=%.6f input=%zu valid=%zu triangulated=%zu accepted=%zu\n",
++              state->_timestamp, input_count, valid_count, triangulated_count, feature_vec.size());
+   rT3 = boost::posix_time::microsec_clock::local_time();
+ 
+   // We have appended all features to our Hx_big, res_big
+diff --git a/ov_msckf/src/update/UpdaterSLAM.cpp b/ov_msckf/src/update/UpdaterSLAM.cpp
+index a769d01..919c3c7 100644
+--- a/ov_msckf/src/update/UpdaterSLAM.cpp
++++ b/ov_msckf/src/update/UpdaterSLAM.cpp
+@@ -64,6 +64,8 @@ void UpdaterSLAM::delayed_init(std::shared_ptr<State> state, std::vector<std::sh
+   if (feature_vec.empty())
+     return;
+ 
++  const size_t input_count = feature_vec.size();
++
+   // Start timing
+   boost::posix_time::ptime rT0, rT1, rT2, rT3;
+   rT0 = boost::posix_time::microsec_clock::local_time();
+@@ -89,12 +91,15 @@ void UpdaterSLAM::delayed_init(std::shared_ptr<State> state, std::vector<std::sh
+ 
+     // Remove if we don't have enough
+     if (ct_meas < 2) {
++      PRINT_DEBUG("[feature rejection] stage=time_cleanup reason=insufficient_clone_measurements feature=%zu stamp=%.9f caller=SLAM\n",
++                  (*it0)->featid, state->_timestamp);
+       (*it0)->to_delete = true;
+       it0 = feature_vec.erase(it0);
+     } else {
+       it0++;
+     }
+   }
++  const size_t valid_count = feature_vec.size();
+   rT1 = boost::posix_time::microsec_clock::local_time();
+ 
+   // 2. Create vector of cloned *CAMERA* poses at each of our clone timesteps
+@@ -135,6 +140,9 @@ void UpdaterSLAM::delayed_init(std::shared_ptr<State> state, std::vector<std::sh
+       success_refine = initializer_feat->single_gaussnewton(*it1, clones_cam);
+     }
+ 
++    PRINT_DEBUG("[feature attempt] stamp=%.9f caller=SLAM_initialization feature=%zu anchor=%.9f triangulated=%d refined=%d\n",
++                state->_timestamp, (*it1)->featid, (*it1)->anchor_clone_timestamp, success_tri, success_refine);
++
+     // Remove the feature if not a success
+     if (!success_tri || !success_refine) {
+       (*it1)->to_delete = true;
+@@ -143,6 +151,7 @@ void UpdaterSLAM::delayed_init(std::shared_ptr<State> state, std::vector<std::sh
+     }
+     it1++;
+   }
++  const size_t triangulated_count = feature_vec.size();
+   rT2 = boost::posix_time::microsec_clock::local_time();
+ 
+   // 4. Compute linear system for each feature, nullspace project, and reject
+@@ -235,10 +244,14 @@ void UpdaterSLAM::delayed_init(std::shared_ptr<State> state, std::vector<std::sh
+       (*it2)->to_delete = true;
+       it2++;
+     } else {
++      PRINT_DEBUG("[feature rejection] stage=innovation reason=chi2 feature=%zu stamp=%.9f caller=SLAM_initialization\n",
++                  (*it2)->featid, state->_timestamp);
+       (*it2)->to_delete = true;
+       it2 = feature_vec.erase(it2);
+     }
+   }
++  PRINT_DEBUG("[SLAM initialization] stamp=%.6f input=%zu valid=%zu triangulated=%zu initialized=%zu\n",
++              state->_timestamp, input_count, valid_count, triangulated_count, feature_vec.size());
+   rT3 = boost::posix_time::microsec_clock::local_time();
+ 
+   // Debug print timing information
+@@ -407,7 +420,11 @@ void UpdaterSLAM::update(std::shared_ptr<State> state, std::vector<std::shared_p
+     // Check if we should delete or not
+     double chi2_multipler =
+         ((int)feat.featid < state->_options.max_aruco_features) ? _options_aruco.chi2_multipler : _options_slam.chi2_multipler;
++    PRINT_DEBUG("[SLAM innovation] stamp=%.6f feature=%zu chi2=%.3f limit=%.3f residual_px_rms=%.3f\n",
++                state->_timestamp, feat.featid, chi2, chi2_multipler * chi2_check, std::sqrt(res.squaredNorm() / res.size()));
+     if (chi2 > chi2_multipler * chi2_check) {
++      PRINT_DEBUG("[feature rejection] stage=innovation reason=chi2 feature=%zu stamp=%.9f caller=SLAM_update\n",
++                  feat.featid, state->_timestamp);
+       if ((int)feat.featid < state->_options.max_aruco_features) {
+         PRINT_WARNING(YELLOW "[SLAM-UP]: rejecting aruco tag %d for chi2 thresh (%.3f > %.3f)\n" RESET, (int)feat.featid, chi2,
+                       chi2_multipler * chi2_check);
+diff --git a/ov_msckf/src/update/UpdaterZeroVelocity.cpp b/ov_msckf/src/update/UpdaterZeroVelocity.cpp
+index 3c55846..abdfcad 100644
+--- a/ov_msckf/src/update/UpdaterZeroVelocity.cpp
++++ b/ov_msckf/src/update/UpdaterZeroVelocity.cpp
+@@ -32,8 +32,10 @@
+ #include "utils/print.h"
+ #include "utils/quat_ops.h"
+ 
++#include <Eigen/Eigenvalues>
+ #include <boost/date_time/posix_time/posix_time.hpp>
+ #include <boost/math/distributions/chi_squared.hpp>
++#include <limits>
+ 
+ using namespace ov_core;
+ using namespace ov_type;
+@@ -41,9 +43,10 @@ using namespace ov_msckf;
+ 
+ UpdaterZeroVelocity::UpdaterZeroVelocity(UpdaterOptions &options, NoiseManager &noises, std::shared_ptr<ov_core::FeatureDatabase> db,
+                                          std::shared_ptr<Propagator> prop, double gravity_mag, double zupt_max_velocity,
+-                                         double zupt_noise_multiplier, double zupt_max_disparity)
++                                         double zupt_noise_multiplier, double zupt_max_disparity, double zupt_velocity_noise)
+     : _options(options), _noises(noises), _db(db), _prop(prop), _zupt_max_velocity(zupt_max_velocity),
+-      _zupt_noise_multiplier(zupt_noise_multiplier), _zupt_max_disparity(zupt_max_disparity) {
++      _zupt_noise_multiplier(zupt_noise_multiplier), _zupt_max_disparity(zupt_max_disparity),
++      _zupt_velocity_noise(zupt_velocity_noise) {
+ 
+   // Gravity
+   _gravity << 0.0, 0.0, gravity_mag;
+@@ -62,8 +65,117 @@ UpdaterZeroVelocity::UpdaterZeroVelocity(UpdaterOptions &options, NoiseManager &
+   }
+ }
+ 
++static void log_covariance(const std::shared_ptr<State> &state, double timestamp, const char *stage = "zupt covariance") {
++  if (Printer::current_print_level <= Printer::PrintLevel::DEBUG) {
++    const Eigen::MatrixXd covariance = StateHelper::get_full_covariance(state);
++    const Eigen::LLT<Eigen::MatrixXd> factor(covariance);
++    const Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> spectrum(covariance, Eigen::EigenvaluesOnly);
++    const Eigen::LLT<Eigen::MatrixXd> imu_factor(StateHelper::get_marginal_covariance(state, {state->_imu}));
++    PRINT_DEBUG("[%s] stamp=%.9f dimension=%ld symmetry_error=%.17g min_diagonal=%.17g llt_success=%d "
++                "min_eigenvalue=%.17g max_eigenvalue=%.17g imu_llt_success=%d\n",
++                stage, timestamp, static_cast<long>(covariance.rows()), (covariance - covariance.transpose()).cwiseAbs().maxCoeff(),
++                covariance.diagonal().minCoeff(), factor.info() == Eigen::Success,
++                spectrum.eigenvalues().minCoeff(), spectrum.eigenvalues().maxCoeff(), imu_factor.info() == Eigen::Success);
++  }
++}
++
++void UpdaterZeroVelocity::observe_velocity(const std::shared_ptr<State> &state,
++                                           const StationaryDetector::Decision &decision, double sigma_velocity_m_s,
++                                           double accel_noise_density, double last_window_end) {
++  if (decision.motion != StationaryDetector::Motion::Stationary || !std::isfinite(decision.start) ||
++      !std::isfinite(decision.end) || decision.end != state->_timestamp || decision.start >= decision.end ||
++      !std::isfinite(last_window_end) || decision.start <= last_window_end)
++    throw std::invalid_argument("velocity observation requires a fresh stationary window at the propagated state time");
++  if (!(sigma_velocity_m_s > 0) || !std::isfinite(sigma_velocity_m_s) ||
++      !(accel_noise_density > 0) || !std::isfinite(accel_noise_density))
++    throw std::invalid_argument("invalid stationary velocity or accelerometer noise");
++
++  // h(x) = v_I^G. IMU::update adds dv in G. The compact order selects only
++  // velocity; StateHelper retains the cross gain for all other state variables.
++  const std::vector<std::shared_ptr<Type>> order{state->_imu->v()};
++  const Eigen::Vector3d v = state->_imu->vel(), p = state->_imu->pos();
++  const Eigen::MatrixXd joint = StateHelper::get_marginal_covariance(state, {state->_imu->p(), state->_imu->v()});
++  const Eigen::Matrix3d Pvv = joint.bottomRightCorner<3, 3>();
++  const Eigen::Matrix3d H = Eigen::Matrix3d::Identity();
++  const Eigen::Vector3d residual = -v;
++  const double variance = sigma_velocity_m_s * sigma_velocity_m_s;
++  if (!(variance > 0) || !std::isfinite(variance))
++    throw std::invalid_argument("stationary velocity variance outside numerical range");
++  Eigen::Matrix3d nominal_R = variance * Eigen::Matrix3d::Identity();
++  if (last_window_end >= 0) {
++    // Go2 IMU-centre stationary second moment (GLOBAL_NAVIGATION_VALIDATION §1.2).
++    // Budget this component as persistent. For the scalar random walk,
++    // P=(P+Q)R/(P+Q+R) gives R=P+P^2/Q. This limits repeated information
++    // without altering the actual propagation or clamping the posterior.
++    constexpr double shared_sigma = .0011393570540236637;
++    constexpr double shared = shared_sigma * shared_sigma;
++    const double Q = accel_noise_density * accel_noise_density * (decision.end - last_window_end);
++    // In direction i, posterior = lambda_i R_i / (lambda_i + R_i).
++    // Only a prior above shared can cross it. For those directions
++    // R < shared + shared^2/(lambda - shared) is the crossing condition.
++    // Q caps the discount close to the boundary.
++    const Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> spectral(Pvv);
++    if (!(Q > 0) || !std::isfinite(Q) || spectral.info() != Eigen::Success || spectral.eigenvalues().minCoeff() <= 0)
++      throw std::runtime_error("invalid velocity prior or propagation variance");
++    // A rotated eigenvalue equal to shared can round upward. Only act on
++    // differences resolved at the numerical precision of this 3x3 spectrum.
++    const double resolution = Pvv.rows() * std::numeric_limits<double>::epsilon() * spectral.eigenvalues().maxCoeff();
++    for (int i = 0; i < 3; ++i) {
++      const double lambda = spectral.eigenvalues()(i);
++      if (lambda - shared <= resolution) continue;
++      const double budget = shared + shared * shared / std::max(Q, lambda - shared);
++      const auto direction = spectral.eigenvectors().col(i);
++      if (budget > variance)
++        nominal_R.noalias() += (budget - variance) * direction * direction.transpose();
++    }
++  }
++
++  // Huber influence on the proposed position correction in prior position
++  // units. Scaling the whole innovation covariance divides *all* gain rows
++  // by the same factor. High velocity NIS alone never inhibits recovery.
++  const Eigen::Matrix3d S = Pvv + nominal_R;
++  const Eigen::LLT<Eigen::Matrix3d> factor(S);
++  if (factor.info() != Eigen::Success || !S.allFinite() || !joint.allFinite() || !p.allFinite() || !v.allFinite())
++    throw std::runtime_error("invalid state or innovation covariance for velocity observation");
++  const Eigen::Vector3d solved = factor.solve(residual);
++  const Eigen::Vector3d proposed = joint.topRightCorner<3, 3>() * solved;
++  const Eigen::LLT<Eigen::Matrix3d> position_factor(joint.topLeftCorner<3, 3>());
++  if (position_factor.info() != Eigen::Success || !solved.allFinite())
++    throw std::runtime_error("invalid covariance for velocity observation");
++  static const double chi2 = boost::math::quantile(boost::math::chi_squared(3), .95);
++  const double scale = std::max(1., std::sqrt(proposed.dot(position_factor.solve(proposed)) / chi2));
++  const Eigen::Matrix3d R = nominal_R + (scale - 1) * S;
++  if (!R.allFinite()) throw std::runtime_error("non-finite effective velocity covariance");
++  log_covariance(state, state->_timestamp, "velocity prior covariance");
++  StateHelper::EKFUpdate(state, order, H, residual, R);
++
++  if (Printer::current_print_level <= Printer::PrintLevel::DEBUG) {
++    // Pre-discount, pre-Huber reference for comparing innovations. Diagnostic only.
++    const double base_nis = residual.dot((Pvv + variance * Eigen::Matrix3d::Identity()).llt().solve(residual));
++    const double nis = residual.dot((Pvv + R).llt().solve(residual));
++    const Eigen::Matrix3d posterior = StateHelper::get_marginal_covariance(state, order);
++    const Eigen::Vector3d v1 = state->_imu->vel(), p1 = state->_imu->pos(), dp = p1 - p;
++    PRINT_DEBUG("[velocity observation] start=%.9f stamp=%.9f sigma=%.17g nis=%.17g nominal_nis=%.17g "
++                "base_nis=%.17g base_nis_gt95=%d variance=%.17g scale=%.17g proposed_dp=%.17g,%.17g,%.17g R_upper=%.17g,%.17g,%.17g,%.17g,%.17g,%.17g "
++                "p0=%.17g,%.17g,%.17g p1=%.17g,%.17g,%.17g dp=%.17g,%.17g,%.17g "
++                "v0=%.17g,%.17g,%.17g v1=%.17g,%.17g,%.17g "
++                "Pvv0_upper=%.17g,%.17g,%.17g,%.17g,%.17g,%.17g Pvv1_upper=%.17g,%.17g,%.17g,%.17g,%.17g,%.17g\n",
++                decision.start, state->_timestamp, sigma_velocity_m_s, nis, residual.dot(solved), base_nis, base_nis > chi2,
++                variance, scale,
++                proposed.x(), proposed.y(), proposed.z(), R(0,0), R(0,1), R(0,2), R(1,1), R(1,2), R(2,2),
++                p.x(), p.y(), p.z(), p1.x(), p1.y(), p1.z(),
++                dp.x(), dp.y(), dp.z(), v.x(), v.y(), v.z(), v1.x(), v1.y(), v1.z(),
++                Pvv(0,0), Pvv(0,1), Pvv(0,2), Pvv(1,1), Pvv(1,2), Pvv(2,2),
++                posterior(0,0), posterior(0,1), posterior(0,2), posterior(1,1), posterior(1,2), posterior(2,2));
++    log_covariance(state, state->_timestamp);
++  }
++}
++
+ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timestamp) {
+ 
++  // The IMU callback appends while the camera worker selects this interval.
++  std::unique_lock<std::mutex> imu_lock(imu_data_mtx);
++
+   // Return if we don't have any imu data yet
+   if (imu_data.empty()) {
+     last_zupt_state_timestamp = 0.0;
+@@ -95,6 +207,12 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
+ 
+   // Select bounding inertial measurements
+   std::vector<ov_core::ImuData> imu_recent = Propagator::select_imu_readings(imu_data, time0, time1);
++  PRINT_ALL("[zupt imu window] camera=%.9f requested=%.9f,%.9f raw=%.9f,%.9f selected=%.9f,%.9f count=%zu\n",
++            timestamp, time0, time1, imu_data.front().timestamp, imu_data.back().timestamp,
++            imu_recent.empty() ? -1.0 : imu_recent.front().timestamp,
++            imu_recent.empty() ? -1.0 : imu_recent.back().timestamp, imu_recent.size());
++  imu_lock.unlock();
++  Printer::printImuWindow("zupt", time0, time1, imu_recent);
+ 
+   // Move forward in time
+   last_prop_time_offset = t_off_new;
+@@ -217,14 +335,14 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
+ 
+   // Check if the image disparity
+   bool disparity_passed = false;
++  int num_features = 0;
++  double disp_avg = 0.0;
++  double disp_var = 0.0;
+   if (override_with_disparity_check) {
+ 
+     // Get the disparity statistics from this image to the previous
+     double time0_cam = state->_timestamp;
+     double time1_cam = timestamp;
+-    int num_features = 0;
+-    double disp_avg = 0.0;
+-    double disp_var = 0.0;
+     FeatureHelper::compute_disparity(_db, time0_cam, time1_cam, disp_avg, disp_var, num_features);
+ 
+     // Check if this disparity is enough to be classified as moving
+@@ -238,7 +356,20 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
+ 
+   // Check if we are currently zero velocity
+   // We need to pass the chi2 and not be above our velocity threshold
+-  if (!disparity_passed && (chi2 > _options.chi2_multipler * chi2_check || state->_imu->vel().norm() > _zupt_max_velocity)) {
++  const bool is_accepted = !(!disparity_passed &&
++                             (chi2 > _options.chi2_multipler * chi2_check || state->_imu->vel().norm() > _zupt_max_velocity));
++  PRINT_DEBUG("[zupt decision] stamp=%.9f state_stamp=%.9f accepted=%d disparity_passed=%d disparity=%.17g features=%d "
++              "chi2=%.17g limit=%.17g velocity_limit=%.17g\n", timestamp, state->_timestamp, is_accepted, disparity_passed,
++              disp_avg, num_features, chi2, _options.chi2_multipler * chi2_check, _zupt_max_velocity);
++  const auto log_zupt_state = [&](const char *phase) {
++    const Eigen::Vector3d v = state->_imu->vel(), p = state->_imu->pos();
++    const Eigen::Vector3d bg = state->_imu->bias_g(), ba = state->_imu->bias_a();
++    PRINT_DEBUG("[zupt state] phase=%s stamp=%.9f v=%.17g,%.17g,%.17g p=%.17g,%.17g,%.17g "
++                "bg=%.17g,%.17g,%.17g ba=%.17g,%.17g,%.17g\n", phase, timestamp,
++                v(0), v(1), v(2), p(0), p(1), p(2), bg(0), bg(1), bg(2), ba(0), ba(1), ba(2));
++  };
++  log_zupt_state("before");
++  if (!is_accepted) {
+     last_zupt_state_timestamp = 0.0;
+     last_zupt_count = 0;
+     PRINT_DEBUG(YELLOW "[ZUPT]: rejected |v_IinG| = %.3f (chi2 %.3f > %.3f)\n" RESET, state->_imu->vel().norm(), chi2,
+@@ -272,7 +403,8 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
+       StateHelper::EKFPropagation(state, Phi_order, Phi_order, Phi_bias, Q_bias);
+     }
+ 
+-    // Finally move the state time forward
++    // Stationary angular-rate and specific-force observations retain their
++    // original covariance coupling to velocity, pose, and IMU biases.
+     StateHelper::EKFUpdate(state, Hx_order, H, res, R);
+     state->_timestamp = timestamp;
+ 
+@@ -323,8 +455,11 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
+     state->_clones_IMU.erase(time1_cam);
+   }
+ 
++  log_covariance(state, timestamp);
++  log_zupt_state("after");
++
+   // Finally return
+   last_zupt_state_timestamp = timestamp;
+   last_zupt_count++;
+   return true;
+-}
+\ No newline at end of file
++}
+diff --git a/ov_msckf/src/update/UpdaterZeroVelocity.h b/ov_msckf/src/update/UpdaterZeroVelocity.h
+index 4b7f5f6..c9b458b 100644
+--- a/ov_msckf/src/update/UpdaterZeroVelocity.h
++++ b/ov_msckf/src/update/UpdaterZeroVelocity.h
+@@ -23,10 +23,12 @@
+ #define OV_MSCKF_UPDATER_ZEROVELOCITY_H
+ 
+ #include <memory>
++#include <mutex>
+ 
+ #include "utils/sensor_data.h"
+ 
+ #include "UpdaterOptions.h"
++#include "StationaryDetector.h"
+ #include "utils/NoiseManager.h"
+ 
+ namespace ov_core {
+@@ -64,10 +66,11 @@ public:
+    * @param zupt_max_velocity Max velocity we should consider to do a update with
+    * @param zupt_noise_multiplier Multiplier of our IMU noise matrix (default should be 1.0)
+    * @param zupt_max_disparity Max disparity we should consider to do a update with
++   * @param zupt_velocity_noise Stationary velocity standard deviation in m/s
+    */
+   UpdaterZeroVelocity(UpdaterOptions &options, NoiseManager &noises, std::shared_ptr<ov_core::FeatureDatabase> db,
+                       std::shared_ptr<Propagator> prop, double gravity_mag, double zupt_max_velocity, double zupt_noise_multiplier,
+-                      double zupt_max_disparity);
++                      double zupt_max_disparity, double zupt_velocity_noise);
+ 
+   /**
+    * @brief Feed function for inertial data
+@@ -77,7 +80,10 @@ public:
+   void feed_imu(const ov_core::ImuData &message, double oldest_time = -1) {
+ 
+     // Append it to our vector
+-    imu_data.emplace_back(message);
++    {
++      std::lock_guard<std::mutex> lock(imu_data_mtx);
++      imu_data.emplace_back(message);
++    }
+ 
+     // Sort our imu data (handles any out of order measurements)
+     // std::sort(imu_data.begin(), imu_data.end(), [](const IMUDATA i, const IMUDATA j) {
+@@ -96,6 +102,7 @@ public:
+   void clean_old_imu_measurements(double oldest_time) {
+     if (oldest_time < 0)
+       return;
++    std::lock_guard<std::mutex> lock(imu_data_mtx);
+     auto it0 = imu_data.begin();
+     while (it0 != imu_data.end()) {
+       if (it0->timestamp < oldest_time) {
+@@ -114,6 +121,10 @@ public:
+    */
+   bool try_update(std::shared_ptr<State> state, double timestamp);
+ 
++  // Apply only after a fresh stationary decision at the propagated state time.
++  static void observe_velocity(const std::shared_ptr<State> &state, const StationaryDetector::Decision &decision,
++                               double sigma_velocity_m_s, double accel_noise_density, double last_window_end);
++
+ protected:
+   /// Options used during update (chi2 multiplier)
+   UpdaterOptions _options;
+@@ -139,11 +150,15 @@ protected:
+   /// Max disparity (pixels) that we should consider a zupt with
+   double _zupt_max_disparity = 1.0;
+ 
++  /// Standard deviation of the stationary velocity observation (m/s).
++  double _zupt_velocity_noise;
++
+   /// Chi squared 95th percentile table (lookup would be size of residual)
+   std::map<int, double> chi_squared_table;
+ 
+   /// Our history of IMU messages (time, angular, linear)
+   std::vector<ov_core::ImuData> imu_data;
++  std::mutex imu_data_mtx;
+ 
+   /// Estimate for time offset at last propagation time
+   double last_prop_time_offset = 0.0;
+diff --git a/ov_data/COLCON_IGNORE b/ov_data/COLCON_IGNORE
+new file mode 100644
+index 0000000..e69de29
+diff --git a/ov_eval/COLCON_IGNORE b/ov_eval/COLCON_IGNORE
+new file mode 100644
+index 0000000..e69de29
 diff --git a/ov_msckf/src/test_stationary_regression.cpp b/ov_msckf/src/test_stationary_regression.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..d294ef8d0785e9b1712b2eb88f534e1743ad2789
+index 0000000..d294ef8
 --- /dev/null
 +++ b/ov_msckf/src/test_stationary_regression.cpp
 @@ -0,0 +1,228 @@
@@ -1875,7 +2615,7 @@ index 0000000000000000000000000000000000000000..d294ef8d0785e9b1712b2eb88f534e17
 +}
 diff --git a/ov_msckf/src/test_stationary_vio.cpp b/ov_msckf/src/test_stationary_vio.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..e65b929d33f2a8f2196ee18db2bce0a64f7bf4ff
+index 0000000..e65b929
 --- /dev/null
 +++ b/ov_msckf/src/test_stationary_vio.cpp
 @@ -0,0 +1,294 @@
@@ -2175,7 +2915,7 @@ index 0000000000000000000000000000000000000000..e65b929d33f2a8f2196ee18db2bce0a6
 +}
 diff --git a/ov_msckf/src/update/StationaryDetector.cpp b/ov_msckf/src/update/StationaryDetector.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..f7d7cbb9d445f8e3f85ab73a11bafe887658a752
+index 0000000..f7d7cbb
 --- /dev/null
 +++ b/ov_msckf/src/update/StationaryDetector.cpp
 @@ -0,0 +1,203 @@
@@ -2384,7 +3124,7 @@ index 0000000000000000000000000000000000000000..f7d7cbb9d445f8e3f85ab73a11bafe88
 +} // namespace ov_msckf
 diff --git a/ov_msckf/src/update/StationaryDetector.h b/ov_msckf/src/update/StationaryDetector.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..f7d51ac0e7e6cd7a6ade2e0e17c81d079e757428
+index 0000000..f7d51ac
 --- /dev/null
 +++ b/ov_msckf/src/update/StationaryDetector.h
 @@ -0,0 +1,48 @@
@@ -2436,442 +3176,3 @@ index 0000000000000000000000000000000000000000..f7d51ac0e7e6cd7a6ade2e0e17c81d07
 +};
 +
 +} // namespace ov_msckf
-diff --git a/ov_msckf/src/update/UpdaterMSCKF.cpp b/ov_msckf/src/update/UpdaterMSCKF.cpp
-index 9a00ade6bbe79b2ad5727eeb3737ee901cac5d29..a64c9680c1b7d489b431fa70053ee66d53b395a1 100644
---- a/ov_msckf/src/update/UpdaterMSCKF.cpp
-+++ b/ov_msckf/src/update/UpdaterMSCKF.cpp
-@@ -61,6 +61,8 @@ void UpdaterMSCKF::update(std::shared_ptr<State> state, std::vector<std::shared_
-   if (feature_vec.empty())
-     return;
- 
-+  const size_t input_count = feature_vec.size();
-+
-   // Start timing
-   boost::posix_time::ptime rT0, rT1, rT2, rT3, rT4, rT5;
-   rT0 = boost::posix_time::microsec_clock::local_time();
-@@ -86,12 +88,15 @@ void UpdaterMSCKF::update(std::shared_ptr<State> state, std::vector<std::shared_
- 
-     // Remove if we don't have enough
-     if (ct_meas < 2) {
-+      PRINT_DEBUG("[feature rejection] stage=time_cleanup reason=insufficient_clone_measurements feature=%zu stamp=%.9f caller=MSCKF\n",
-+                  (*it0)->featid, state->_timestamp);
-       (*it0)->to_delete = true;
-       it0 = feature_vec.erase(it0);
-     } else {
-       it0++;
-     }
-   }
-+  const size_t valid_count = feature_vec.size();
-   rT1 = boost::posix_time::microsec_clock::local_time();
- 
-   // 2. Create vector of cloned *CAMERA* poses at each of our clone timesteps
-@@ -132,6 +137,9 @@ void UpdaterMSCKF::update(std::shared_ptr<State> state, std::vector<std::shared_
-       success_refine = initializer_feat->single_gaussnewton(*it1, clones_cam);
-     }
- 
-+    PRINT_DEBUG("[feature attempt] stamp=%.9f caller=MSCKF feature=%zu anchor=%.9f triangulated=%d refined=%d\n",
-+                state->_timestamp, (*it1)->featid, (*it1)->anchor_clone_timestamp, success_tri, success_refine);
-+
-     // Remove the feature if not a success
-     if (!success_tri || !success_refine) {
-       (*it1)->to_delete = true;
-@@ -140,6 +148,7 @@ void UpdaterMSCKF::update(std::shared_ptr<State> state, std::vector<std::shared_
-     }
-     it1++;
-   }
-+  const size_t triangulated_count = feature_vec.size();
-   rT2 = boost::posix_time::microsec_clock::local_time();
- 
-   // Calculate the max possible measurement size
-@@ -223,6 +232,8 @@ void UpdaterMSCKF::update(std::shared_ptr<State> state, std::vector<std::shared_
- 
-     // Check if we should delete or not
-     if (chi2 > _options.chi2_multipler * chi2_check) {
-+      PRINT_DEBUG("[feature rejection] stage=innovation reason=chi2 feature=%zu stamp=%.9f caller=MSCKF\n",
-+                  (*it2)->featid, state->_timestamp);
-       (*it2)->to_delete = true;
-       it2 = feature_vec.erase(it2);
-       // PRINT_DEBUG("featid = %d\n", feat.featid);
-@@ -254,6 +265,8 @@ void UpdaterMSCKF::update(std::shared_ptr<State> state, std::vector<std::shared_
-     ct_meas += res.rows();
-     it2++;
-   }
-+  PRINT_DEBUG("[MSCKF observations] stamp=%.6f input=%zu valid=%zu triangulated=%zu accepted=%zu\n",
-+              state->_timestamp, input_count, valid_count, triangulated_count, feature_vec.size());
-   rT3 = boost::posix_time::microsec_clock::local_time();
- 
-   // We have appended all features to our Hx_big, res_big
-diff --git a/ov_msckf/src/update/UpdaterSLAM.cpp b/ov_msckf/src/update/UpdaterSLAM.cpp
-index a769d01a6050f5e8141813fe04b8c621859cf2ba..919c3c7723afc04e5b34972b1dea531dc6ba8ef5 100644
---- a/ov_msckf/src/update/UpdaterSLAM.cpp
-+++ b/ov_msckf/src/update/UpdaterSLAM.cpp
-@@ -64,6 +64,8 @@ void UpdaterSLAM::delayed_init(std::shared_ptr<State> state, std::vector<std::sh
-   if (feature_vec.empty())
-     return;
- 
-+  const size_t input_count = feature_vec.size();
-+
-   // Start timing
-   boost::posix_time::ptime rT0, rT1, rT2, rT3;
-   rT0 = boost::posix_time::microsec_clock::local_time();
-@@ -89,12 +91,15 @@ void UpdaterSLAM::delayed_init(std::shared_ptr<State> state, std::vector<std::sh
- 
-     // Remove if we don't have enough
-     if (ct_meas < 2) {
-+      PRINT_DEBUG("[feature rejection] stage=time_cleanup reason=insufficient_clone_measurements feature=%zu stamp=%.9f caller=SLAM\n",
-+                  (*it0)->featid, state->_timestamp);
-       (*it0)->to_delete = true;
-       it0 = feature_vec.erase(it0);
-     } else {
-       it0++;
-     }
-   }
-+  const size_t valid_count = feature_vec.size();
-   rT1 = boost::posix_time::microsec_clock::local_time();
- 
-   // 2. Create vector of cloned *CAMERA* poses at each of our clone timesteps
-@@ -135,6 +140,9 @@ void UpdaterSLAM::delayed_init(std::shared_ptr<State> state, std::vector<std::sh
-       success_refine = initializer_feat->single_gaussnewton(*it1, clones_cam);
-     }
- 
-+    PRINT_DEBUG("[feature attempt] stamp=%.9f caller=SLAM_initialization feature=%zu anchor=%.9f triangulated=%d refined=%d\n",
-+                state->_timestamp, (*it1)->featid, (*it1)->anchor_clone_timestamp, success_tri, success_refine);
-+
-     // Remove the feature if not a success
-     if (!success_tri || !success_refine) {
-       (*it1)->to_delete = true;
-@@ -143,6 +151,7 @@ void UpdaterSLAM::delayed_init(std::shared_ptr<State> state, std::vector<std::sh
-     }
-     it1++;
-   }
-+  const size_t triangulated_count = feature_vec.size();
-   rT2 = boost::posix_time::microsec_clock::local_time();
- 
-   // 4. Compute linear system for each feature, nullspace project, and reject
-@@ -235,10 +244,14 @@ void UpdaterSLAM::delayed_init(std::shared_ptr<State> state, std::vector<std::sh
-       (*it2)->to_delete = true;
-       it2++;
-     } else {
-+      PRINT_DEBUG("[feature rejection] stage=innovation reason=chi2 feature=%zu stamp=%.9f caller=SLAM_initialization\n",
-+                  (*it2)->featid, state->_timestamp);
-       (*it2)->to_delete = true;
-       it2 = feature_vec.erase(it2);
-     }
-   }
-+  PRINT_DEBUG("[SLAM initialization] stamp=%.6f input=%zu valid=%zu triangulated=%zu initialized=%zu\n",
-+              state->_timestamp, input_count, valid_count, triangulated_count, feature_vec.size());
-   rT3 = boost::posix_time::microsec_clock::local_time();
- 
-   // Debug print timing information
-@@ -407,7 +420,11 @@ void UpdaterSLAM::update(std::shared_ptr<State> state, std::vector<std::shared_p
-     // Check if we should delete or not
-     double chi2_multipler =
-         ((int)feat.featid < state->_options.max_aruco_features) ? _options_aruco.chi2_multipler : _options_slam.chi2_multipler;
-+    PRINT_DEBUG("[SLAM innovation] stamp=%.6f feature=%zu chi2=%.3f limit=%.3f residual_px_rms=%.3f\n",
-+                state->_timestamp, feat.featid, chi2, chi2_multipler * chi2_check, std::sqrt(res.squaredNorm() / res.size()));
-     if (chi2 > chi2_multipler * chi2_check) {
-+      PRINT_DEBUG("[feature rejection] stage=innovation reason=chi2 feature=%zu stamp=%.9f caller=SLAM_update\n",
-+                  feat.featid, state->_timestamp);
-       if ((int)feat.featid < state->_options.max_aruco_features) {
-         PRINT_WARNING(YELLOW "[SLAM-UP]: rejecting aruco tag %d for chi2 thresh (%.3f > %.3f)\n" RESET, (int)feat.featid, chi2,
-                       chi2_multipler * chi2_check);
-diff --git a/ov_msckf/src/update/UpdaterZeroVelocity.cpp b/ov_msckf/src/update/UpdaterZeroVelocity.cpp
-index 3c5584626df52c5c45dfa13a41f4063a2dad9930..abdfcadcd5b2b59fc1c7cd3b8f557f83b6910020 100644
---- a/ov_msckf/src/update/UpdaterZeroVelocity.cpp
-+++ b/ov_msckf/src/update/UpdaterZeroVelocity.cpp
-@@ -32,8 +32,10 @@
- #include "utils/print.h"
- #include "utils/quat_ops.h"
- 
-+#include <Eigen/Eigenvalues>
- #include <boost/date_time/posix_time/posix_time.hpp>
- #include <boost/math/distributions/chi_squared.hpp>
-+#include <limits>
- 
- using namespace ov_core;
- using namespace ov_type;
-@@ -41,9 +43,10 @@ using namespace ov_msckf;
- 
- UpdaterZeroVelocity::UpdaterZeroVelocity(UpdaterOptions &options, NoiseManager &noises, std::shared_ptr<ov_core::FeatureDatabase> db,
-                                          std::shared_ptr<Propagator> prop, double gravity_mag, double zupt_max_velocity,
--                                         double zupt_noise_multiplier, double zupt_max_disparity)
-+                                         double zupt_noise_multiplier, double zupt_max_disparity, double zupt_velocity_noise)
-     : _options(options), _noises(noises), _db(db), _prop(prop), _zupt_max_velocity(zupt_max_velocity),
--      _zupt_noise_multiplier(zupt_noise_multiplier), _zupt_max_disparity(zupt_max_disparity) {
-+      _zupt_noise_multiplier(zupt_noise_multiplier), _zupt_max_disparity(zupt_max_disparity),
-+      _zupt_velocity_noise(zupt_velocity_noise) {
- 
-   // Gravity
-   _gravity << 0.0, 0.0, gravity_mag;
-@@ -62,8 +65,117 @@ UpdaterZeroVelocity::UpdaterZeroVelocity(UpdaterOptions &options, NoiseManager &
-   }
- }
- 
-+static void log_covariance(const std::shared_ptr<State> &state, double timestamp, const char *stage = "zupt covariance") {
-+  if (Printer::current_print_level <= Printer::PrintLevel::DEBUG) {
-+    const Eigen::MatrixXd covariance = StateHelper::get_full_covariance(state);
-+    const Eigen::LLT<Eigen::MatrixXd> factor(covariance);
-+    const Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> spectrum(covariance, Eigen::EigenvaluesOnly);
-+    const Eigen::LLT<Eigen::MatrixXd> imu_factor(StateHelper::get_marginal_covariance(state, {state->_imu}));
-+    PRINT_DEBUG("[%s] stamp=%.9f dimension=%ld symmetry_error=%.17g min_diagonal=%.17g llt_success=%d "
-+                "min_eigenvalue=%.17g max_eigenvalue=%.17g imu_llt_success=%d\n",
-+                stage, timestamp, static_cast<long>(covariance.rows()), (covariance - covariance.transpose()).cwiseAbs().maxCoeff(),
-+                covariance.diagonal().minCoeff(), factor.info() == Eigen::Success,
-+                spectrum.eigenvalues().minCoeff(), spectrum.eigenvalues().maxCoeff(), imu_factor.info() == Eigen::Success);
-+  }
-+}
-+
-+void UpdaterZeroVelocity::observe_velocity(const std::shared_ptr<State> &state,
-+                                           const StationaryDetector::Decision &decision, double sigma_velocity_m_s,
-+                                           double accel_noise_density, double last_window_end) {
-+  if (decision.motion != StationaryDetector::Motion::Stationary || !std::isfinite(decision.start) ||
-+      !std::isfinite(decision.end) || decision.end != state->_timestamp || decision.start >= decision.end ||
-+      !std::isfinite(last_window_end) || decision.start <= last_window_end)
-+    throw std::invalid_argument("velocity observation requires a fresh stationary window at the propagated state time");
-+  if (!(sigma_velocity_m_s > 0) || !std::isfinite(sigma_velocity_m_s) ||
-+      !(accel_noise_density > 0) || !std::isfinite(accel_noise_density))
-+    throw std::invalid_argument("invalid stationary velocity or accelerometer noise");
-+
-+  // h(x) = v_I^G. IMU::update adds dv in G. The compact order selects only
-+  // velocity; StateHelper retains the cross gain for all other state variables.
-+  const std::vector<std::shared_ptr<Type>> order{state->_imu->v()};
-+  const Eigen::Vector3d v = state->_imu->vel(), p = state->_imu->pos();
-+  const Eigen::MatrixXd joint = StateHelper::get_marginal_covariance(state, {state->_imu->p(), state->_imu->v()});
-+  const Eigen::Matrix3d Pvv = joint.bottomRightCorner<3, 3>();
-+  const Eigen::Matrix3d H = Eigen::Matrix3d::Identity();
-+  const Eigen::Vector3d residual = -v;
-+  const double variance = sigma_velocity_m_s * sigma_velocity_m_s;
-+  if (!(variance > 0) || !std::isfinite(variance))
-+    throw std::invalid_argument("stationary velocity variance outside numerical range");
-+  Eigen::Matrix3d nominal_R = variance * Eigen::Matrix3d::Identity();
-+  if (last_window_end >= 0) {
-+    // Go2 IMU-centre stationary second moment (GLOBAL_NAVIGATION_VALIDATION §1.2).
-+    // Budget this component as persistent. For the scalar random walk,
-+    // P=(P+Q)R/(P+Q+R) gives R=P+P^2/Q. This limits repeated information
-+    // without altering the actual propagation or clamping the posterior.
-+    constexpr double shared_sigma = .0011393570540236637;
-+    constexpr double shared = shared_sigma * shared_sigma;
-+    const double Q = accel_noise_density * accel_noise_density * (decision.end - last_window_end);
-+    // In direction i, posterior = lambda_i R_i / (lambda_i + R_i).
-+    // Only a prior above shared can cross it. For those directions
-+    // R < shared + shared^2/(lambda - shared) is the crossing condition.
-+    // Q caps the discount close to the boundary.
-+    const Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> spectral(Pvv);
-+    if (!(Q > 0) || !std::isfinite(Q) || spectral.info() != Eigen::Success || spectral.eigenvalues().minCoeff() <= 0)
-+      throw std::runtime_error("invalid velocity prior or propagation variance");
-+    // A rotated eigenvalue equal to shared can round upward. Only act on
-+    // differences resolved at the numerical precision of this 3x3 spectrum.
-+    const double resolution = Pvv.rows() * std::numeric_limits<double>::epsilon() * spectral.eigenvalues().maxCoeff();
-+    for (int i = 0; i < 3; ++i) {
-+      const double lambda = spectral.eigenvalues()(i);
-+      if (lambda - shared <= resolution) continue;
-+      const double budget = shared + shared * shared / std::max(Q, lambda - shared);
-+      const auto direction = spectral.eigenvectors().col(i);
-+      if (budget > variance)
-+        nominal_R.noalias() += (budget - variance) * direction * direction.transpose();
-+    }
-+  }
-+
-+  // Huber influence on the proposed position correction in prior position
-+  // units. Scaling the whole innovation covariance divides *all* gain rows
-+  // by the same factor. High velocity NIS alone never inhibits recovery.
-+  const Eigen::Matrix3d S = Pvv + nominal_R;
-+  const Eigen::LLT<Eigen::Matrix3d> factor(S);
-+  if (factor.info() != Eigen::Success || !S.allFinite() || !joint.allFinite() || !p.allFinite() || !v.allFinite())
-+    throw std::runtime_error("invalid state or innovation covariance for velocity observation");
-+  const Eigen::Vector3d solved = factor.solve(residual);
-+  const Eigen::Vector3d proposed = joint.topRightCorner<3, 3>() * solved;
-+  const Eigen::LLT<Eigen::Matrix3d> position_factor(joint.topLeftCorner<3, 3>());
-+  if (position_factor.info() != Eigen::Success || !solved.allFinite())
-+    throw std::runtime_error("invalid covariance for velocity observation");
-+  static const double chi2 = boost::math::quantile(boost::math::chi_squared(3), .95);
-+  const double scale = std::max(1., std::sqrt(proposed.dot(position_factor.solve(proposed)) / chi2));
-+  const Eigen::Matrix3d R = nominal_R + (scale - 1) * S;
-+  if (!R.allFinite()) throw std::runtime_error("non-finite effective velocity covariance");
-+  log_covariance(state, state->_timestamp, "velocity prior covariance");
-+  StateHelper::EKFUpdate(state, order, H, residual, R);
-+
-+  if (Printer::current_print_level <= Printer::PrintLevel::DEBUG) {
-+    // Pre-discount, pre-Huber reference for comparing innovations. Diagnostic only.
-+    const double base_nis = residual.dot((Pvv + variance * Eigen::Matrix3d::Identity()).llt().solve(residual));
-+    const double nis = residual.dot((Pvv + R).llt().solve(residual));
-+    const Eigen::Matrix3d posterior = StateHelper::get_marginal_covariance(state, order);
-+    const Eigen::Vector3d v1 = state->_imu->vel(), p1 = state->_imu->pos(), dp = p1 - p;
-+    PRINT_DEBUG("[velocity observation] start=%.9f stamp=%.9f sigma=%.17g nis=%.17g nominal_nis=%.17g "
-+                "base_nis=%.17g base_nis_gt95=%d variance=%.17g scale=%.17g proposed_dp=%.17g,%.17g,%.17g R_upper=%.17g,%.17g,%.17g,%.17g,%.17g,%.17g "
-+                "p0=%.17g,%.17g,%.17g p1=%.17g,%.17g,%.17g dp=%.17g,%.17g,%.17g "
-+                "v0=%.17g,%.17g,%.17g v1=%.17g,%.17g,%.17g "
-+                "Pvv0_upper=%.17g,%.17g,%.17g,%.17g,%.17g,%.17g Pvv1_upper=%.17g,%.17g,%.17g,%.17g,%.17g,%.17g\n",
-+                decision.start, state->_timestamp, sigma_velocity_m_s, nis, residual.dot(solved), base_nis, base_nis > chi2,
-+                variance, scale,
-+                proposed.x(), proposed.y(), proposed.z(), R(0,0), R(0,1), R(0,2), R(1,1), R(1,2), R(2,2),
-+                p.x(), p.y(), p.z(), p1.x(), p1.y(), p1.z(),
-+                dp.x(), dp.y(), dp.z(), v.x(), v.y(), v.z(), v1.x(), v1.y(), v1.z(),
-+                Pvv(0,0), Pvv(0,1), Pvv(0,2), Pvv(1,1), Pvv(1,2), Pvv(2,2),
-+                posterior(0,0), posterior(0,1), posterior(0,2), posterior(1,1), posterior(1,2), posterior(2,2));
-+    log_covariance(state, state->_timestamp);
-+  }
-+}
-+
- bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timestamp) {
- 
-+  // The IMU callback appends while the camera worker selects this interval.
-+  std::unique_lock<std::mutex> imu_lock(imu_data_mtx);
-+
-   // Return if we don't have any imu data yet
-   if (imu_data.empty()) {
-     last_zupt_state_timestamp = 0.0;
-@@ -95,6 +207,12 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
- 
-   // Select bounding inertial measurements
-   std::vector<ov_core::ImuData> imu_recent = Propagator::select_imu_readings(imu_data, time0, time1);
-+  PRINT_ALL("[zupt imu window] camera=%.9f requested=%.9f,%.9f raw=%.9f,%.9f selected=%.9f,%.9f count=%zu\n",
-+            timestamp, time0, time1, imu_data.front().timestamp, imu_data.back().timestamp,
-+            imu_recent.empty() ? -1.0 : imu_recent.front().timestamp,
-+            imu_recent.empty() ? -1.0 : imu_recent.back().timestamp, imu_recent.size());
-+  imu_lock.unlock();
-+  Printer::printImuWindow("zupt", time0, time1, imu_recent);
- 
-   // Move forward in time
-   last_prop_time_offset = t_off_new;
-@@ -217,14 +335,14 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
- 
-   // Check if the image disparity
-   bool disparity_passed = false;
-+  int num_features = 0;
-+  double disp_avg = 0.0;
-+  double disp_var = 0.0;
-   if (override_with_disparity_check) {
- 
-     // Get the disparity statistics from this image to the previous
-     double time0_cam = state->_timestamp;
-     double time1_cam = timestamp;
--    int num_features = 0;
--    double disp_avg = 0.0;
--    double disp_var = 0.0;
-     FeatureHelper::compute_disparity(_db, time0_cam, time1_cam, disp_avg, disp_var, num_features);
- 
-     // Check if this disparity is enough to be classified as moving
-@@ -238,7 +356,20 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
- 
-   // Check if we are currently zero velocity
-   // We need to pass the chi2 and not be above our velocity threshold
--  if (!disparity_passed && (chi2 > _options.chi2_multipler * chi2_check || state->_imu->vel().norm() > _zupt_max_velocity)) {
-+  const bool is_accepted = !(!disparity_passed &&
-+                             (chi2 > _options.chi2_multipler * chi2_check || state->_imu->vel().norm() > _zupt_max_velocity));
-+  PRINT_DEBUG("[zupt decision] stamp=%.9f state_stamp=%.9f accepted=%d disparity_passed=%d disparity=%.17g features=%d "
-+              "chi2=%.17g limit=%.17g velocity_limit=%.17g\n", timestamp, state->_timestamp, is_accepted, disparity_passed,
-+              disp_avg, num_features, chi2, _options.chi2_multipler * chi2_check, _zupt_max_velocity);
-+  const auto log_zupt_state = [&](const char *phase) {
-+    const Eigen::Vector3d v = state->_imu->vel(), p = state->_imu->pos();
-+    const Eigen::Vector3d bg = state->_imu->bias_g(), ba = state->_imu->bias_a();
-+    PRINT_DEBUG("[zupt state] phase=%s stamp=%.9f v=%.17g,%.17g,%.17g p=%.17g,%.17g,%.17g "
-+                "bg=%.17g,%.17g,%.17g ba=%.17g,%.17g,%.17g\n", phase, timestamp,
-+                v(0), v(1), v(2), p(0), p(1), p(2), bg(0), bg(1), bg(2), ba(0), ba(1), ba(2));
-+  };
-+  log_zupt_state("before");
-+  if (!is_accepted) {
-     last_zupt_state_timestamp = 0.0;
-     last_zupt_count = 0;
-     PRINT_DEBUG(YELLOW "[ZUPT]: rejected |v_IinG| = %.3f (chi2 %.3f > %.3f)\n" RESET, state->_imu->vel().norm(), chi2,
-@@ -272,7 +403,8 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
-       StateHelper::EKFPropagation(state, Phi_order, Phi_order, Phi_bias, Q_bias);
-     }
- 
--    // Finally move the state time forward
-+    // Stationary angular-rate and specific-force observations retain their
-+    // original covariance coupling to velocity, pose, and IMU biases.
-     StateHelper::EKFUpdate(state, Hx_order, H, res, R);
-     state->_timestamp = timestamp;
- 
-@@ -323,8 +455,11 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
-     state->_clones_IMU.erase(time1_cam);
-   }
- 
-+  log_covariance(state, timestamp);
-+  log_zupt_state("after");
-+
-   // Finally return
-   last_zupt_state_timestamp = timestamp;
-   last_zupt_count++;
-   return true;
--}
-\ No newline at end of file
-+}
-diff --git a/ov_msckf/src/update/UpdaterZeroVelocity.h b/ov_msckf/src/update/UpdaterZeroVelocity.h
-index 4b7f5f67a96fca74fba321e1ce22ebe1cec570d2..c9b458b897ee00a630ff1f2eca0175e764c7923f 100644
---- a/ov_msckf/src/update/UpdaterZeroVelocity.h
-+++ b/ov_msckf/src/update/UpdaterZeroVelocity.h
-@@ -23,10 +23,12 @@
- #define OV_MSCKF_UPDATER_ZEROVELOCITY_H
- 
- #include <memory>
-+#include <mutex>
- 
- #include "utils/sensor_data.h"
- 
- #include "UpdaterOptions.h"
-+#include "StationaryDetector.h"
- #include "utils/NoiseManager.h"
- 
- namespace ov_core {
-@@ -64,10 +66,11 @@ public:
-    * @param zupt_max_velocity Max velocity we should consider to do a update with
-    * @param zupt_noise_multiplier Multiplier of our IMU noise matrix (default should be 1.0)
-    * @param zupt_max_disparity Max disparity we should consider to do a update with
-+   * @param zupt_velocity_noise Stationary velocity standard deviation in m/s
-    */
-   UpdaterZeroVelocity(UpdaterOptions &options, NoiseManager &noises, std::shared_ptr<ov_core::FeatureDatabase> db,
-                       std::shared_ptr<Propagator> prop, double gravity_mag, double zupt_max_velocity, double zupt_noise_multiplier,
--                      double zupt_max_disparity);
-+                      double zupt_max_disparity, double zupt_velocity_noise);
- 
-   /**
-    * @brief Feed function for inertial data
-@@ -77,7 +80,10 @@ public:
-   void feed_imu(const ov_core::ImuData &message, double oldest_time = -1) {
- 
-     // Append it to our vector
--    imu_data.emplace_back(message);
-+    {
-+      std::lock_guard<std::mutex> lock(imu_data_mtx);
-+      imu_data.emplace_back(message);
-+    }
- 
-     // Sort our imu data (handles any out of order measurements)
-     // std::sort(imu_data.begin(), imu_data.end(), [](const IMUDATA i, const IMUDATA j) {
-@@ -96,6 +102,7 @@ public:
-   void clean_old_imu_measurements(double oldest_time) {
-     if (oldest_time < 0)
-       return;
-+    std::lock_guard<std::mutex> lock(imu_data_mtx);
-     auto it0 = imu_data.begin();
-     while (it0 != imu_data.end()) {
-       if (it0->timestamp < oldest_time) {
-@@ -114,6 +121,10 @@ public:
-    */
-   bool try_update(std::shared_ptr<State> state, double timestamp);
- 
-+  // Apply only after a fresh stationary decision at the propagated state time.
-+  static void observe_velocity(const std::shared_ptr<State> &state, const StationaryDetector::Decision &decision,
-+                               double sigma_velocity_m_s, double accel_noise_density, double last_window_end);
-+
- protected:
-   /// Options used during update (chi2 multiplier)
-   UpdaterOptions _options;
-@@ -139,11 +150,15 @@ protected:
-   /// Max disparity (pixels) that we should consider a zupt with
-   double _zupt_max_disparity = 1.0;
- 
-+  /// Standard deviation of the stationary velocity observation (m/s).
-+  double _zupt_velocity_noise;
-+
-   /// Chi squared 95th percentile table (lookup would be size of residual)
-   std::map<int, double> chi_squared_table;
- 
-   /// Our history of IMU messages (time, angular, linear)
-   std::vector<ov_core::ImuData> imu_data;
-+  std::mutex imu_data_mtx;
- 
-   /// Estimate for time offset at last propagation time
-   double last_prop_time_offset = 0.0;

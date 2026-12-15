@@ -16,6 +16,7 @@
 #include <rclcpp_action/rclcpp_action.hpp>
 #include <rclcpp_components/register_node_macro.hpp>
 #include <string>
+#include <std_msgs/msg/bool.hpp>
 #include <vector>
 
 #include <relnav_msgs/msg/execution_status.hpp>
@@ -69,6 +70,18 @@ class Nav2GoalBridgeNode final : public rclcpp::Node {
     rclcpp::SubscriptionOptions sub_opts;
     sub_opts.callback_group = cb_group_;
 
+    sub_degraded_ = create_subscription<std_msgs::msg::Bool>(
+        "/relnav/localization_degraded", rclcpp::QoS(1).transient_local(),
+        [this](std_msgs::msg::Bool::ConstSharedPtr msg) {
+          std::lock_guard<std::mutex> lock(state_mutex_);
+          degraded_ = msg->data;
+          if (degraded_ && active_route_) {
+            cancel_active_controller_goal_locked();
+            publish_status(active_route_->request_id, relnav_msgs::msg::ExecutionStatus::STATUS_SYSTEM_FAULT,
+                           0, "VIO velocity jump; navigation halted.");
+            active_route_.reset();
+          }
+        }, sub_opts);
     sub_route_ = this->create_subscription<relnav_msgs::msg::TopoRoute>(
         "/relnav/topo_route",
         rclcpp::QoS(1).reliable().transient_local(),
@@ -149,15 +162,21 @@ class Nav2GoalBridgeNode final : public rclcpp::Node {
       return;
     }
     std::lock_guard<std::mutex> lock(state_mutex_);
-    if (msg->waypoints_map.empty() ||
-        msg->action_type == relnav_msgs::msg::SemanticGoalConstraint::ACTION_STOP ||
-        msg->action_type == relnav_msgs::msg::SemanticGoalConstraint::ACTION_CLARIFY) {
+    const bool stop = msg->action_type == relnav_msgs::msg::SemanticGoalConstraint::ACTION_STOP ||
+                      msg->action_type == relnav_msgs::msg::SemanticGoalConstraint::ACTION_CLARIFY;
+    if (msg->waypoints_map.empty() || stop) {
       cancel_active_controller_goal_locked();
       active_route_.reset();
+      if (!stop) return;  // The planner reports the blocked route to the reasoner.
       publish_status(msg->request_id,
                      relnav_msgs::msg::ExecutionStatus::STATUS_IDLE,
                      0ULL,
                      "Navigation halted.");
+      return;
+    }
+    if (degraded_) {
+      publish_status(msg->request_id, relnav_msgs::msg::ExecutionStatus::STATUS_SYSTEM_FAULT,
+                     0, "Localization degraded; cannot follow route.");
       return;
     }
     active_route_ = *msg;
@@ -370,6 +389,8 @@ class Nav2GoalBridgeNode final : public rclcpp::Node {
   rclcpp::TimerBase::SharedPtr timer_;
 
   std::mutex state_mutex_;
+  bool degraded_ = false;
+  rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr sub_degraded_;
   std::optional<relnav_msgs::msg::TopoRoute> active_route_;
   size_t current_wp_idx_{0};
   bool needs_controller_refresh_{false};

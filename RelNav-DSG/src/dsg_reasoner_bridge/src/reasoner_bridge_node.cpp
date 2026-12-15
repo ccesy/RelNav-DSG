@@ -197,7 +197,7 @@ class ReasonerBridgeNode final : public rclcpp::Node {
       std::lock_guard<std::mutex> lock(instruction_mutex_);
       active_instruction_ = msg->data;
       active_request_id_ = req_id;
-      last_projected_place_id_.reset();
+      last_projected_position_.reset();
     }
     RCLCPP_INFO(this->get_logger(), "[Request %lu] 收到指令：%s",
                 static_cast<unsigned long>(req_id), msg->data.c_str());
@@ -339,15 +339,15 @@ class ReasonerBridgeNode final : public rclcpp::Node {
           }
           if (projected.action_type == SemanticActionType::kGotoPlace ||
               projected.action_type == SemanticActionType::kExploreFrontier) {
-            if (last_projected_place_id_.has_value() &&
-                *last_projected_place_id_ == projected.target_place_id) {
+            if (last_projected_position_.has_value() &&
+                last_projected_position_->isApprox(projected.T_map_goal.translation())) {
               active_instruction_.clear();
               publish_fault_status(
                   task.request_id,
                   "Target Place remains physically blocked with no alternative candidate.");
               continue;
             }
-            last_projected_place_id_ = projected.target_place_id;
+            last_projected_position_ = projected.T_map_goal.translation();
           }
         }
 
@@ -390,7 +390,7 @@ class ReasonerBridgeNode final : public rclcpp::Node {
   std::mutex instruction_mutex_;
   std::string active_instruction_;
   uint64_t active_request_id_{0};
-  std::optional<spark_dsg::NodeId> last_projected_place_id_;
+  std::optional<Eigen::Vector3d> last_projected_position_;
 
   std::mutex queue_mutex_;
   std::condition_variable queue_cv_;

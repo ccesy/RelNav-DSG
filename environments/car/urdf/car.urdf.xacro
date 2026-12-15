@@ -1,9 +1,9 @@
 <?xml version="1.0"?>
 <robot name="indoor_car" xmlns:xacro="http://www.ros.org/wiki/xacro">
   <!-- Metres, kilograms, radians. Gazebo Fortress / ROS 2 Humble. -->
-  <xacro:arg name="camera_width" default="424"/>
-  <xacro:arg name="camera_height" default="240"/>
-  <xacro:arg name="camera_rate" default="15"/>
+  <xacro:arg name="camera_width" default="640"/>
+  <xacro:arg name="camera_height" default="480"/>
+  <xacro:arg name="camera_rate" default="30"/>
   <xacro:arg name="lidar_samples" default="720"/>
   <xacro:arg name="lidar_channels" default="64"/>
   <xacro:arg name="lidar_rate" default="10"/>

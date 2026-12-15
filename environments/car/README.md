@@ -16,8 +16,8 @@ ROS 2 Humble + 本机 Gazebo Fortress（`ign gazebo`），无需下载模型或�
 | 部件 | 默认配置 | ROS frame |
 | --- | --- | --- |
 | 3D GPU 雷达 | 720 × 64，360° 水平 / −45° 至 +30° 垂直，0.15–50 m，10 Hz | `lidar_link` |
-| RGB + 对齐深度 | 424 × 240，87° 水平视场，15 Hz；深度 0.2–10 m，32FC1 / 米 | `camera_color_optical_frame` |
-| 双目灰度相机 | 两台独立相机，基线 0.05 m，424 × 240 / 15 Hz | `camera_infra1_optical_frame`、`camera_infra2_optical_frame` |
+| RGB + 对齐深度 | 640 × 480，87° 水平视场，30 Hz；深度 0.2–10 m，32FC1 / 米 | `camera_color_optical_frame` |
+| 双目灰度相机 | 两台独立相机，基线 0.05 m，640 × 480 / 30 Hz | `camera_infra1_optical_frame`、`camera_infra2_optical_frame` |
 | D435i IMU | 100 Hz，角速度及加速度含高斯噪声 | `camera_imu_frame` |
 
 雷达相对车体地面坐标高 0.715 m；小车以 0.05 m 离地间隙生成，因此初始雷达离地约 0.765 m。旧版最低仰角 −15°，向下光束与地面的首个交点约在半径 `0.765 / tan(15°) ≈ 2.85 m`，因此地面视图自然出现大圆形空洞；这不是二维雷达。当前 64 条垂直扫描线扩展至 −45°，理论上把地面空洞收敛至约 **0.77 m**；传感器 0.15 m 的最小测距也会留下紧贴雷达的小盲区。点云每帧约 46,080 个采样点。
@@ -57,7 +57,7 @@ ros2 run teleop_twist_keyboard teleop_twist_keyboard
 降低渲染负载或提高图像分辨率：
 
 ```bash
-ros2 launch indoor_car car.launch.py bridge_clock:=true camera_width:=640 camera_height:=480 camera_rate:=15 lidar_samples:=720 lidar_channels:=32
+ros2 launch indoor_car car.launch.py bridge_clock:=true camera_width:=640 camera_height:=480 camera_rate:=30 lidar_samples:=720 lidar_channels:=32
 ```
 
 `car.launch.py` 支持 `x/y/z/yaw` 与 `world` 参数；默认由总启动器提供 `/clock`；独立启动时启用 `bridge_clock:=true`，时钟路径自动使用指定世界名。已有其他时钟桥时不要重复启用。Gazebo 世界必须加载 Physics、UserCommands、SceneBroadcaster、Sensors（Ogre2）和 Imu 系统。

@@ -36,7 +36,7 @@ def main():
  # COLLADA embeds source materials. URDF permits one material per visual.
  for visual in robot.findall('.//visual'):
   for mat in visual.findall('material'):visual.remove(mat)
- args=[('mesh_root','file://$(find indoor_go2)/meshes'),('camera_width','424'),('camera_height','240'),('camera_rate','15'),('imu_rate','100'),('standing_p_gain','180'),('standing_d_gain','5'),('locomotion','false'),('joint_damping','0.15')]
+ args=[('mesh_root','file://$(find indoor_go2)/meshes'),('camera_width','640'),('camera_height','480'),('camera_rate','30'),('imu_rate','100'),('standing_p_gain','180'),('standing_d_gain','5'),('locomotion','false'),('joint_damping','0.15')]
  for name,default in reversed(args):robot.insert(0,ET.Element('{'+X+'}arg',name=name,default=default))
  offsets={}
  for joint in robot.findall('joint'):

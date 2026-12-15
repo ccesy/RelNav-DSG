@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Go2 定位与路线复走实验</title>
+<title>%%TITLE%%实验</title>
 <style>
 *{box-sizing:border-box}body{background:#f2f5f6;color:#173640;margin:0;font:15px/1.55 "Noto Sans CJK SC",sans-serif}main{max-width:1180px;margin:auto;padding:30px 24px}
 header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}small,.note{color:#526b76}h1,h2,p{margin:0 0 9px}h1{font-size:26px;letter-spacing:.02em}h2{font-size:18px}
@@ -10,28 +10,38 @@ table{width:100%;text-align:right;border-collapse:collapse;white-space:nowrap;fo
 #chart{width:100%;display:block;min-width:700px}svg text{font-size:13px;fill:#526b76}label{margin-right:15px;display:inline-block;cursor:pointer}input{margin-right:5px}.note{font-size:13px;margin:8px 0 0}b{color:#0b6564}#live{border-left:4px solid #d1a350;padding-left:12px;margin:16px 0 0}#meta{margin:0;color:#47646d}
 </style>
 <main>
-<header><h1>Go2 定位与路线复走</h1><small>2026.12.13　/　Gazebo Fortress　/　单轮实测</small></header>
+<header><h1>%%TITLE%%</h1><small>%%DATE%%　/　Gazebo Fortress　/　单轮实测</small></header>
 <p>同一场景、同一测试路线，按相机时间和机身真值对齐。点击工况查看完整轨迹误差和失跟区间。</p>
 <nav id="tabs"></nav>
 <section><header><h2 id="title"></h2><select id="kind"><option value="1">三维位置误差（米）</option><option value="2">累计航向误差绝对值（度）</option></select></header>
-<p id="meta"></p><div id="key"></div><svg id="chart" viewBox="0 0 1040 254"></svg>
+<p id="meta"></p><div id="stage"></div><div id="key"></div><svg id="chart" viewBox="0 0 1040 254"></svg>
 <p class="note">横轴为仿真秒数。纵轴采用对数变换 log(1 + 误差)，刻度显示实际值。相邻有效输出间隔超过 0.10 秒时断线，包含输入图像缺帧。可取消勾选以放大其余曲线。</p>
 </section>
-<section><h2>机身里程计</h2><table><thead><tr><th>算法与输入</th><th>有效帧</th><th>最长间隔 s</th><th>ATE m</th><th>终点误差 m</th><th>尺度偏差</th><th>航向偏差 °</th><th>持续超 5 m</th></tr></thead><tbody id="rows"></tbody></table>
+<section><h2 id="metrics">机身里程计</h2><table><thead><tr><th>算法与输入</th><th>有效帧</th><th>最长间隔 s</th><th>ATE m</th><th>终点误差 m</th><th>尺度偏差</th><th>航向偏差 °</th><th>持续超 5 m</th><th id="loops" hidden>回环</th></tr></thead><tbody id="rows"></tbody></table>
 <p class="note">ATE 是有效帧三维位置误差的均方根。首尾缺失不填补，低覆盖率下的小误差不能代表全程。尺度按水平净位移计，航向按展开角度计，间隔超过 3 秒时表中不展示累计转角。持续超限要求连续至少 1 秒。</p></section>
 <section><h2>GuideNav · 独立示教与测试</h2><p id="guide"></p>
 <p class="note">地点偏差是所选示教图与当前测试图拍摄位置的水平距离。匹配成功与给出相对方向是两个步骤。静止和原地转向需结合时间及朝向解读。该模型没有米制里程计输出。</p><p id="live"></p></section>
-<p class="note">同一台 Go2 仿真，424×240，双目基线 5 cm。OpenVINS 在线运行，RTAB-Map 与 cuVSLAM 回放传感器数据，未启用全局回环。GuideNav 的仿真闭环仅验证 10 米直线。此页可离线打开。</p>
+<p class="note" id="scope">同一台 Go2 仿真，424×240，双目基线 5 cm。OpenVINS 在线运行，RTAB-Map 与 cuVSLAM 回放传感器数据，未启用全局回环。GuideNav 的仿真闭环仅验证 10 米直线。此页可离线打开。</p>
 </main>
 <script>
-const data=%%DATA%%,live=%%LIVE%%;
+const slam=%%SLAM%%,data=%%DATA%%,live=%%LIVE%%;
 const ids=['OpenVINS','RTAB','RTABflow','cuStereo','cuIMU'],names=['OpenVINS 双目惯性','RTAB RGB-D 默认','RTAB RGB-D 光流','cuVSLAM 双目','cuVSLAM 双目惯性'],colors=['#505b84','#c75334','#a05f9a','#007c72','#b17b00'];
 const el=id=>document.getElementById(id),fmt=(v,n=2)=>v==null||v===''?'—':Number(v).toFixed(n),number=v=>v==null||v===''?'—':Math.abs(v)<.001?fmt(v,6):fmt(v,3);
+if(slam){
+ names[0]='ReLNav · OpenVINS';
+ el('stage').innerHTML='<label><input type="checkbox" id="showSlam" checked>完整 SLAM（实线）</label><label><input type="checkbox" id="showOdom" checked>同次前端（虚线）</label>';
+ el('stage').onchange=plot;
+ el('loops').hidden=false;
+ el('metrics').textContent='同一输入下的前端与在线地图位姿';
+ el('scope').textContent='每路 640×480，设定 30 fps，双目基线 5 cm。回环列分别统计 Hydra 最后一次在线图中的有效回环、RTAB-Map 全局回环边和 cuVSLAM 已应用回环，计数口径不同。OpenVINS 在线采集，后端按时序回放，GuideNav 为独立示教回放。';
+}
 let sel=data.long?'long':'straight';
 for(const [id,d] of Object.entries(data)){let b=document.createElement('button');b.textContent=d.title;b.id='b'+id;b.onclick=()=>{sel=id;update()};el('tabs').appendChild(b)}
 el('key').innerHTML=ids.map((id,i)=>'<label style="color:'+colors[i]+'"><input checked type="checkbox" id="s'+id+'">'+names[i]+'</label>').join('');
 function plot(){
-let d=data[sel],k=+el('kind').value,axis=+d.q.duration_s,paths=ids.filter(x=>el('s'+x).checked && d.l[x]),ymax=0.00001;
+let d=data[sel],k=+el('kind').value,axis=+d.q.duration_s,ymax=0.00001;
+const paths=d.m.filter(r=>el('s'+r.method).checked && (!slam || el(r.stage==='slam'?'showSlam':'showOdom').checked))
+ .map(r=>r.method+(slam?'-'+r.stage:'')).filter(x=>d.l[x]);
 paths.forEach(x=>d.l[x].forEach(p=>ymax=Math.max(ymax,Math.abs(p[k]))));
 let x=t=>86+925*t/axis,y=v=>210-185*Math.log1p(Math.abs(v))/Math.log1p(ymax),svg='';
 for(let i=0;i<=5;i++){
@@ -39,7 +49,8 @@ for(let i=0;i<=5;i++){
  svg+='<path d="M86 '+a+'H1011" stroke="#e2eaeb"/><text x="78" y="'+(a+4)+'" text-anchor="end">'+Number(v.toPrecision(3))+'</text><text x="'+x(t)+'" y="237" text-anchor="middle">'+fmt(t,1)+'</text>'
 }
 for(let id of paths){let prev=-1,path='';for(let p of d.l[id]){path+=(p[0]-prev>.10?'M':'L')+x(p[0]).toFixed(2)+' '+y(p[k]).toFixed(2);prev=p[0]}
-svg+='<path stroke="'+colors[ids.indexOf(id)]+'" stroke-width="1.9" fill="none" d="'+path+'"/>'}
+const style=id.endsWith('-odom')?'stroke-dasharray="6 4" stroke-opacity=".7" ':'';
+svg+='<path stroke="'+colors[ids.indexOf(id.split('-')[0])]+'" '+style+'stroke-width="1.9" fill="none" d="'+path+'"/>'}
 el('chart').innerHTML=svg
 }
 function update(){
@@ -49,6 +60,10 @@ function update(){
  el('meta').textContent='评估 '+fmt(q.duration_s,2)+' s　·　水平净移 '+fmt(q.gt_net_m,3)+' m　·　真值转角 '+fmt(q.gt_yaw_delta_deg,2)+'°　·　FAST 角点中位数 '+q.fast_median+(q.actual_mps?'　·　实际均速 '+fmt(q.actual_mps,3)+' m/s':'');
  el('rows').innerHTML=d.m.map(r=>{
  let i=ids.indexOf(r.method),fields=[names[i],fmt(r.coverage_pct,1)+'%',fmt(r.max_gap_s),number(r.ate_m),number(r.end_m),r.scale_pct?fmt(r.scale_pct)+'%':'—',(+r.max_gap_s>3?'—':fmt(r.yaw_delta_error_deg)),r.sustained_5m==='1'?'有':(+r.coverage_pct<99?'未见，缺帧':'未见')];
+ if(slam){
+   fields[0]=((!i && r.stage==='slam')?'ReLNav · Hydra':names[i])+(r.stage==='slam'?' · SLAM':' · 前端');
+   fields.push(r.loops||'—');
+ }
  return '<tr>'+fields.map((v,j)=>'<td'+(!j?' style="color:'+colors[i]+'"':'')+'>'+v+'</td>').join('')+'</tr>'
  }).join('');
  el('guide').textContent=g?'地点偏差中位数 '+fmt(g.median_m,3)+' m，P95 为 '+fmt(g.p95_m,3)+' m。匹配朝向差中位数 '+fmt(g.yaw_med_deg)+'°。有效子目标 '+g.subgoals+' / '+g.n+' 帧。'+(g.goal==='1'?'在测试第 '+fmt(g.last_test_s,1)+' 秒报告到达。':'本次回放未报告到达。'):'暂无结果';

@@ -50,7 +50,7 @@ def drive():
         prev=t
         tnext=max(t,tnext)+.25 if t-tnext>.25 else tnext+.25
         if origin is None:origin=np.array(gt[-1])
-        bgr=cv2.cvtColor(np.frombuffer(img.data,np.uint8).reshape(240,424,3),cv2.COLOR_RGB2BGR)
+        bgr=cv2.cvtColor(np.frombuffer(img.data,np.uint8).reshape(img.height,img.width,3),cv2.COLOR_RGB2BGR)
         row=agent.observe(len(rows),bgr,teach)
         v,w=row.get('v',0),row.get('w',0)
         if not np.isfinite([v,w]).all():return 'invalid_command'
@@ -68,7 +68,7 @@ def drive():
     return 'wall_timeout'
 
 cmd=['./run.sh','headless','robot:=go2','locomotion:=true','ground_truth_topics:=true',
-     'camera_width:=424','camera_height:=240','camera_rate:=15','imu_rate:=500',
+     'imu_rate:=500',
      'world_profile:=fast','x:=-20','y:=0','yaw:=0']
 reason='error'
 with (out/'sim.log').open('w') as log:

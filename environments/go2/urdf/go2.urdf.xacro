@@ -2,9 +2,9 @@
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="unitree_go2">
   <xacro:arg name="camera_macro" default="$(find indoor_go2)/urdf/d435i.xacro" />
   <xacro:arg name="mesh_root" default="file://$(find indoor_go2)/meshes" />
-  <xacro:arg name="camera_width" default="424" />
-  <xacro:arg name="camera_height" default="240" />
-  <xacro:arg name="camera_rate" default="15" />
+  <xacro:arg name="camera_width" default="640" />
+  <xacro:arg name="camera_height" default="480" />
+  <xacro:arg name="camera_rate" default="30" />
   <xacro:arg name="imu_rate" default="100" />
   <xacro:arg name="standing_p_gain" default="180" />
   <xacro:arg name="standing_d_gain" default="5" />

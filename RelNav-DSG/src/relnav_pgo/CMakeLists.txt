@@ -1,0 +1,27 @@
+cmake_minimum_required(VERSION 3.16)
+project(relnav_pgo LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+find_package(ament_cmake REQUIRED)
+find_package(GTSAM REQUIRED)
+find_package(kimera_rpgo REQUIRED)
+set(ros_dependencies rclcpp rclcpp_components message_filters geometry_msgs
+    std_msgs tf2_ros tf2_eigen pose_graph_tools_msgs relnav_msgs)
+foreach(dep IN LISTS ros_dependencies)
+  find_package(${dep} REQUIRED)
+endforeach()
+
+add_library(trajectory_pgo SHARED src/trajectory_pgo.cpp src/trajectory_pgo_component.cpp)
+ament_target_dependencies(trajectory_pgo PUBLIC ${ros_dependencies})
+target_link_libraries(trajectory_pgo PUBLIC gtsam kimera_rpgo::kimera_rpgo)
+target_compile_options(trajectory_pgo PRIVATE -Wall -Wextra)
+rclcpp_components_register_node(trajectory_pgo
+  PLUGIN "relnav_pgo::TrajectoryPgoComponent" EXECUTABLE relnav_pgo_node)
+install(TARGETS trajectory_pgo LIBRARY DESTINATION lib)
+if(BUILD_TESTING)
+  enable_testing()
+  add_executable(trajectory_pgo_test test/trajectory_pgo_test.cpp)
+  target_link_libraries(trajectory_pgo_test PRIVATE trajectory_pgo)
+  add_test(NAME trajectory_pgo COMMAND trajectory_pgo_test)
+endif()
+
+ament_package()

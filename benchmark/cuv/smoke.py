@@ -12,7 +12,7 @@ with TemporaryDirectory(dir=root) as d:
     np.savetxt(p / 'frames.txt', 1 + np.arange(n) / 30)
     t = .95 + np.arange(1700) / 500
     np.savetxt(p / 'imu.txt', np.column_stack([t, np.tile([0, 0, 9.81, 0, 0, 0], (len(t), 1))]))
-    x = np.random.default_rng(1).integers(0, 256, (240, 424), dtype='u1')
+    x = np.random.default_rng(1).integers(0, 256, (480, 640), dtype='u1')
     for name, shift in [('left', 0), ('right', -6)]:
         with (p / (name + '.bin')).open('wb') as f:
             for _ in range(n):

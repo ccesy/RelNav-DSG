@@ -2,7 +2,9 @@
 import math
 import os
 from pathlib import Path
+import queue
 import sys
+import threading
 import time
 import json
 import cv2
@@ -11,7 +13,7 @@ import rclpy
 from nav_msgs.msg import Odometry
 from geometry_msgs.msg import Twist
 from sensor_msgs.msg import Image
-from rclpy.qos import qos_profile_sensor_data as qos
+from rclpy.qos import qos_profile_sensor_data as qos, QoSProfile, ReliabilityPolicy
 
 case,rep,out=sys.argv[1:]; rep=int(rep);out=Path(out)
 if not (os.environ.get('IGN_PARTITION','').startswith('go2_trial_') and
@@ -21,7 +23,9 @@ cv2.setNumThreads(1)
 rclpy.init(args=[])
 n=rclpy.create_node('vio_trial')
 pub=n.create_publisher(Twist,'/cmd_vel',5)
-gt=[];vio=[];features=[];cmd=[]
+gt=[];vio=[];vio_cov=[];features=[];cmd=[]
+last_feature_t=-1.0
+TRIU_FLAT=[r*6+c for r in range(6) for c in range(r,6)]
 speed={'speed20':0.2,'speed60':0.6,'long':0.5}.get(case,0.35)
 pi=math.pi
 wrap=lambda a:math.atan2(math.sin(a),math.cos(a))
@@ -29,25 +33,51 @@ clip=lambda a,b:max(-b,min(a,b))
 def stamp(m):
     return m.header.stamp.sec+m.header.stamp.nanosec*1e-9
 
-def odom(m,rows):
+def odom(m,rows,cov_rows=None):
     t=stamp(m)
     if rows and t<=rows[-1][0]:return
     p=m.pose.pose.position;q=m.pose.pose.orientation
     rows.append((t,p.x,p.y,p.z,q.x,q.y,q.z,q.w))
+    if cov_rows is not None:
+        c=m.pose.covariance
+        cov_rows.append((t,*(float(c[idx]) for idx in TRIU_FLAT)))
 
 detector=cv2.FastFeatureDetector_create(threshold=15,nonmaxSuppression=True)
+feature_queue=queue.Queue(maxsize=64)
+feature_error=None
+def _feature_worker():
+    global feature_error
+    try:
+        while True:
+            item=feature_queue.get()
+            if item is None:
+                break
+            t,encoding,width,height,step,raw_bytes=item
+            a=np.frombuffer(raw_bytes,dtype=np.uint8).reshape(height,step)
+            gray=a[:,:width] if step==width else cv2.cvtColor(a.reshape(height,width,3),cv2.COLOR_RGB2GRAY if encoding=='rgb8' else cv2.COLOR_BGR2GRAY)
+            features.append((t,len(detector.detect(gray)),float(gray.std())))
+            if len(features) in [15,35,65]:cv2.imwrite(str(out/f'camera_{len(features)}.png'),gray)
+    except BaseException as exc:
+        feature_error=exc
+feature_thread=threading.Thread(target=_feature_worker,name='feature_io',daemon=True)
+feature_thread.start()
+
 def image(m):
-    if features and stamp(m)-features[-1][0]<0.3:return
+    global last_feature_t
+    t=stamp(m)
+    if last_feature_t>=0.0 and t-last_feature_t<0.3:return
     if m.encoding not in ('mono8','rgb8','bgr8','8UC1'):return
-    a=np.frombuffer(m.data,dtype=np.uint8).reshape(m.height,m.step)
-    gray=a[:,:m.width] if m.step==m.width else cv2.cvtColor(a.reshape(m.height,m.width,3),cv2.COLOR_RGB2GRAY)
-    features.append((stamp(m),len(detector.detect(gray)),gray.std()))
-    if len(features) in [15,35,65]:cv2.imwrite(str(out/f'camera_{len(features)}.png'),gray)
+    try:
+        feature_queue.put_nowait((t,m.encoding,m.width,m.height,m.step,bytes(m.data)))
+        last_feature_t=t
+    except queue.Full:
+        pass
 
 from recorder import Recorder
 rec=Recorder(n,out,teach=rep==2)
-n.create_subscription(Odometry,'/simulation/odom',lambda m:odom(m,gt),qos)
-n.create_subscription(Odometry,'/ov_msckf/odom_base',lambda m:odom(m,vio),qos)
+odom_qos=QoSProfile(depth=512, reliability=ReliabilityPolicy.BEST_EFFORT)
+n.create_subscription(Odometry,'/simulation/odom',lambda m:odom(m,gt),odom_qos)
+n.create_subscription(Odometry,'/ov_msckf/odom_base',lambda m:odom(m,vio,vio_cov),odom_qos)
 n.create_subscription(Image,'/go2/camera/infra1/image_raw',image,qos)
 def drive(v=0.,w=0.):
     msg=Twist();msg.linear.x=float(v);msg.angular.z=float(w);pub.publish(msg)
@@ -57,7 +87,13 @@ def run():
     waypoints=[(-1.25,9),(1.25,9),(1.25,3),(-1.25,3)]
     lastprint=-10
     while rclpy.ok():
-        rclpy.spin_once(n,timeout_sec=0.1)
+        rclpy.spin_once(n,timeout_sec=0.02)
+        for _ in range(64):
+            prev_counts=(len(gt),len(vio))
+            rclpy.spin_once(n,timeout_sec=0.0)
+            if (len(gt),len(vio))==prev_counts:
+                break
+        if feature_error is not None:raise feature_error
         if time.monotonic()-started>600:raise RuntimeError('wall timeout')
         if not gt or not vio:
             if time.monotonic()-started>80:raise RuntimeError('no initialized VIO or truth')
@@ -114,9 +150,22 @@ except Exception as e:
     start=cmd[0][0] if cmd else None;stop=finish=gt[-1][0] if gt else None
 finally:
     drive();n.destroy_node();rclpy.try_shutdown()
+    feature_queue.put(None)
+    feature_thread.join()
+if not reason and feature_error is not None:
+    reason=str(feature_error)
 for k,a in [('raw_gt',gt),('raw_vio',vio),('features',features),('commands',cmd)]:
     np.savetxt(out/(k+'.txt'),np.asarray(a),fmt='%.9f')
+cov_arr=np.asarray(vio_cov,dtype=np.float64)
+if len(cov_arr):
+    assert cov_arr.shape==(len(vio),22)
+    cov_arr.tofile(out/'raw_vio_cov.bin')
 capture=rec.close()
+vio_arr=np.asarray(vio,dtype=np.float64)
+vio_missing=max(0,int(round((vio_arr[-1,0]-vio_arr[0,0])/0.002))+1-len(vio_arr)) if len(vio_arr)>=2 else 0
+vio_max_gap=float(np.diff(vio_arr[:,0]).max()) if len(vio_arr)>=2 else None
+capture.update(vio_samples=len(vio_arr),vio_cov_cols=22 if len(cov_arr) else 0,
+               vio_missing_samples=vio_missing,vio_max_gap_s=vio_max_gap)
 if not reason and (len(rec.times)<10 or rec.times[0]>start or rec.times[-1]<finish-.3 or (rep!=2 and not rec.imu)):
     reason='missing data'
 info=dict(capture=capture,case=case,repeat=rep,start=start,stop=stop,finish=finish,speed=speed,reason=reason)

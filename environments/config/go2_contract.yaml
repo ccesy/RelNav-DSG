@@ -37,5 +37,5 @@ joint_control:
 camera:
   mount_xyz_m: [0.327, 0.0, 0.055]
   stereo_baseline_m: 0.05
-  default_resolution: [424, 240]
-  default_rate_hz: 15
+  default_resolution: [640, 480]
+  default_rate_hz: 30

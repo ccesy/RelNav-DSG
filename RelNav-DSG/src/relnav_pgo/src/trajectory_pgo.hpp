@@ -1,0 +1,51 @@
+#pragma once
+
+#include <gtsam/geometry/Pose3.h>
+#include <gtsam/nonlinear/NonlinearFactorGraph.h>
+#include <gtsam/nonlinear/Values.h>
+#include <pose_graph_tools_msgs/msg/pose_graph.hpp>
+#include <relnav_msgs/msg/keyframe_info.hpp>
+
+namespace relnav_pgo {
+using Graph = pose_graph_tools_msgs::msg::PoseGraph;
+using Edge = pose_graph_tools_msgs::msg::PoseGraphEdge;
+using Info = relnav_msgs::msg::KeyframeInfo;
+
+geometry_msgs::msg::Pose to_msg(const gtsam::Pose3& pose);
+
+class TrajectoryPgo {
+ public:
+  explicit TrajectoryPgo(std::string map_frame = "map") : map_frame_(std::move(map_frame)) {}
+  void append(const Graph& increment, const Info& info);
+  const Graph& graph() const { return graph_; }
+  const gtsam::Pose3& correction() const { return map_T_odom_; }
+  bool degraded() const { return degraded_; }
+  double solve_ms() const { return solve_ms_; }
+  double jump_m() const { return jump_m_; }
+  double jump_yaw_rad() const { return jump_yaw_rad_; }
+
+ private:
+  struct Candidate {
+    size_t edge_index;
+    bool regular;
+    double overlap;
+    bool confirmed = false;
+  };
+  bool regular_gate(const Edge& loop) const;
+  bool consistent(const Edge& a, const Edge& b, double distance, double angle) const;
+  bool confirm();
+  void optimize();
+  std::string map_frame_;
+  Graph graph_;
+  std::vector<gtsam::Pose3> odom_;
+  std::vector<gtsam::Matrix6> prefix_;
+  std::vector<Candidate> pending_;
+  std::vector<size_t> verified_;
+  gtsam::NonlinearFactorGraph chain_;
+  gtsam::Values poses_;
+  gtsam::Pose3 map_T_odom_;
+  size_t consecutive_jumps_ = 0;
+  bool degraded_ = false;
+  double solve_ms_ = 0, jump_m_ = 0, jump_yaw_rad_ = 0;
+};
+}  // namespace relnav_pgo

@@ -14,12 +14,15 @@ if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 endif()
 
 find_package(ament_cmake REQUIRED)
+find_package(hydra REQUIRED)
+find_package(std_srvs REQUIRED)
 find_package(OpenCV 4 REQUIRED)
 find_package(DBoW2 REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rclcpp_components REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
+find_package(nav_msgs REQUIRED)
 find_package(message_filters REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(cv_bridge REQUIRED)
@@ -59,6 +62,11 @@ target_link_libraries(dsg_reasoner_core PUBLIC
 # ROS 2 ComposableNodes Library
 add_library(dsg_reasoner_components SHARED
   src/keyframe_bow_component.cpp
+  src/odom_covariance_adapter.cpp
+  src/dense_loop_verifier.cpp
+  src/keyframe_store.cpp
+  src/global_tsdf_dsg_rebuilder.cpp
+  src/map_corrector.cpp
   src/reasoner_bridge_node.cpp
 )
 target_include_directories(dsg_reasoner_components PUBLIC
@@ -69,6 +77,7 @@ target_include_directories(dsg_reasoner_components PUBLIC
 )
 target_link_libraries(dsg_reasoner_components PUBLIC
   dsg_reasoner_core
+  hydra::hydra
   ${OpenCV_LIBS}
   ${DBoW2_LIBRARIES}
   yaml-cpp
@@ -78,6 +87,8 @@ ament_target_dependencies(dsg_reasoner_components PUBLIC
   rclcpp_components
   std_msgs
   sensor_msgs
+  nav_msgs
+  std_srvs
   message_filters
   geometry_msgs
   cv_bridge
@@ -129,5 +140,14 @@ install(DIRECTORY include/
 install(DIRECTORY config/
   DESTINATION share/${PROJECT_NAME}/config
 )
+
+if(BUILD_TESTING)
+  enable_testing()
+  add_executable(keyframe_mapping_test test/keyframe_mapping_test.cpp)
+  target_link_libraries(keyframe_mapping_test PRIVATE dsg_reasoner_components)
+  add_test(NAME keyframe_mapping COMMAND keyframe_mapping_test
+    ${CMAKE_CURRENT_SOURCE_DIR}/../relnav_bringup/config/hydra_orin_indoor.yaml
+    ${CMAKE_CURRENT_SOURCE_DIR}/../relnav_bringup/config/hydra_label_space.yaml)
+endif()
 
 ament_package()

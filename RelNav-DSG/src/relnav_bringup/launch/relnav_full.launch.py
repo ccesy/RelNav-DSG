@@ -36,6 +36,9 @@ def _build_staged_actions(context, *args, **kwargs):
     hydra_config_path = os.path.join(bringup_share, "config", "hydra_orin_indoor.yaml")
     hydra_labelspace_path = os.path.join(bringup_share, "config", "hydra_label_space.yaml")
 
+    depth_topic = LaunchConfiguration("bow_depth_topic").perform(context)
+    start_hydra = LaunchConfiguration("start_hydra").perform(context).lower() == "true"
+    log_path = LaunchConfiguration("hydra_log_path").perform(context)
     actions = []
 
     # Stage T+0s: Static Single-Parent URDF (base_link -> sensors) + optional llama-server warmup
@@ -90,6 +93,9 @@ def _build_staged_actions(context, *args, **kwargs):
     )
     actions.append(TimerAction(period=3.0, actions=[openvins_node]))
 
+    actions.append(Node(package="relnav_pgo", executable="relnav_pgo_node",
+                        prefix=prefix_ctrl, output="screen"))
+
     # Stage T+6s: L2 NITROS / IntraProcess MultiThreaded ComponentContainer (SemSeg + Keyframe BoW)
     perception_container = ComposableNodeContainer(
         name="relnav_perception_container",
@@ -123,12 +129,18 @@ def _build_staged_actions(context, *args, **kwargs):
                         "odom_frame_id": "odom",
                         "base_frame_id": "base_link",
                         "image_topic": LaunchConfiguration("bow_image_topic").perform(context),
-                        "depth_topic": LaunchConfiguration("bow_depth_topic").perform(context),
+                        "depth_topic": depth_topic,
                         "camera_info_topic": LaunchConfiguration("bow_camera_info_topic").perform(context),
                         "min_keyframe_translation_m": 0.35,
-                        "min_keyframe_yaw_rad": 0.261799,
+                        "min_keyframe_yaw_rad": 0.174533,
                         "num_orb_features": 500,
                         "vocabulary_path": vocabulary_path,
+                        "camchain_path": os.path.join(bringup_share, "config", "kalibr_camchain_imucam.yaml"),
+                        "T_base_imu_xyz_m": [0.120, 0.0, 0.250],
+                        "color_offset_from_left_m": 0.015,
+                        "hydra_config_path": hydra_config_path if start_hydra else "",
+                        "hydra_label_path": hydra_labelspace_path,
+                        "hydra_log_path": log_path,
                     }
                 ],
             ),
@@ -137,10 +149,8 @@ def _build_staged_actions(context, *args, **kwargs):
     actions.append(TimerAction(period=6.0, actions=[perception_container]))
 
     # Stage T+6s: L2-B Hydra (node name 'hydra' -> topics /hydra/...), pinned to cores 2-4.
-    # Keyframe pose graph + BoW come from keyframe_bow_node on /hydra/pose_graph, /hydra/bow_vectors.
-    if LaunchConfiguration("start_hydra").perform(context).lower() == "true":
+    if start_hydra:
         hydra_ros_share = get_package_share_directory("hydra_ros")
-        hydra_share = get_package_share_directory("hydra")
         sinks_dir = os.path.join(hydra_ros_share, "config", "sinks")
         hydra_node = Node(
             package="hydra_ros",
@@ -154,15 +164,17 @@ def _build_staged_actions(context, *args, **kwargs):
                 "--config-utilities-file", os.path.join(sinks_dir, "mesh_segmenter_sinks.yaml") + "@frontend/objects",
                 "--config-utilities-file", os.path.join(sinks_dir, "gvd_places_sinks.yaml") + "@frontend/freespace_places",
                 "--config-utilities-file", os.path.join(sinks_dir, "active_window_sinks.yaml") + "@active_window",
-                "--config-utilities-yaml", "{enable_lcd: true}",
-                "--config-utilities-file", os.path.join(hydra_share, "config", "lcd", "default.yaml"),
+                "--config-utilities-yaml", ' {enable_lcd: false, log_path: "' + log_path + '/online"}',
                 "--config-utilities-yaml",
                 "{robot_id: 0, odom_frame: odom, robot_frame: base_link, map_frame: map}",
             ],
             remappings=[
+                *([("/hydra/backend/dsg", "/relnav/online/dsg")] if depth_topic else []),
+                ("/hydra/backend/pose_graph", "/relnav/online/pose_graph"),
                 ("/hydra/input/camera/rgb/image_raw", "/semantic/synced_rgb"),
                 ("/hydra/input/camera/depth_registered/image_rect", "/semantic/synced_depth"),
-                ("/hydra/input/camera/semantic/image_raw", "/semantic/label_image"),
+                ("/hydra/input/camera/semantic/image_raw",
+                 "/relnav/online/label_image" if depth_topic else "/semantic/label_image"),
                 ("/hydra/input/camera/rgb/camera_info", "/camera/color/camera_info"),
             ],
         )
@@ -177,6 +189,7 @@ def _build_staged_actions(context, *args, **kwargs):
             output="screen",
             prefix=prefix_ctrl,
             parameters=[nav2_config_path],
+            remappings=[("/odom", "/ov_msckf/odom_base")],
         ),
         Node(
             package="nav2_behaviors",
@@ -185,6 +198,7 @@ def _build_staged_actions(context, *args, **kwargs):
             output="screen",
             prefix=prefix_ctrl,
             parameters=[nav2_config_path],
+            remappings=[("/odom", "/ov_msckf/odom_base")],
         ),
         Node(
             package="nav2_lifecycle_manager",
@@ -281,6 +295,7 @@ def generate_launch_description():
                 default_value="true",
                 description="Start hydra_ros_node (requires Hydra stack built in the workspace).",
             ),
+            DeclareLaunchArgument("hydra_log_path", default_value="/tmp/relnav_hydra"),
             DeclareLaunchArgument("bow_image_topic", default_value="/semantic/synced_rgb"),
             DeclareLaunchArgument("bow_depth_topic", default_value="/semantic/synced_depth",
                                   description="Registered depth topic; empty selects the mono/NITROS path."),

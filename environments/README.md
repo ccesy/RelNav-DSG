@@ -72,7 +72,7 @@ Go2 已接入头部 D435i 近似模型、12 关节、TF 与站立仿真。默认
 ./environments/run.sh run camera_width:=320 camera_height:=180 camera_rate:=10 lidar_samples:=360 lidar_channels:=32 lidar_rate:=5
 ```
 
-默认图像 424 × 240 @ 15 Hz，雷达 720 × 64 @ 10 Hz，IMU 100 Hz。频率均基于仿真时间，实际吞吐取决于实时系数。可选 `x/y/z/yaw` 调整出生位置、`paused:=true` 暂停启动。默认出生点 `(0,0,0.05)` 位于中央十字路口；自定义位置需自行避开家具和墙体。
+默认图像 640 × 480 @ 30 Hz，雷达 720 × 64 @ 10 Hz，IMU 100 Hz。频率均基于仿真时间，实际吞吐取决于实时系数。可选 `x/y/z/yaw` 调整出生位置、`paused:=true` 暂停启动。默认出生点 `(0,0,0.05)` 位于中央十字路口；自定义位置需自行避开家具和墙体。
 
 ## ROS 2 接口
 

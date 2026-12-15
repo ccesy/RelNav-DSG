@@ -19,6 +19,7 @@ find_package(rclcpp_action REQUIRED)
 find_package(rclcpp_components REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
+find_package(std_msgs REQUIRED)
 find_package(nav2_msgs REQUIRED)
 find_package(tf2 REQUIRED)
 find_package(tf2_ros REQUIRED)
@@ -59,6 +60,7 @@ ament_target_dependencies(topo_planner_components PUBLIC
   rclcpp_components
   geometry_msgs
   nav_msgs
+  std_msgs
   nav2_msgs
   tf2
   tf2_ros
@@ -84,5 +86,12 @@ install(TARGETS places_astar_core topo_planner_components
 install(DIRECTORY include/
   DESTINATION include
 )
+
+if(BUILD_TESTING)
+  enable_testing()
+  add_executable(place_anchor_test test/place_anchor_test.cpp)
+  target_link_libraries(place_anchor_test PRIVATE places_astar_core)
+  add_test(NAME place_anchor COMMAND place_anchor_test)
+endif()
 
 ament_package()

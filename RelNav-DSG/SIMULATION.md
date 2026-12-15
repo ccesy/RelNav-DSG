@@ -12,6 +12,8 @@ ROS_LOCALHOST_ONLY=1 ROS_DOMAIN_ID=202 ../environments/run.sh headless \
   robot:=go2 locomotion:=true ground_truth_topics:=true imu_rate:=500
 ```
 
+后续仿真统一使用 **640×480 @ 30 FPS**（仿真时间），适用于 RGB、对齐深度和左右相机。Go2 的 VIO 和完整 SLAM 使用 500 Hz IMU。固定输入评测使用 `../benchmark/new-data/*-1`，`../benchmark/data` 仅保留作历史对照。
+
 有桌面时将 `headless` 改成 `run`。固定路线可选择 `world_profile:=standard`（默认）或 `world_profile:=near_texture`（只增加近纹理板，不增加碰撞）。切回差速小车：`robot:=car`。构建需要已有 ROS 2 Humble、Gazebo Fortress、ros_gz、colcon、xacro、OpenCV core/dnn 和 ignition-gazebo6 开发文件；无头渲染需可用 EGL。
 
 - 仿真 Go2 速度接口：`/cmd_vel`，类型 `geometry_msgs/msg/Twist`；需启用 `locomotion:=true`。

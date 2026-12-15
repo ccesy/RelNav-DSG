@@ -1,6 +1,7 @@
 ---
 # Hydra main + ROS input configuration for Jetson Orin indoor RGB-D (schema follows upstream
 # hydra/config/datasets/kimera_multi_rgbd.yaml and hydra_ros/config/datasets/*.yaml).
+enable_lcd: false
 input:
   type: RosInput
   tf_verbosity: 1
@@ -33,9 +34,9 @@ active_window:
   mesh:
     min_weight: 0.5
 frontend:
-  lcd_use_bow_vectors: true
+  lcd_use_bow_vectors: false
   pose_graph_tracker:
-    type: RosPoseGraphs
+    type: PoseGraphFromOdom
   pgmo:
     time_horizon: 15.0
     d_graph_resolution: 2.0
@@ -69,9 +70,11 @@ frontend:
       ratio: 2
   use_frontiers: true
 backend:
-  publish_backend_tf: true
-  add_places_to_deformation_graph: true
-  optimize_on_lc: true
+  publish_backend_tf: false
+  serialize_dsg_mesh: true
+  publish_mesh: false
+  add_places_to_deformation_graph: false
+  optimize_on_lc: false
   max_external_loop_closure_time_difference: 1.0
   enable_node_merging: true
   update_functors:
@@ -95,12 +98,13 @@ backend:
         plateau_ratio: 0.15
         clustering_mode: NEIGHBORS
         dilation_diff_threshold_m: -1.0
-    buildings:
+    # The installed DsgUpdater executes functors in lexicographic name order.
+    world_buildings:
       type: UpdateBuildingsFunctor
   pgmo:
-    run_mode: FULL
+    run_mode: EXTERNAL_OPTIMIZER
     embed_trajectory_delta_t: 5.0
-    num_interp_pts: 3
+    num_interp_pts: 4
     interp_horizon: 10.0
     optimizer:
       type: KimeraRpgoOptimizer

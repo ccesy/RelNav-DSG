@@ -17,7 +17,7 @@
 
 服务端模式：`./environments/run.sh headless robot:=go2`。仍可用 `robot:=car` 启动原来的差速小车。一次总启动选择一种机器人，因为 `/robot_description`、`/odom`、`/joint_states` 与公共 TF 帧没有多机器人命名空间隔离。
 
-`x/y/yaw` 设置出生位置和朝向；`z` 是足底额外离地间隙，默认 0.05 m，Go2 启动器自动加上 0.3188 m 站立躯干高度。机器人落地后的躯干高度约 0.315 m。相机可用 `camera_width:=640 camera_height:=480 camera_rate:=15` 调整。
+`x/y/yaw` 设置出生位置和朝向；`z` 是足底额外离地间隙，默认 0.05 m，Go2 启动器自动加上 0.3188 m 站立躯干高度。机器人落地后的躯干高度约 0.315 m。相机可用 `camera_width:=640 camera_height:=480 camera_rate:=30` 调整。
 
 ## 当前能力
 
@@ -49,7 +49,7 @@
 
 可用 `imu_rate:=500` 将 IMU 与世界的 0.002 秒物理步进同步；本地行走 VIO 验证使用此参数，避免 100 Hz 抽样遗漏足端接触的加速度脉冲。
 
-默认四路图像 424×240、15 Hz。深度与 RGB 对齐，使用 `camera_color_optical_frame`；左右相机分别使用 `camera_infra1_optical_frame` 和 `camera_infra2_optical_frame`。
+默认四路图像 640×480、30 Hz。深度与 RGB 对齐，使用 `camera_color_optical_frame`；左右相机分别使用 `camera_infra1_optical_frame` 和 `camera_infra2_optical_frame`。
 
 ## 关节坐标与控制
 

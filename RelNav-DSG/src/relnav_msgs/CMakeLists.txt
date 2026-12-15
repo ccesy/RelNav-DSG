@@ -14,6 +14,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/SemanticGoalConstraint.msg"
   "msg/TopoRoute.msg"
   "msg/ExecutionStatus.msg"
+  "msg/KeyframeInfo.msg"
   DEPENDENCIES std_msgs geometry_msgs
 )
 

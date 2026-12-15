@@ -22,7 +22,7 @@ def generate_launch_description():
             launch_arguments={
                 'robot': 'go2', 'locomotion': 'true', 'ground_truth_topics': 'true',
                 'world_profile': LaunchConfiguration('world_profile'),
-                'camera_width': '424', 'camera_height': '240', 'camera_rate': '15',
+                'camera_width': '640', 'camera_height': '480', 'camera_rate': '30',
                 'imu_rate': '500', 'gui': LaunchConfiguration('gui'),
                 'headless_rendering': LaunchConfiguration('headless_rendering'),
             }.items()),

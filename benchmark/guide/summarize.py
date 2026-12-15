@@ -8,7 +8,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent
 
 def images(case,rep):
-    return np.memmap(ROOT.parent/'data'/f'{case}-{rep}'/'rgb.bin',mode='r',dtype='u1').reshape(-1,240,424,3)
+    return np.memmap(ROOT.parent/'data'/f'{case}-{rep}'/'rgb.bin',mode='r',dtype='u1').reshape(-1,480,640,3)
 
 
 def summarize(path):

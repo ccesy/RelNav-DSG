@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>relnav_pgo</name>
+  <version>0.1.0</version>
+  <description>Trajectory-only pose graph optimization and global localization TF.</description>
+  <maintainer email="relnav@local.dev">sunteng</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend>
+  <depend>rclcpp_components</depend>
+  <depend>message_filters</depend>
+  <depend>geometry_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>tf2_ros</depend>
+  <depend>tf2_eigen</depend>
+  <depend>pose_graph_tools_msgs</depend>
+  <depend>relnav_msgs</depend>
+  <depend>gtsam</depend>
+  <depend>kimera_rpgo</depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

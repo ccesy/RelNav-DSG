@@ -1,0 +1,154 @@
+{
+  "mode": "offline RGB teach and repeat, 1 Hz reference, 4 Hz observations, no robot actuation",
+  "working_copy": "Isolated original benchmark scripts. The first batch used a temporary workspace, the second batch and scoring used benchmark/guide/.runtime. Both used the same scripts, model weights and core Python package versions.",
+  "replay_from_repo_root": "cd benchmark/guide/.runtime",
+  "replay_outputs": [
+    "benchmark/guide/<case>/matches.csv",
+    "benchmark/guide/<case>/teach_indices.txt",
+    "benchmark/guide/matches_summary.csv",
+    "benchmark/results/guidenav.csv",
+    "benchmark/results/tracks/<case>-GuideNav.csv"
+  ],
+  "sources": {
+    "GuideNav": "c94abf7ffcc1ab5eda54fec648117d6f2b41f431",
+    "reloc3r": "761fac6 + GuideNav/third_party/reloc3r_load_images_in_memory.patch",
+    "croco": "e348fec + models/__init__.py"
+  },
+  "commands": [
+    "(cd benchmark/guide && sha256sum -c weights.sha256)",
+    "benchmark/guide/run.sh turn straight speed60 rectangle texture long",
+    "benchmark/guide/run.sh speed20 speed35 static",
+    "benchmark/guide/venv/bin/python benchmark/guide/summarize.py",
+    "/usr/bin/python3 benchmark/score_guide.py"
+  ],
+  "gpu": "NVIDIA GeForce RTX 5060 Ti",
+  "python": "3.10.12",
+  "packages": {
+    "torch": "2.7.1+cu128",
+    "torchvision": "0.22.1+cu128",
+    "numpy": "1.26.4",
+    "opencv-python-headless": "4.11.0.86",
+    "huggingface-hub": "0.36.2",
+    "safetensors": "0.8.0",
+    "einops": "0.8.2",
+    "imagesize": "2.0.1",
+    "h5py": "3.16.0",
+    "pandas": "2.3.3",
+    "PyYAML": "5.4.1",
+    "scipy": "1.15.3",
+    "matplotlib": "3.5.1",
+    "tqdm": "4.68.3",
+    "pillow": "12.3.0"
+  },
+  "weights_sha256": "Verified against benchmark/guide/weights.sha256",
+  "inputs_sha256": {
+    "static-1": {
+      "run.json": "143ef18ed0512d950b5849cbbc34a376d9090cf08460e8673708c6afab6cb4bb",
+      "frames.txt": "d78e64e4352547beda0860cbc71873d2cad220c971f5d32646ec996cb19ea5d8",
+      "rgb.bin": "25f01a72bd587886a2051948dcf9872ba8217db943109fdb9adb8ec9142a1f5f",
+      "raw_gt.txt": "c9e7029e427e9553cd5f2c8f71444133d2ee81ad11ef9c02fd61ac30249529cf"
+    },
+    "static-2": {
+      "run.json": "eed6becf65466294b3874e2c50297690fc0b15596aa3e7922373042aa24e4c39",
+      "frames.txt": "88b635f28892f415cc3227e9ed40b0b2e7f50a52998fb9099bf62659e5d9b757",
+      "rgb.bin": "5d067377df70cebea32ac13e607e1e632a91b15e56356f7fd0b662f5cd71e536",
+      "raw_gt.txt": "c9e7029e427e9553cd5f2c8f71444133d2ee81ad11ef9c02fd61ac30249529cf"
+    },
+    "straight-1": {
+      "run.json": "e713f5cc72bcd98a4a7a1d99a07b0da95be52af5ad3b46feb169483e7559aa47",
+      "frames.txt": "c69d74aef0f5376d757751a793bd8a2fe343fbe8dc137188e09b7d2a25f62371",
+      "rgb.bin": "6235a2295e11a5bf7cf194902f84144b1569409323eb1ce753b5214ba894c0a4",
+      "raw_gt.txt": "846b81884a0a4b8ef27d3df2333b86aff64e2f193d303fc853867ba340b816d7"
+    },
+    "straight-2": {
+      "run.json": "3d409c613fbff205450d125fedfe412dacf4cf6c893f0312f4b62e7c3ded6310",
+      "frames.txt": "b56cfc31563d107f747663aaba3091187607af8e03595fc0abf2eb98c889d336",
+      "rgb.bin": "93abffdaf89b79dd29804671d58cbee2ee1bfaa66e4e40ff69bef9e2857d327a",
+      "raw_gt.txt": "42c3095455c573282db3f1cee07f5e4a7e5d88f7aeef7422dd81f7fed675b587"
+    },
+    "turn-1": {
+      "run.json": "576d8777dbb4e0e94ee75ac5931bcc39f2579baf4f94fb1d15c569ff083781e3",
+      "frames.txt": "89e243e917bf212842acdbc4317789fda186bd5763c04f0f98df4f07a4459ae6",
+      "rgb.bin": "04d8d6e398cdca560bbaacfe8f6a82862fc077c66e588ce4041cd7d82d58bbb4",
+      "raw_gt.txt": "fa714fbb1935b0e3d266bfb371375385c7e93b1eed59d1e951ebbdfd85be0a76"
+    },
+    "turn-2": {
+      "run.json": "9af9d77d3bf1409a5de6610e745e688dd6bc312164cabf776f0bfc99a8e92778",
+      "frames.txt": "89e243e917bf212842acdbc4317789fda186bd5763c04f0f98df4f07a4459ae6",
+      "rgb.bin": "04d8d6e398cdca560bbaacfe8f6a82862fc077c66e588ce4041cd7d82d58bbb4",
+      "raw_gt.txt": "fa714fbb1935b0e3d266bfb371375385c7e93b1eed59d1e951ebbdfd85be0a76"
+    },
+    "rectangle-1": {
+      "run.json": "2d6831f2bdcf599261e9626c62ba03ffc14b38432956bae2d35fd719cfccd890",
+      "frames.txt": "134718dff408b13efd593803bd5eb4171fdb7f3c53ebbb6f35238f9ba119731d",
+      "rgb.bin": "382f8dbf18f6d18f83d4b22465081f4a4a5702faaa5d3369ef48127cbdd125ca",
+      "raw_gt.txt": "1e632239317c3d9fa7262f599dae52c5811fd006ee2ee6dcac811435a202e720"
+    },
+    "rectangle-2": {
+      "run.json": "24c06290c5fae077657f6afe8df5e2e431a78a635ae83e8a8923bb72e2634c41",
+      "frames.txt": "6b9dc07c49fae1e6730f7e615e4296209ec8f9d230dc03a2266b23df7e92393a",
+      "rgb.bin": "f3d0d7b549831c817d203fd11c494694dc2553ded1945883b75ed0e49fcbd67e",
+      "raw_gt.txt": "54f742c526f0076532c2156964b2742f74d27d8f91964074f09b8ea08f845362"
+    },
+    "long-1": {
+      "run.json": "e83af575c7d5f4c86b07c23c8c4a063e5f389e891d0366af099c94f618eeb522",
+      "frames.txt": "a220c8643d081d2d8c33cfa98b77b36e75af6419596038cf047ad99dc12db350",
+      "rgb.bin": "a34fc04f6d737864bdb6a4ed364d23a81208711afa3186429f3cfad9c2d4bac7",
+      "raw_gt.txt": "75a1ddb16735fc4146d719ecc70843a78008d49345dfbec909d7d4647225cd3e"
+    },
+    "long-2": {
+      "run.json": "91da37cc4537391dfc3a5ad721ec552f6da3d23a0e6fda0ead7df4e0414b8a06",
+      "frames.txt": "e44d157f6c1c6b07e3a1d80a8a28455af326473961cc370b5d08a9373b2d65f4",
+      "rgb.bin": "50b68613a60a028cacd2d9b3b087f398d8e8ba1c3021d6de95098eeae49ee5fa",
+      "raw_gt.txt": "9335e9580d5ef66b68eece3da4568dbb52698d8e45e574a6fea025cbc79e03c7"
+    },
+    "texture-1": {
+      "run.json": "e49f2707b81abf2f64282bf0488bcdce29f2d370da3f1a9af92e4fc92345829c",
+      "frames.txt": "c2ecfa5c7f2a0ddbcb6665a2d5155879667cdbe7c696227aa2adabcbd52e0f12",
+      "rgb.bin": "a119b87dab0ba109cbdae8c6dcac2ba6d628bca8b04b50729dd72c1c8d0d7548",
+      "raw_gt.txt": "ce6756714f6b987334811d4b486dd3add1ef2407b042f6bea3b0b82624efa01e"
+    },
+    "texture-2": {
+      "run.json": "197d0ca82afd32ee933ea03b5f21bcda027d8968b148e2b7891ff1dfe35e32f3",
+      "frames.txt": "66fc17a488f69929f9b3bfb2c72b2ff2265c3ce201a72e9c34ed065173675659",
+      "rgb.bin": "0f29cf52d510064502b1a55993b67c926a8702a9a04964177e2676fdab470d73",
+      "raw_gt.txt": "1b0335b75bd72c84eef0c42d9422d193c62d46cfff2b82b680a2a649955ccaaf"
+    },
+    "speed20-1": {
+      "run.json": "6f251d903e8378c9f1313c04819c8daba33deec7e9f9877170f646792c78136e",
+      "frames.txt": "6224c74e5b0581096ddfbd4c54119ddac1698148985d8935fc31e2d7edba71ff",
+      "rgb.bin": "9ea8439353072b8491af609a34137a0880fd599297218fed811c3156e13d7ccb",
+      "raw_gt.txt": "c43f936f1d3faaca3a4993c187cb47ac5462a7f9c6618d411e4bb45b0c07d048"
+    },
+    "speed20-2": {
+      "run.json": "5db0b1f3bdb64fd73c206fe6ffb0bc280d28944cae9df972660fa4daeb8717ee",
+      "frames.txt": "57bd1d986d8da33cbfb129b08e37166ba1b05a67205659c5d84967c7b9828b78",
+      "rgb.bin": "dd00a2e0cedf6430c32b05ce4a3fa13448e3d56e982ff12024ac2f976fe2b563",
+      "raw_gt.txt": "90cd69ef030c2947c976412e203e7f297409e60432d5b74c06912a63354a2b57"
+    },
+    "speed35-1": {
+      "run.json": "1da5eef354c8ccd12597d6dde7835dee8355ec44b499933eb3a16576a69b8c27",
+      "frames.txt": "3a17e6416e9db269c654de67defefac853f20b72fe830754b2eee5955ad05b0a",
+      "rgb.bin": "0a39e9af2f91e1d0fc7a3e70319773c9d3b507f6a7722a89f3b351184bb247f0",
+      "raw_gt.txt": "6350bdb35e16f4d75010240307bf8972d5da731feed203d6c4a7de10aaf6c8d0"
+    },
+    "speed35-2": {
+      "run.json": "707051f70252b069d2147bd74e02211f9ec0ef8154b844faed64d616225555dd",
+      "frames.txt": "b9c48b72134cd9db25fa52927aa264015480c2f14a5bb7b3aba983aa25eefa78",
+      "rgb.bin": "55c1245c98b7265c8d0eccb611ace350b7a5d9add84bff3e0bfa7bb76c23bdd9",
+      "raw_gt.txt": "c6812b938cebdb5738dc6a265cfd200604085982bd0da4645ee98d27c86653cc"
+    },
+    "speed60-1": {
+      "run.json": "28d2bce65e54e8a28aa1c0cd1203c9c73cadc891bc52acbfbff9480aec7e6f95",
+      "frames.txt": "101ad90a7bbc1d96675fbd7e3c9384213c5781968e3c552b80a3a37070ef2ad0",
+      "rgb.bin": "c8e1733c50995270f1265c0c4258b25e0a36c3a089248e2f4d046743811733e7",
+      "raw_gt.txt": "fd00da3db454d3ce2d293d41cbc88271a3f7988128e5cde6d140c8cbc977a4ec"
+    },
+    "speed60-2": {
+      "run.json": "05df756b141b8022bba709a9fdd79cf81afb87e5691c7cd96c52685606a61db0",
+      "frames.txt": "f57dbdebb176a35b85cfd31579bc8966cf1b6fed47fbc43c163a558bf9ce1a91",
+      "rgb.bin": "5fa87a021e5ec5fce59d345aa51b782b8c6f76abb1f4ba424c062a14f1b906f7",
+      "raw_gt.txt": "720b6c655e7752244a0b2cf63d193436a4d3f69fff307383de706ea0d684bff6"
+    }
+  }
+}

@@ -56,7 +56,7 @@ case "$action" in
                 set -- "-DFETCHCONTENT_SOURCE_DIR_${dep^^}=$PWD/.runtime/deps/$dep" "$@"
             fi
         done
-        colcon build --base-paths src --packages-up-to hydra_ros hydra_visualizer kimera_pgmo_rviz dsg_reasoner_bridge topo_planner_exec \
+        colcon build --base-paths src --packages-up-to hydra_ros hydra_visualizer kimera_pgmo_rviz relnav_pgo dsg_reasoner_bridge topo_planner_exec \
             --symlink-install --parallel-workers 2 --cmake-args \
             -DOpenCV_DIR="$opencv" -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release \
             -DPython3_EXECUTABLE=/usr/bin/python3 "$@"

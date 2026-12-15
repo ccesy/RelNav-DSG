@@ -39,7 +39,7 @@
   <!-- Official Go2 Head_upper is at x=0.285,z=0.01; the base visual ends
        at x=0.331958. Put the eye bar on the forehead/front face: the rendered
        viewpoints at x=0.343 lie ahead of that mesh, facing the world (+X). -->
-  <xacro:macro name="d435i" params="parent:=base_link xyz:='0.327 0 0.055' rpy:='0 0 0' width:=424 height:=240 rate:=15 imu_rate:=100">
+  <xacro:macro name="d435i" params="parent:=base_link xyz:='0.327 0 0.055' rpy:='0 0 0' width:=640 height:=480 rate:=30 imu_rate:=100">
     <xacro:property name="d435i_hfov" value="${87*pi/180}"/>
     <xacro:property name="d435i_focal" value="${float(width)/2/tan(d435i_hfov/2)}"/>
     <material name="d435i_silver"><color rgba="0.70 0.75 0.78 1"/></material>

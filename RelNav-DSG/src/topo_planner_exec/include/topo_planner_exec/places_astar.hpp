@@ -39,6 +39,10 @@ class PlacesAstar {
       const spark_dsg::SceneGraphLayer& places_layer,
       const Eigen::Vector3d& query_pos_map_m) const;
 
+  std::optional<spark_dsg::NodeId> nearest_reachable_place(
+      const spark_dsg::SceneGraphLayer& places_layer, spark_dsg::NodeId start,
+      const Eigen::Vector3d& anchor_map_m) const;
+
   // Plan collision-free topological route from start_pos_map_m to target_place_id.
   PlannedTopoPath plan_route(const spark_dsg::SceneGraphLayer& places_layer,
                              const Eigen::Vector3d& start_pos_map_m,
@@ -47,6 +51,7 @@ class PlacesAstar {
  private:
   static double get_node_clearance_m(const spark_dsg::SceneGraphNode& node);
   std::vector<PlannedWaypoint> prune_collinear_waypoints(
+      const spark_dsg::SceneGraphLayer& places_layer,
       const std::vector<PlannedWaypoint>& raw_chain) const;
 
   double robot_radius_m_{0.25};

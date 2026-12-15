@@ -1,4 +1,5 @@
 #include <spark_dsg/dynamic_scene_graph.h>
+#include <spark_dsg/node_attributes.h>
 #include <spark_dsg/serialization/graph_binary_serialization.h>
 #include <tf2/exceptions.h>
 #include <tf2_eigen/tf2_eigen.hpp>
@@ -6,13 +7,13 @@
 #include <tf2_ros/transform_listener.h>
 
 #include <Eigen/Geometry>
+#include <algorithm>
 #include <cmath>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp_components/register_node_macro.hpp>
-#include <shared_mutex>
+#include <vector>
 #include <string>
 
 #include <hydra_msgs/msg/dsg_update.hpp>
@@ -48,8 +49,6 @@ class TopoPlannerNode final : public rclcpp::Node {
     astar_ = std::make_unique<PlacesAstar>(
         robot_radius_m, preferred_clearance_m, clearance_penalty_weight_m);
 
-    dsg_cb_group_ = this->create_callback_group(
-        rclcpp::CallbackGroupType::MutuallyExclusive);
     plan_cb_group_ = this->create_callback_group(
         rclcpp::CallbackGroupType::MutuallyExclusive);
 
@@ -59,7 +58,7 @@ class TopoPlannerNode final : public rclcpp::Node {
         "/relnav/execution_status", rclcpp::QoS(5).reliable());
 
     rclcpp::SubscriptionOptions dsg_opts;
-    dsg_opts.callback_group = dsg_cb_group_;
+    dsg_opts.callback_group = plan_cb_group_;
     sub_dsg_ = this->create_subscription<hydra_msgs::msg::DsgUpdate>(
         this->declare_parameter<std::string>("dsg_topic", "/hydra/backend/dsg"),
         rclcpp::QoS(5).reliable(),
@@ -70,6 +69,16 @@ class TopoPlannerNode final : public rclcpp::Node {
 
     rclcpp::SubscriptionOptions plan_opts;
     plan_opts.callback_group = plan_cb_group_;
+    sub_status_ = create_subscription<relnav_msgs::msg::ExecutionStatus>(
+        "/relnav/execution_status", 5,
+        [this](relnav_msgs::msg::ExecutionStatus::ConstSharedPtr msg) {
+          using Status = relnav_msgs::msg::ExecutionStatus;
+          if (active_goal_ && active_goal_->request_id == msg->request_id &&
+              (msg->status == Status::STATUS_GOAL_REACHED || msg->status == Status::STATUS_SUBGOAL_REACHED ||
+               msg->status == Status::STATUS_SYSTEM_FAULT || msg->status == Status::STATUS_TOPO_BLOCKED)) {
+            active_goal_.reset();
+          }
+        }, plan_opts);
     sub_goal_ = this->create_subscription<relnav_msgs::msg::SemanticGoalConstraint>(
         "/relnav/goal_constraint",
         rclcpp::QoS(5).reliable(),
@@ -98,36 +107,9 @@ class TopoPlannerNode final : public rclcpp::Node {
       RCLCPP_ERROR(this->get_logger(), "Failed to deserialize DsgUpdate: %s", e.what());
       return;
     }
-    {
-      std::unique_lock<std::shared_mutex> write_lock(snapshot_mutex_);
-      dsg_snapshot_ = std::move(immutable_snap);
-    }
-
-    // Check if loop-closure deformed T_map_odom while an active goal is executing
-    std::optional<relnav_msgs::msg::SemanticGoalConstraint> goal_copy;
-    Eigen::Isometry3d last_T_map_odom = Eigen::Isometry3d::Identity();
-    bool has_last_tf = false;
-    {
-      std::lock_guard<std::mutex> goal_lock(goal_mutex_);
-      goal_copy = active_goal_;
-      last_T_map_odom = last_plan_T_map_odom_;
-      has_last_tf = has_last_plan_tf_;
-    }
-
-    if (goal_copy.has_value() && has_last_tf) {
-      Eigen::Isometry3d current_T_map_odom;
-      if (lookup_transform_isometry(map_frame_id_, odom_frame_id_, current_T_map_odom)) {
-        const double trans_jump_m =
-            (current_T_map_odom.translation() - last_T_map_odom.translation()).norm();
-        const Eigen::Matrix3d dR =
-            last_T_map_odom.linear().transpose() * current_T_map_odom.linear();
-        const double yaw_jump_rad = std::abs(extract_yaw_rad(dR));
-        if (trans_jump_m >= loop_replan_translation_m_ ||
-            yaw_jump_rad >= loop_replan_yaw_rad_) {
-          execute_planning(*goal_copy);
-        }
-      }
-    }
+    auto previous = std::move(dsg_snapshot_);
+    dsg_snapshot_ = std::move(immutable_snap);
+    if (active_goal_) execute_planning(*active_goal_, previous.get());
   }
 
   void on_goal_constraint(
@@ -138,11 +120,8 @@ class TopoPlannerNode final : public rclcpp::Node {
 
     if (msg->action_type == relnav_msgs::msg::SemanticGoalConstraint::ACTION_STOP ||
         msg->action_type == relnav_msgs::msg::SemanticGoalConstraint::ACTION_CLARIFY) {
-      {
-        std::lock_guard<std::mutex> goal_lock(goal_mutex_);
-        active_goal_.reset();
-        has_last_plan_tf_ = false;
-      }
+      active_goal_.reset();
+      has_last_plan_tf_ = false;
       relnav_msgs::msg::TopoRoute empty_route;
       empty_route.header.stamp = this->now();
       empty_route.header.frame_id = map_frame_id_;
@@ -152,11 +131,11 @@ class TopoPlannerNode final : public rclcpp::Node {
       return;
     }
 
-    {
-      std::lock_guard<std::mutex> goal_lock(goal_mutex_);
-      active_goal_ = *msg;
-    }
-    execute_planning(*msg);
+    active_goal_ = *msg;
+    // IDs are local to one DSG snapshot, including object anchors.
+    active_goal_->target_place_id = 0;
+    active_goal_->anchor_object_ids.clear();
+    execute_planning(*active_goal_);
   }
 
   bool lookup_transform_isometry(const std::string& target_frame,
@@ -185,16 +164,17 @@ class TopoPlannerNode final : public rclcpp::Node {
     st.status = relnav_msgs::msg::ExecutionStatus::STATUS_TOPO_BLOCKED;
     st.current_nearest_place_id = nearest_place_id;
     st.detail = reason;
+    // Invalidate the latched route as well as stopping the current controller goal.
+    relnav_msgs::msg::TopoRoute empty_route;
+    empty_route.header = st.header;
+    empty_route.request_id = request_id;
+    pub_route_->publish(empty_route);
     pub_status_->publish(st);
   }
 
-  void execute_planning(const relnav_msgs::msg::SemanticGoalConstraint& goal) {
-    std::shared_ptr<const spark_dsg::DynamicSceneGraph> snap;
-    {
-      std::shared_lock<std::shared_mutex> read_lock(snapshot_mutex_);
-      snap = dsg_snapshot_;
-    }
-
+  void execute_planning(const relnav_msgs::msg::SemanticGoalConstraint& goal,
+                        const spark_dsg::DynamicSceneGraph* previous = nullptr) {
+    const auto& snap = dsg_snapshot_;
     if (!snap || !snap->hasLayer(spark_dsg::DsgLayers::PLACES)) {
       publish_blocked_status(goal.request_id, 0, "DSG PLACES layer unavailable (Fail-Fast).");
       return;
@@ -211,8 +191,18 @@ class TopoPlannerNode final : public rclcpp::Node {
         astar_->find_nearest_valid_place(places_layer, T_map_base.translation());
     const uint64_t nearest_id = nearest_opt.value_or(0ULL);
 
-    const PlannedTopoPath planned = astar_->plan_route(
-        places_layer, T_map_base.translation(), goal.target_place_id);
+    if (!nearest_opt) {
+      publish_blocked_status(goal.request_id, 0, "No traversable Place near the robot.");
+      return;
+    }
+    const auto& p = goal.goal_pose_map.position;
+    const Eigen::Vector3d anchor(p.x, p.y, p.z);
+    const auto target = astar_->nearest_reachable_place(places_layer, nearest_id, anchor);
+    if (!target) {
+      publish_blocked_status(goal.request_id, nearest_id, "No reachable Place covers the goal in the current DSG.");
+      return;
+    }
+    const PlannedTopoPath planned = astar_->plan_route(places_layer, T_map_base.translation(), *target);
     if (!planned.success || planned.waypoints.empty()) {
       publish_blocked_status(goal.request_id, nearest_id, planned.failure_reason);
       return;
@@ -220,7 +210,17 @@ class TopoPlannerNode final : public rclcpp::Node {
 
     Eigen::Isometry3d T_map_odom = Eigen::Isometry3d::Identity();
     if (lookup_transform_isometry(map_frame_id_, odom_frame_id_, T_map_odom)) {
-      std::lock_guard<std::mutex> goal_lock(goal_mutex_);
+      const auto delta = last_plan_T_map_odom_.inverse() * T_map_odom;
+      if (previous && has_last_plan_tf_ && delta.translation().norm() < loop_replan_translation_m_ &&
+          std::abs(extract_yaw_rad(delta.linear())) < loop_replan_yaw_rad_ &&
+          planned.waypoints.size() == last_route_.size() &&
+          std::equal(planned.waypoints.begin(), planned.waypoints.end(), last_route_.begin(),
+                     [previous](const PlannedWaypoint& wp, const Eigen::Vector3d& point) {
+                       // A rebuild can assign a different ID to the same physical position.
+                       const auto* prior = previous->findNode(wp.place_id);
+                       return prior && prior->attributes().position.isApprox(point) &&
+                              wp.position_map_m.isApprox(point);
+                     })) return;
       last_plan_T_map_odom_ = T_map_odom;
       has_last_plan_tf_ = true;
     }
@@ -237,7 +237,9 @@ class TopoPlannerNode final : public rclcpp::Node {
     route_msg.waypoints_map.reserve(planned.waypoints.size());
     route_msg.clearance_radii_m.reserve(planned.waypoints.size());
 
+    last_route_.clear();
     for (const auto& wp : planned.waypoints) {
+      last_route_.push_back(wp.position_map_m);
       route_msg.place_node_ids.push_back(wp.place_id);
       geometry_msgs::msg::Point pt;
       pt.x = wp.position_map_m.x();
@@ -262,16 +264,15 @@ class TopoPlannerNode final : public rclcpp::Node {
   std::unique_ptr<PlacesAstar> astar_;
 
 
-  // Copy-on-Write immutable snapshot shared across threads
-  mutable std::shared_mutex snapshot_mutex_;
+  // DSG, goals and status are serialized by plan_cb_group_.
+  std::vector<Eigen::Vector3d> last_route_;
   std::shared_ptr<const spark_dsg::DynamicSceneGraph> dsg_snapshot_;
 
-  std::mutex goal_mutex_;
   std::optional<relnav_msgs::msg::SemanticGoalConstraint> active_goal_;
   Eigen::Isometry3d last_plan_T_map_odom_{Eigen::Isometry3d::Identity()};
   bool has_last_plan_tf_{false};
 
-  rclcpp::CallbackGroup::SharedPtr dsg_cb_group_;
+  rclcpp::Subscription<relnav_msgs::msg::ExecutionStatus>::SharedPtr sub_status_;
   rclcpp::CallbackGroup::SharedPtr plan_cb_group_;
 
   rclcpp::Subscription<hydra_msgs::msg::DsgUpdate>::SharedPtr sub_dsg_;

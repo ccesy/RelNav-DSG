@@ -28,7 +28,8 @@ def build_actions(context):
     semseg = Path(get_package_share_directory('relnav_cpu_semseg' if cpu else 'trt_semseg_ros'))
     reasoner = Path(get_package_share_directory('dsg_reasoner_bridge'))
     hydra_ros = Path(get_package_share_directory('hydra_ros'))
-    hydra = Path(get_package_share_directory('hydra'))
+    hydra_config = str(share / 'config/hydra_orin_indoor.yaml')
+    label_config = str(share / 'config/hydra_label_space.yaml')
     actions = []
     if value('start_simulation').lower() == 'true':
         sim = Path(get_package_share_directory('indoor_bringup'))
@@ -38,8 +39,8 @@ def build_actions(context):
                               'world_profile': value('world_profile'),
                               'ground_truth_topics': 'true', 'gui': value('gui'),
                               'headless_rendering': 'true' if value('gui') == 'false' else 'false',
-                              'camera_width': '424', 'camera_height': '240',
-                              'camera_rate': '15', 'imu_rate': '500'}.items()))
+                              'camera_width': '640', 'camera_height': '480',
+                              'camera_rate': '30', 'imu_rate': '500'}.items()))
 
         actions.append(Node(package='relnav_bringup', executable='gazebo_view.py',
                             output='screen', parameters=[{'use_sim_time': True}]))
@@ -56,12 +57,15 @@ def build_actions(context):
 
     actions.append(Node(
         package='ov_msckf', executable='run_subscribe_msckf', name='ov_msckf',
-        namespace='ov_msckf', output='screen', parameters=[{
+        namespace='ov_msckf', prefix='taskset -c 0,1', output='screen', parameters=[{
             'use_sim_time': True, 'config_path': value('openvins_config_path'),
             'odom_frame_id': 'odom', 'base_frame_id': 'base_link',
             'T_base_imu_xyz_m': [0.327, 0.0, 0.055],
             'T_base_imu_quat_xyzw': [0.0, 0.0, 0.0, 1.0],
             'publish_global_to_imu_tf': True, 'publish_calibration_tf': False}]))
+
+    actions.append(Node(package='relnav_pgo', executable='relnav_pgo_node',
+                        prefix='taskset -c 5', parameters=[{'use_sim_time': True}], output='screen'))
 
     def component(package, plugin, name, parameters):
         return ComposableNode(package=package, plugin=plugin, name=name,
@@ -76,38 +80,46 @@ def build_actions(context):
     if cpu:
         # Separate process keeps OpenCV DNN 4.8 isolated from Humble's cv_bridge 4.5.
         actions.append(Node(package='relnav_cpu_semseg', executable='cpu_seg',
-                            name='cpu_seg_node', output='screen', parameters=[
+                            name='cpu_seg_node', prefix='taskset -c 6,7', output='screen', parameters=[
                                 seg_params, {'use_sim_time': True, 'onnx_path': value('onnx_path')}]))
     else:
         seg_params['engine_path'] = value('yolo_engine_path')
         perception.append(component('trt_semseg_ros', 'trt_semseg_ros::TrtSegComponent',
                                     'trt_seg_node', seg_params))
     actions.append(ComposableNodeContainer(
-        name='relnav_perception_container', namespace='', package='rclcpp_components',
+        name='relnav_perception_container', prefix='taskset -c 6,7', namespace='', package='rclcpp_components',
         executable='component_container_mt', output='screen', composable_node_descriptions=perception + [
             component('dsg_reasoner_bridge', 'dsg_reasoner_bridge::KeyframeBowComponent', 'keyframe_bow_node', {
                 'image_topic': '/semantic/synced_rgb',
                 'depth_topic': '/semantic/synced_depth',
                 'camera_info_topic': '/go2/camera/color/camera_info',
+                # The 424x240 replay has verified revisits at L1 scores 0.043–0.059.
+                # Sample turns densely enough to verify three distinct viewpoints.
+                'loop_min_score': 0.04, 'min_keyframe_yaw_rad': math.radians(10.0),
+                'camchain_path': str(share / 'config/go2_camchain.yaml'),
+                'T_base_imu_xyz_m': [0.327, 0.0, 0.055],
+                'color_offset_from_left_m': -0.025,
+                'hydra_config_path': hydra_config, 'hydra_label_path': label_config,
+                'hydra_log_path': value('hydra_log_path'),
                 'vocabulary_path': value('bow_vocabulary_path')})]))
 
-    configs = [str(share / 'config/hydra_orin_indoor.yaml'),
-               str(share / 'config/hydra_label_space.yaml'),
+    configs = [hydra_config, label_config,
                str(hydra_ros / 'config/sinks/mesh_segmenter_sinks.yaml') + '@frontend/objects',
                str(hydra_ros / 'config/sinks/gvd_places_sinks.yaml') + '@frontend/freespace_places',
-               str(hydra_ros / 'config/sinks/active_window_sinks.yaml') + '@active_window',
-               str(hydra / 'config/lcd/default.yaml')]
+               str(hydra_ros / 'config/sinks/active_window_sinks.yaml') + '@active_window']
     hydra_args = []
     for path in configs:
         hydra_args += ['--config-utilities-file', path]
     hydra_args += ['--config-utilities-yaml',
-                  '{enable_lcd: true, robot_id: 0, odom_frame: odom, robot_frame: base_link, map_frame: map}',
-                  '--config-utilities-yaml', '{log_path: "' + value('hydra_log_path') + '", glog_verbosity: 2}']
-    actions.append(Node(package='hydra_ros', executable='hydra_ros_node', name='hydra',
+                  '{enable_lcd: false, robot_id: 0, odom_frame: odom, robot_frame: base_link, map_frame: map}',
+                  '--config-utilities-yaml', '{log_path: "' + value('hydra_log_path') + '/online", glog_verbosity: 2}']
+    actions.append(Node(package='hydra_ros', executable='hydra_ros_node', name='hydra', prefix='taskset -c 2,3,4',
                         parameters=[{'use_sim_time': True}], arguments=hydra_args, output='screen',
-                        remappings=[('/hydra/input/camera/rgb/image_raw', '/semantic/synced_rgb'),
+                        remappings=[('/hydra/backend/dsg', '/relnav/online/dsg'),
+                                    ('/hydra/backend/pose_graph', '/relnav/online/pose_graph'),
+                                    ('/hydra/input/camera/rgb/image_raw', '/semantic/synced_rgb'),
                                     ('/hydra/input/camera/depth_registered/image_rect', '/semantic/synced_depth'),
-                                    ('/hydra/input/camera/semantic/image_raw', '/semantic/label_image'),
+                                    ('/hydra/input/camera/semantic/image_raw', '/relnav/online/label_image'),
                                     ('/hydra/input/camera/rgb/camera_info', '/go2/camera/color/camera_info')]))
 
     # OpenVINS initializes its origin at the IMU. The simulated floor is about
@@ -118,7 +130,7 @@ def build_actions(context):
                         'min_obstacle_height': '-0.29', 'robot_radius': '0.36',
                         'vx_max': str(vx_max), 'vx_min': '-0.15'},
         convert_types=True), allow_substs=True)
-    controls = [Node(package=package, executable=executable, name=name,
+    controls = [Node(package=package, executable=executable, name=name, prefix='taskset -c 5',
                      parameters=[nav_parameters], output='screen',
                      remappings=[('/odom', '/ov_msckf/odom_base')])
                 for package, executable, name in [('nav2_controller', 'controller_server', 'controller_server'),
@@ -144,7 +156,7 @@ def build_actions(context):
             PythonLaunchDescriptionSource(str(tools / 'click_nav.launch.py'))))
     else:
         controls.append(ComposableNodeContainer(
-            name='relnav_control_container', namespace='', package='rclcpp_components',
+            name='relnav_control_container', prefix='taskset -c 5', namespace='', package='rclcpp_components',
             executable='component_container_mt', output='screen', composable_node_descriptions=[
                 component('topo_planner_exec', 'topo_planner_exec::TopoPlannerNode', 'topo_planner_node', {'robot_radius_m': 0.36}),
                 component('topo_planner_exec', 'topo_planner_exec::Nav2GoalBridgeNode', 'nav2_goal_bridge_node', {})]))

@@ -13,7 +13,7 @@ calib_cam_timeoffset: false
 calib_imu_intrinsics: false
 calib_imu_g_sensitivity: false
 
-max_clones: 11
+max_clones: 17
 max_slam: 25
 max_slam_in_update: 15
 max_msckf_in_update: 40
@@ -21,14 +21,14 @@ dt_slam_delay: 1.0
 
 gravity_mag: 9.81
 
-feat_rep_msckf: "GLOBAL_3D"
+feat_rep_msckf: "ANCHORED_MSCKF_INVERSE_DEPTH"
 feat_rep_slam: "ANCHORED_MSCKF_INVERSE_DEPTH"
 feat_rep_aruco: "ANCHORED_MSCKF_INVERSE_DEPTH"
 
 try_zupt: true
 # Publish odometry while Go2 stands still, before the first moving camera update.
 stationary_mode: "velocity"
-zupt_velocity_noise: 0.1
+zupt_velocity_noise: 0.015
 zupt_chi2_multipler: 1.0
 zupt_max_velocity: 0.1
 zupt_noise_multiplier: 10.0
@@ -36,8 +36,8 @@ zupt_max_disparity: 0.5
 zupt_only_at_beginning: false
 
 init_window_time: 1.0
-init_imu_thresh: 0.5
-init_max_disparity: 10.0
+init_imu_thresh: 0.05
+init_max_disparity: 1.25
 init_max_features: 50
 
 init_dyn_use: false
@@ -63,13 +63,15 @@ filepath_std: "/tmp/relnav_ov_estimate_std.txt"
 filepath_gt: "/tmp/relnav_ov_groundtruth.txt"
 
 use_klt: true
-num_pts: 140
-fast_threshold: 15
+num_pts: 160
+fast_threshold: 10
 grid_x: 7
 grid_y: 5
 min_px_dist: 12
 knn_ratio: 0.70
-track_frequency: 30.0
+# At 30 fps Gazebo stamps alternate by 32 and 34 ms (30 ms on startup).
+# A strict 1/30 s minimum interval discards every other stereo pair.
+track_frequency: 34.0
 downsample_cameras: false
 num_opencv_threads: 2
 histogram_method: "HISTOGRAM"
@@ -78,10 +80,14 @@ use_aruco: false
 num_aruco: 1024
 downsize_aruco: true
 
-up_msckf_sigma_px: 1.0
-up_msckf_chi2_multipler: 1.0
-up_slam_sigma_px: 1.0
-up_slam_chi2_multipler: 1.0
+fi_max_dist: 20.0
+fi_max_baseline: 90.0
+fi_max_cond_number: 30000.0
+
+up_msckf_sigma_px: 1.5
+up_msckf_chi2_multipler: 2.0
+up_slam_sigma_px: 1.5
+up_slam_chi2_multipler: 2.0
 up_aruco_sigma_px: 1.0
 up_aruco_chi2_multipler: 1.0
 
