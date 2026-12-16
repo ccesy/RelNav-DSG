@@ -150,5 +150,27 @@ int main() {
     throw std::runtime_error("4 m drift true loop clique was falsely rejected or poorly refined by GNC");
   }
 
-  std::cout << "Rejected periodic aliases, refined paired/post-reloc/4m-drift loops, and validated jump hysteresis\n";
+  // High-overlap (>= 0.85), in-ellipsoid turning revisit separated by >= 8 keyframes with tight
+  // non-jumped odometry prior should trigger immediate single-frame PGO without waiting a 2nd frame,
+  // whereas a jump-inflated ellipsoid must still reject single-frame aliases.
+  TrajectoryPgo turn_revisit;
+  std::pair<double, double> last_t{0, 0};
+  for (int i = 0; i < 8; ++i) append(turn_revisit, last_t, 0.25 * i, 0.0);
+  append(turn_revisit, last_t, 0.30, 0.30);  // Turn back toward origin
+  append(turn_revisit, last_t, 0.05, 0.02, 0, false, 0.02);
+  if (loops(turn_revisit) != 1 || std::abs(turn_revisit.graph().nodes.back().pose.position.x) > 0.02) {
+    throw std::runtime_error("High-confidence turning revisit was delayed past first frame");
+  }
+
+  TrajectoryPgo jumped_alias;
+  std::pair<double, double> last_j{0, 0};
+  for (int i = 0; i < 7; ++i) append(jumped_alias, last_j, 0.25 * i, 0.0);
+  append(jumped_alias, last_j, 2.00, 0.0, -1, true);  // Soft-disconnected jump inflates P_rel >> 0.64 m^2
+  append(jumped_alias, last_j, 0.30, 0.30);
+  append(jumped_alias, last_j, 0.50, 0.02, 0, false, 0.02);
+  if (loops(jumped_alias) != 0) {
+    throw std::runtime_error("Jump-inflated ellipsoid accepted single-frame alias");
+  }
+
+  std::cout << "Rejected periodic aliases, refined paired/immediate-turn/post-reloc/4m-drift loops, and validated jump hysteresis\n";
 }

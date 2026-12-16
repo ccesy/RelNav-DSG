@@ -86,6 +86,8 @@ std::optional<spark_dsg::NodeId> PlacesAstar::nearest_reachable_place(
   queue.push(start);
   std::optional<spark_dsg::NodeId> best;
   double best_distance = std::numeric_limits<double>::infinity();
+  std::optional<spark_dsg::NodeId> edge_target;
+  double closest_endpoint_sq = std::numeric_limits<double>::infinity();
   while (!queue.empty()) {
     const auto& node = layer.getNode(queue.front());
     queue.pop();
@@ -97,14 +99,29 @@ std::optional<spark_dsg::NodeId> PlacesAstar::nearest_reachable_place(
       best_distance = delta.squaredNorm();
     }
     for (auto next : node.siblings()) {
-      if (visited.count(next)) continue;
-      const double clearance = get_node_clearance_m(layer.getNode(next));
-      if (edge_clearance(layer, node.id, next, clearance) <= robot_radius_m_) continue;
-      visited.insert(next);
-      queue.push(next);
+      const auto& other = layer.getNode(next);
+      const double clearance = edge_clearance(
+          layer, node.id, next, std::min(get_node_clearance_m(node), get_node_clearance_m(other)));
+      if (clearance <= robot_radius_m_) continue;
+      if (visited.insert(next).second) queue.push(next);
+
+      // Visit every undirected edge once, including non-tree edges. Only measured
+      // edge weights support coverage beyond the two endpoint discs.
+      if (node.id >= next || !layer.getEdge(node.id, next).info->weighted) continue;
+      const Eigen::Vector2d a = delta.head<2>();
+      const Eigen::Vector2d b = (other.attributes().position - anchor_map_m).head<2>();
+      const Eigen::Vector2d ab = b - a;
+      if (ab.squaredNorm() == 0.0) continue;
+      const double t = std::clamp(-a.dot(ab) / ab.squaredNorm(), 0.0, 1.0);
+      if ((a + t * ab).norm() + robot_radius_m_ > clearance) continue;
+      const double endpoint_sq = std::min(a.squaredNorm(), b.squaredNorm());
+      if (endpoint_sq < closest_endpoint_sq) {
+        closest_endpoint_sq = endpoint_sq;
+        edge_target = a.squaredNorm() <= b.squaredNorm() ? node.id : next;
+      }
     }
   }
-  return best;
+  return best ? best : edge_target;
 }
 
 PlannedTopoPath PlacesAstar::plan_route(const spark_dsg::SceneGraphLayer& places_layer,

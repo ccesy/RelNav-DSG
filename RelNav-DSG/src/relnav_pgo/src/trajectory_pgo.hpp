@@ -32,6 +32,7 @@ class TrajectoryPgo {
     bool confirmed = false;
   };
   bool regular_gate(const Edge& loop) const;
+  bool tight_prior(const Edge& loop) const;
   bool consistent(const Edge& a, const Edge& b, double distance, double angle) const;
   bool confirm();
   void optimize();

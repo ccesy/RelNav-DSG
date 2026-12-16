@@ -30,6 +30,13 @@ MapCorrector::MapCorrector(rclcpp::Node& node, const KeyframeStore& store,
           service_->send_response(*request, response);
           return;
         }
+        if (saved_size_ > 0 && saved_size_ == poses_.size() && saved_revision_ == revision_) {
+          Trigger::Response response;
+          response.success = true;
+          response.message = output_.string();
+          service_->send_response(*request, response);
+          return;
+        }
         requests_.push_back(request);
         global_ = true;
         rebuild_ = true;

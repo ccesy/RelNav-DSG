@@ -26,13 +26,14 @@ active_window:
     voxel_size: 0.09
     truncation_distance: 0.27
   tsdf:
+    min_measurement_weight: 0.1
     interpolation_method:
       type: adaptive
       max_depth_difference_m: 0.5
     semantic_integrator:
       type: MLESemanticIntegrator
   mesh:
-    min_weight: 0.5
+    min_weight: 0.2
 frontend:
   lcd_use_bow_vectors: false
   pose_graph_tracker:
@@ -60,10 +61,10 @@ frontend:
         parent_cos_angle_separation: 0.2
     graph:
       type: CompressionGraphExtractor
-      compression_distance_m: 1.5
+      compression_distance_m: 0.8
       min_node_distance_m: 0.4
       min_edge_distance_m: 0.25
-      node_merge_distance_m: 0.7
+      node_merge_distance_m: 0.45
       merge_policy: distance
     tsdf_interpolator:
       type: downsample

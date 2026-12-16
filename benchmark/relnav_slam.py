@@ -100,7 +100,10 @@ def camera_trajectory(poses, raw_nodes, optimized, base_camera):
 
 def replay(source, output, process):
     frames = np.loadtxt(source / 'frames.txt')
-    odom = _poses(np.loadtxt(source / 'raw_vio.txt'))
+    vio_file = source / 'raw_vio.txt'
+    if not vio_file.is_file() or not vio_file.stat().st_size:
+        raise ValueError('轨迹需至少两条有效的八列位姿数据')
+    odom = _poses(np.loadtxt(vio_file, ndmin=2))
     odom_covs = load_vio_covariances(source, odom[:, 0])
     _, poses = _sample(odom, frames)
     calib = json.loads((source / 'run.json').read_text())['capture']['calibration']['rgb']
@@ -210,9 +213,17 @@ def replay(source, output, process):
     if not last_graph or not updates or not all(updates) or not degraded:
         raise RuntimeError('Missing graph, full DSG or localization status for ' + source.name)
     if not any(degraded):
-        future = rebuild.call_async(Trigger.Request())
-        rclpy.spin_until_future_complete(node, future, timeout_sec=60)
-        if not future.done() or not future.result().success:
+        rebuilt = False
+        for _ in range(4):
+            if process.poll() is not None:
+                break
+            future = rebuild.call_async(Trigger.Request())
+            rclpy.spin_until_future_complete(node, future, timeout_sec=15)
+            if future.done() and future.result() is not None and future.result().success:
+                rebuilt = True
+                break
+            rebuild.remove_pending_request(future)
+        if not rebuilt:
             raise RuntimeError('Global rebuild failed for ' + source.name)
     node.destroy_node()
     if not labels or len(corrections) < 2:
@@ -274,7 +285,8 @@ def run(source, output_dir):
     # No IR or IMU is published here. The recorded OpenVINS TF is the only odometry.
     # The default five-second launch shutdown interrupted PGMO while saving the long route.
     cmd = ['ros2', 'launch', '--noninteractive', 'relnav_bringup', 'relnav_go2.launch.py',
-           'start_simulation:=false', 'sigterm_timeout:=60', 'hydra_log_path:=' + str(log)]
+           'start_simulation:=false', 'enable_vio:=false', 'enable_control:=false',
+           'use_taskset:=false', 'sigterm_timeout:=60', 'hydra_log_path:=' + str(log)]
     log_file = output.with_suffix('.log')
     started_ns = time.time_ns()
     with log_file.open('w') as f:

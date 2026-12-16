@@ -1,3 +1,28 @@
+# Track benchmark sources and build inputs.
+/benchmark/**
+!/benchmark/**/
+!/benchmark/**/*.py
+!/benchmark/**/*.sh
+!/benchmark/**/*.cpp
+!/benchmark/**/*.h
+!/benchmark/**/*.hpp
+!/benchmark/**/*.yaml
+!/benchmark/**/CMakeLists.txt
+!/benchmark/**/requirements.txt
+!/benchmark/**/README.md
+!/benchmark/COLCON_IGNORE
+!/benchmark/viewer.html.in
+!/benchmark/guide/weights.sha256
+!/benchmark/rtab/flow/params.sha256
+
+# Retain the launch scripts and configuration needed to reproduce experiments.
+/RelNav-DSG/experiments/**
+!/RelNav-DSG/experiments/**/
+!/RelNav-DSG/experiments/**/README.md
+!/RelNav-DSG/experiments/**/*.py
+!/RelNav-DSG/experiments/**/*.sh
+!/RelNav-DSG/experiments/**/config/*.yaml
+
 # ROS, build systems and machine-local caches
 build/
 build-*/
@@ -35,22 +60,13 @@ venv/
 .env.*
 *.key
 *.pem
-# Large sensor recordings, model downloads and generated local resources
+
+# Exclude downloaded dependencies and run directories even if they contain code.
 /benchmark/data/
 /benchmark/new-data/
 /benchmark/live-*/
-/benchmark/live/*.png
-/benchmark/live/commands.json
-/benchmark/live/raw_gt.txt
 /benchmark/**/topomap/
 /benchmark/guide/siyan824/
 /benchmark/guide/ros_logs/
 /benchmark/guide/mpl/
 /benchmark/rtab/local/
-/benchmark/rtab/odometry
-/benchmark/rtab/flow/odometry
-/benchmark/cuv/release.html
-/benchmark/viewer-check.png
-/RelNav-DSG/experiments/**/raw_*.txt
-/RelNav-DSG/experiments/**/commands.txt
-/RelNav-DSG/experiments/**/camera_*.png

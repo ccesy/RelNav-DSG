@@ -65,17 +65,32 @@ void GlobalTsdfDsgRebuilder::reset() {
 }
 
 void GlobalTsdfDsgRebuilder::integrate(const KeyframeStore::Snapshot& frames, const Trajectory& poses) {
+  auto integrate_frame = [&](const CompressedKeyframe& frame, const Eigen::Isometry3d& pose) {
+    hydra::InputData data(camera_);
+    data.timestamp_ns = frame.stamp_ns;
+    data.world_T_body = pose;
+    cv::Mat labels;
+    frame.decode(data.color_image, data.depth_image, labels);
+    labels.convertTo(data.label_image, CV_32S);
+    if (!camera_->finalizeRepresentations(data, false)) throw std::runtime_error("Invalid depth frame");
+    tsdf_->updateMap(data, *map_, true);
+  };
   for (size_t k = integrated_.size(); k < poses.size(); ++k) {
-    if (!frames[k]->skip_tsdf) {
-      hydra::InputData data(camera_);
-      data.timestamp_ns = frames[k]->stamp_ns;
-      data.world_T_body = poses[k];
-      cv::Mat labels;
-      frames[k]->decode(data.color_image, data.depth_image, labels);
-      // Hydra's ProjectionInterpolator reads label pixels as int32_t.
-      labels.convertTo(data.label_image, CV_32S);
-      if (!camera_->finalizeRepresentations(data, false)) throw std::runtime_error("Invalid depth frame");
-      tsdf_->updateMap(data, *map_, true);
+    const auto& frame = *frames[k];
+    if (k > 0 && !frame.mapping_before.empty() && frame.stamp_ns > frames[k - 1]->stamp_ns) {
+      const auto& prev = *frames[k - 1];
+      // Interpolate the map-to-odom correction so intermediate VIO motion is retained.
+      const auto left = poses[k - 1] * prev.odom_T_base.inverse();
+      const auto right = poses[k] * frame.odom_T_base.inverse();
+      const Eigen::Quaterniond q0(left.linear()), q1(right.linear());
+      for (const auto& m : frame.mapping_before) {
+        const double t = double(m->stamp_ns - prev.stamp_ns) / (frame.stamp_ns - prev.stamp_ns);
+        const Eigen::Translation3d trans((1.0 - t) * left.translation() + t * right.translation());
+        integrate_frame(*m, trans * q0.slerp(t, q1) * m->odom_T_base);
+      }
+    }
+    if (!frame.skip_tsdf) {
+      integrate_frame(frame, poses[k]);
     }
     integrated_.push_back(poses[k]);
   }

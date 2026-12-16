@@ -66,6 +66,15 @@ bool TrajectoryPgo::regular_gate(const Edge& loop) const {
   return d2 <= 18.55 * 1.5 * 1.5;
 }
 
+bool TrajectoryPgo::tight_prior(const Edge& loop) const {
+  const auto i = loop.key_from;
+  const auto j = loop.key_to;
+  const auto B = odom_[j].inverse().AdjointMap();
+  const Matrix6 P_rel = B * (prefix_[j] - prefix_[i]) * B.transpose();
+  return P_rel.topLeftCorner<3, 3>().trace() <= 0.08 &&
+         P_rel.bottomRightCorner<3, 3>().trace() <= 0.64;
+}
+
 void TrajectoryPgo::append(const Graph& increment, const Info& info) {
   const size_t j = odom_.size();
   if (increment.nodes.empty() || increment.nodes.back().key != j ||
@@ -163,6 +172,9 @@ bool TrajectoryPgo::confirm() {
   for (auto& a : pending_) {
     const auto& x = graph_.edges[a.edge_index];
     if (x.key_to != j) continue;
+    if (a.regular && a.overlap >= 0.85 && turned && x.key_to >= x.key_from + 8 && tight_prior(x)) {
+      accept(a);
+    }
     for (auto& b : pending_) {
       const auto& y = graph_.edges[b.edge_index];
       if (y.key_to == j) continue;

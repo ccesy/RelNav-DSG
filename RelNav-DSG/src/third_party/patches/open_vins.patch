@@ -553,7 +553,7 @@ index 9269a9d..05f5a5d 100644
    /// Static initialization helper class
    std::shared_ptr<StaticInitializer> init_static;
 diff --git a/ov_init/src/static/StaticInitializer.cpp b/ov_init/src/static/StaticInitializer.cpp
-index be2308b..b7beec6 100644
+index be2308b..328185f 100644
 --- a/ov_init/src/static/StaticInitializer.cpp
 +++ b/ov_init/src/static/StaticInitializer.cpp
 @@ -23,12 +23,14 @@
@@ -691,7 +691,7 @@ index be2308b..b7beec6 100644
    Eigen::Vector3d ba = a_avg_2to1 - quat_2_Rot(q_GtoI) * gravity_inG;
  
    // Set our state variables
-@@ -144,9 +198,11 @@ bool StaticInitializer::initialize(double &timestamp, Eigen::MatrixXd &covarianc
+@@ -144,9 +198,12 @@ bool StaticInitializer::initialize(double &timestamp, Eigen::MatrixXd &covarianc
    order.clear();
    order.push_back(t_imu);
    covariance = std::pow(0.02, 2) * Eigen::MatrixXd::Identity(t_imu->size(), t_imu->size());
@@ -701,7 +701,8 @@ index be2308b..b7beec6 100644
 +  covariance.block(0, 0, 3, 3) = std::pow(0.01, 2) * Eigen::Matrix3d::Identity();     // q
 +  covariance.block(3, 3, 3, 3) = std::pow(0.05, 2) * Eigen::Matrix3d::Identity();     // p
 +  covariance.block(6, 6, 3, 3) = std::pow(0.01, 2) * Eigen::Matrix3d::Identity();     // v (static)
-+  covariance.block(9, 9, 3, 3) = std::pow(0.0008, 2) * Eigen::Matrix3d::Identity();   // bg (de-biased with visual sway rejection)
++  const double bg_sigma = std::clamp(0.00003 + sway_deadband, 0.00003, 0.0008);
++  covariance.block(9, 9, 3, 3) = std::pow(bg_sigma, 2) * Eigen::Matrix3d::Identity();  // bg (de-biased with visual sway rejection)
 +  covariance.block(12, 12, 3, 3) = std::pow(0.004, 2) * Eigen::Matrix3d::Identity();  // ba
  
    // A VIO system has 4dof unobservable directions which can be arbitrarily picked.
@@ -1067,7 +1068,7 @@ index 3fd7089..4dab0c1 100644
    // Good features that where used in the last update (used in visualization)
    std::vector<Eigen::Vector3d> good_features_MSCKF;
 diff --git a/ov_msckf/src/core/VioManagerHelper.cpp b/ov_msckf/src/core/VioManagerHelper.cpp
-index 48198bc..47f0023 100644
+index 48198bc..03f14a7 100644
 --- a/ov_msckf/src/core/VioManagerHelper.cpp
 +++ b/ov_msckf/src/core/VioManagerHelper.cpp
 @@ -76,6 +76,8 @@ void VioManager::initialize_with_gt(Eigen::Matrix<double, 17, 1> imustate) {
@@ -1115,14 +1116,14 @@ index 48198bc..47f0023 100644
 +  // Static initialization is a short calculation in the camera worker. Joining
 +  // it keeps the feature window and completion frame independent of scheduling.
 +  // Dynamic initialization can still run in the background and remains owned.
-+  if (!params.use_multi_threading_subs || !params.init_options.init_dyn_use) {
++  if (!params.use_multi_threading_subs || !params.init_options.init_dyn_use || params.continuous_vio()) {
 +    thread_init_.join();
 +    if (params.continuous_vio()) return thread_init_success.load();
    }
    return false;
  }
 diff --git a/ov_msckf/src/core/VioManagerOptions.h b/ov_msckf/src/core/VioManagerOptions.h
-index 0df7d15..fd10347 100644
+index 0df7d15..151005f 100644
 --- a/ov_msckf/src/core/VioManagerOptions.h
 +++ b/ov_msckf/src/core/VioManagerOptions.h
 @@ -26,6 +26,7 @@
@@ -1169,11 +1170,11 @@ index 0df7d15..fd10347 100644
      }
 +    if (stationary_mode != "legacy" && stationary_mode != "continuous" && !detect_stationarity())
 +      throw std::invalid_argument("stationary_mode must be legacy, continuous, detect or velocity");
-+    if (continuous_vio() && (!try_zupt || zupt_only_at_beginning || init_options.init_dyn_use ||
++    if (continuous_vio() && (!try_zupt || zupt_only_at_beginning ||
 +                             state_options.do_calib_camera_timeoffset || state_options.do_calib_camera_pose ||
 +                             state_options.do_calib_imu_intrinsics || state_options.do_calib_imu_g_sensitivity ||
 +                             state_options.do_calib_camera_intrinsics))
-+      throw std::invalid_argument("Go2 continuous VIO requires static initialization, fixed calibration and full-run try_zupt");
++      throw std::invalid_argument("Go2 continuous VIO requires fixed calibration and full-run try_zupt");
 +    PRINT_DEBUG("  - stationary_mode: %s\n", stationary_mode.c_str());
 +    if (try_zupt && (!std::isfinite(zupt_velocity_noise) || zupt_velocity_noise <= 0.0))
 +      throw std::invalid_argument("zupt_velocity_noise must be finite and positive (m/s)");

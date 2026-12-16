@@ -104,8 +104,10 @@ class KeyframeBowComponent final : public rclcpp::Node {
       camchain_path_ = declare_parameter("camchain_path", "");
       base_imu_xyz_ = declare_parameter("T_base_imu_xyz_m", std::vector<double>{});
       color_offset_ = declare_parameter("color_offset_from_left_m", 0.0);
-      loop_min_time_s_ = declare_parameter("loop_min_time_s", 25.0);
-      loop_min_score_ = declare_parameter("loop_min_score", 0.065);
+      loop_min_time_s_ = declare_parameter("loop_min_time_s", 4.0);
+      loop_min_separation_m_ = declare_parameter("loop_min_separation_m", 1.5);
+      loop_min_yaw_rad_ = declare_parameter("loop_min_yaw_rad", 1.5707963267948966);
+      loop_min_score_ = declare_parameter("loop_min_score", 0.015);
       loop_min_inliers_ = this->declare_parameter<int>("loop_min_inliers", 15);
       loop_reprojection_px_ = this->declare_parameter<double>("loop_reprojection_px", 3.0);
       sub_info_ = this->create_subscription<sensor_msgs::msg::CameraInfo>(
@@ -169,6 +171,8 @@ class KeyframeBowComponent final : public rclcpp::Node {
   struct VisualKeyframe {
     uint64_t key;
     double time_s;
+    double cumulative_dist_m;
+    double cumulative_yaw_rad;
     DBoW2::BowVector words;
     cv::Mat descriptors;
     std::vector<cv::Point3f> points;
@@ -282,13 +286,15 @@ class KeyframeBowComponent final : public rclcpp::Node {
       return false;
     }
 
+    double step_yaw_rad = 0.0;
     if (has_last_keyframe_) {
       const double trans_m =
           (T_odom_base.translation() - last_keyframe_T_odom_base_.translation()).norm();
       const Eigen::Matrix3d dR =
           last_keyframe_T_odom_base_.linear().transpose() * T_odom_base.linear();
-      const double yaw_rad = std::abs(extract_yaw_rad(dR));
-      if (trans_m < min_keyframe_translation_m_ && yaw_rad < min_keyframe_yaw_rad_) {
+      step_yaw_rad = std::abs(extract_yaw_rad(dR));
+      if (trans_m < min_keyframe_translation_m_ && step_yaw_rad < min_keyframe_yaw_rad_) {
+        if (!depth.empty()) store_.insertMappingFrame(time_ns, T_odom_base, rgb, depth, labels);
         return true;
       }
     }
@@ -312,6 +318,10 @@ class KeyframeBowComponent final : public rclcpp::Node {
     const double step_m = has_last_keyframe_
         ? (T_odom_base.translation() - last_keyframe_T_odom_base_.translation()).norm()
         : 0.0;
+    if (!info.velocity_jump) {
+      cumulative_dist_m_ += step_m;
+      cumulative_yaw_rad_ += step_yaw_rad;
+    }
     if (info.velocity_jump) {
       ++consecutive_jumps_;
       if (!has_last_keyframe_ || step_m >= 2.5 || consecutive_jumps_ >= 3) {
@@ -341,6 +351,7 @@ class KeyframeBowComponent final : public rclcpp::Node {
           points.emplace_back((kp.pt.x - K(0, 2)) * z / K(0, 0), (kp.pt.y - K(1, 2)) * z / K(1, 1), z);
         }
         visual_keyframes_.push_back({keyframe_key, rclcpp::Time(exact_stamp).seconds(),
+                                     cumulative_dist_m_, cumulative_yaw_rad_,
                                      words, descriptors.clone(), std::move(points)});
       }
     }
@@ -393,7 +404,11 @@ class KeyframeBowComponent final : public rclcpp::Node {
     const double self = visual_keyframes_.empty() ? 0.0 : vocabulary_.score(words, visual_keyframes_.back().words);
     for (size_t i = 0; i < visual_keyframes_.size(); ++i) {
       const auto& previous = visual_keyframes_[i];
-      if (time_s - previous.time_s < loop_min_time_s_) continue;
+      if (key < previous.key + 8 || time_s - previous.time_s < loop_min_time_s_) continue;
+      if (cumulative_dist_m_ - previous.cumulative_dist_m < loop_min_separation_m_ &&
+          cumulative_yaw_rad_ - previous.cumulative_yaw_rad < loop_min_yaw_rad_) {
+        continue;
+      }
       candidates.emplace_back(vocabulary_.score(words, previous.words), i);
     }
     std::sort(candidates.rbegin(), candidates.rend());
@@ -410,7 +425,7 @@ class KeyframeBowComponent final : public rclcpp::Node {
       }
       candidates.erase(std::remove_if(candidates.begin(), candidates.end(), [&](const auto& item) {
         return best < 1.30 * second || item.first < loop_min_score_ ||
-               item.first < 0.25 * std::max(self, 0.1) ||
+               item.first < 0.25 * self ||
                (keyframe_map_position(item.second) - centre).norm() > 2.5;
       }), candidates.end());
       if (candidates.size() > 2) candidates.resize(2);
@@ -507,7 +522,8 @@ class KeyframeBowComponent final : public rclcpp::Node {
       if (!(z > 0.0f) || !std::isfinite(z)) z = std::numeric_limits<float>::quiet_NaN();
       points.emplace_back((kp.pt.x - K(0, 2)) * z / K(0, 0), (kp.pt.y - K(1, 2)) * z / K(1, 1), z);
     }
-    visual_keyframes_.push_back({key, time_s, words, descriptors.clone(), std::move(points)});
+    visual_keyframes_.push_back({key, time_s, cumulative_dist_m_, cumulative_yaw_rad_,
+                                 words, descriptors.clone(), std::move(points)});
     return loops;
   }
 
@@ -590,7 +606,9 @@ class KeyframeBowComponent final : public rclcpp::Node {
   size_t consecutive_jumps_{0};
   bool degraded_ = false;
   std::unique_ptr<MapCorrector> map_corrector_;
-  double loop_min_time_s_, loop_min_score_, loop_reprojection_px_;
+  double loop_min_time_s_{4.0}, loop_min_separation_m_{1.5}, loop_min_yaw_rad_{1.5707963267948966};
+  double loop_min_score_{0.025}, loop_reprojection_px_{3.0};
+  double cumulative_dist_m_{0.0}, cumulative_yaw_rad_{0.0};
   int loop_min_inliers_{15};
   bool has_last_keyframe_{false};
   Eigen::Isometry3d last_keyframe_T_odom_base_{Eigen::Isometry3d::Identity()};
