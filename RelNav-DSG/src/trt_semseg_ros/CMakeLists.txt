@@ -34,6 +34,10 @@ find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rclcpp_components REQUIRED)
 find_package(sensor_msgs REQUIRED)
+find_package(relnav_msgs REQUIRED)
+find_package(tf2_eigen REQUIRED)
+find_package(tf2_ros REQUIRED)
+find_package(geometry_msgs REQUIRED)
 find_package(message_filters REQUIRED)
 find_package(OpenCV 4 REQUIRED)
 find_package(cv_bridge REQUIRED)
@@ -126,7 +130,21 @@ rclcpp_components_register_node(trt_seg_component
   EXECUTABLE trt_seg_node
 )
 
-install(TARGETS trt_yolo_seg_core trt_seg_component
+add_library(cuda_elevation_core SHARED src/cuda_elevation_core.cu)
+target_include_directories(cuda_elevation_core PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>)
+target_link_libraries(cuda_elevation_core PUBLIC CUDA::cudart)
+
+add_library(cuda_elevation_map SHARED src/cuda_elevation_map.cpp)
+target_link_libraries(cuda_elevation_map PUBLIC cuda_elevation_core)
+ament_target_dependencies(cuda_elevation_map PUBLIC rclcpp rclcpp_components sensor_msgs
+  geometry_msgs relnav_msgs tf2_eigen tf2_ros)
+rclcpp_components_register_node(cuda_elevation_map
+  PLUGIN "trt_semseg_ros::CudaElevationMap"
+  EXECUTABLE cuda_elevation_node)
+
+install(TARGETS trt_yolo_seg_core trt_seg_component cuda_elevation_core cuda_elevation_map
   ARCHIVE DESTINATION lib
   LIBRARY DESTINATION lib
   RUNTIME DESTINATION bin
@@ -137,5 +155,11 @@ install(DIRECTORY include/
 install(DIRECTORY config/
   DESTINATION share/${PROJECT_NAME}/config
 )
+
+if(BUILD_TESTING)
+  add_executable(cuda_elevation_core_test test/cuda_elevation_core_test.cpp)
+  target_link_libraries(cuda_elevation_core_test PRIVATE cuda_elevation_core)
+  add_test(NAME cuda_elevation_core_test COMMAND cuda_elevation_core_test)
+endif()
 
 ament_package()

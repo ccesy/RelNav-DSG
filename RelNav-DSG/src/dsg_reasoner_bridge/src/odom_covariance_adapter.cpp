@@ -32,11 +32,21 @@ OdomCovarianceAdapter::Matrix OdomCovarianceAdapter::advance(
     const auto delta = previous_pose_.inverse() * pose;
     const double distance = delta.translation().norm();
     const double yaw = std::atan2(delta.linear()(1, 0), delta.linear()(0, 0));
-    const double scale = std::clamp(250.0 / std::max(features, 15), 1.0, 16.0);
-    const double var_t = (0.008 * 0.008 + std::pow(0.025 * distance, 2)) * scale;
-    const double var_yaw = (0.003 * 0.003 + std::pow(0.035 * yaw, 2)) * scale;
+    // cuVSLAM explicitly publishes a zero matrix. A missing sample is not a frontend switch.
+    const bool stereo = current && current->isZero(0.0);
+    // Low ORB counts also occur on accurately tracked turns in Habitat.
+    // Bound their variance multiplier separately from the VIO posterior model.
+    const double scale = std::clamp(250.0 / std::max(features, 15), 1.0, stereo ? 3.0 : 16.0);
+    const double trans_floor = stereo ? 0.004 : 0.008;
+    const double yaw_floor = stereo ? 0.0015 : 0.003;
+    const double trans_ratio = stereo ? 0.12 : 0.025;
+    const double yaw_ratio = stereo ? 0.045 : 0.035;
+    const double yaw_per_m = stereo ? 0.01 : 0.0;
+    const double var_t = (trans_floor * trans_floor + std::pow(trans_ratio * distance, 2)) * scale;
+    const double var_yaw = (yaw_floor * yaw_floor + std::pow(yaw_ratio * yaw, 2) +
+                            std::pow(yaw_per_m * distance, 2)) * scale;
     cov.diagonal() << var_t, var_t, var_t, 0.005 * 0.005, 0.005 * 0.005, var_yaw;
-    if (current && previous_cov_) {
+    if (current && !stereo && previous_cov_ && !previous_cov_->isZero(0.0)) {
       // Propagate previous marginal [p_odom, theta_odom] covariance across rigid step dp = p_j - p_i
       // so accumulated heading uncertainty is not double-counted as local step translation noise.
       const Eigen::Vector3d dp = pose.translation() - previous_pose_.translation();

@@ -1,15 +1,28 @@
 #pragma once
 
+#include <map>
 #include <gtsam/geometry/Pose3.h>
 #include <gtsam/nonlinear/NonlinearFactorGraph.h>
 #include <gtsam/nonlinear/Values.h>
 #include <pose_graph_tools_msgs/msg/pose_graph.hpp>
+#include <rclcpp/time.hpp>
 #include <relnav_msgs/msg/keyframe_info.hpp>
+#include <relnav_msgs/msg/localization_status.hpp>
 
 namespace relnav_pgo {
 using Graph = pose_graph_tools_msgs::msg::PoseGraph;
 using Edge = pose_graph_tools_msgs::msg::PoseGraphEdge;
 using Info = relnav_msgs::msg::KeyframeInfo;
+
+using Localization = relnav_msgs::msg::LocalizationStatus;
+
+double alignment_path_m(const std::map<int64_t, Eigen::Vector3d>& positions,
+                        int64_t alignment_ns, int64_t odom_ns);
+bool accepts_alignment(const Localization& current, const Localization& incoming);
+Localization make_heartbeat_status(Localization status, bool localization_mode, bool has_odom,
+                                   const builtin_interfaces::msg::Time& latest_odom_stamp,
+                                   bool tf_published, double distance_since_alignment_m,
+                                   const rclcpp::Time& current_time);
 
 geometry_msgs::msg::Pose to_msg(const gtsam::Pose3& pose);
 
@@ -40,6 +53,7 @@ class TrajectoryPgo {
   Graph graph_;
   std::vector<gtsam::Pose3> odom_;
   std::vector<gtsam::Matrix6> prefix_;
+  std::vector<gtsam::Matrix6> screening_prefix_;
   std::vector<Candidate> pending_;
   std::vector<size_t> verified_;
   gtsam::NonlinearFactorGraph chain_;

@@ -1,4 +1,7 @@
+import json
 import os
+from pathlib import Path
+import time
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
@@ -6,12 +9,66 @@ from launch.actions import DeclareLaunchArgument, ExecuteProcess, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import ComposableNodeContainer, Node
 from launch_ros.descriptions import ComposableNode
+from launch_ros.parameter_descriptions import ParameterValue
+
+
+def _resolve_localization_binding(map_package_root: str, map_version_arg: str, floor_id_arg: str):
+    if not map_package_root:
+        raise ValueError("localization mode requires map_package_root")
+    root = Path(map_package_root)
+    manifest_path = root / "manifest.json" if (root / "manifest.json").is_file() else None
+    if manifest_path is None and (root / "active_version.json").is_file():
+        active = json.loads((root / "active_version.json").read_text(encoding="utf-8")).get(
+            "active_version", ""
+        )
+        if active:
+            for cand in (
+                root / "versions" / active / "manifest.json",
+                root / active / "manifest.json",
+            ):
+                if cand.is_file():
+                    manifest_path = cand
+                    break
+    if manifest_path is not None:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        pkg_ver = str(manifest.get("map_version", ""))
+        pkg_floor = str(manifest.get("floor_id", ""))
+        if map_version_arg and pkg_ver and map_version_arg != pkg_ver:
+            raise ValueError(f"map_version '{map_version_arg}' mismatches package '{pkg_ver}'")
+        if floor_id_arg and pkg_floor and floor_id_arg != pkg_floor:
+            raise ValueError(f"floor_id '{floor_id_arg}' mismatches package '{pkg_floor}'")
+        return pkg_ver or map_version_arg, pkg_floor or floor_id_arg
+    if map_version_arg and floor_id_arg:
+        return map_version_arg, floor_id_arg
+    raise ValueError("Cannot resolve map_version/floor_id from map_package_root")
 
 
 def _build_staged_actions(context, *args, **kwargs):
     bringup_share = get_package_share_directory("relnav_bringup")
     semseg_share = get_package_share_directory("trt_semseg_ros")
     reasoner_share = get_package_share_directory("dsg_reasoner_bridge")
+
+    mode = LaunchConfiguration("mode").perform(context).strip().lower()
+    if mode not in ("mapping", "localization"):
+        raise ValueError("mode must be 'mapping' or 'localization'")
+    is_loc = mode == "localization"
+    raw_session = int(LaunchConfiguration("session_id").perform(context))
+    session_id = raw_session if raw_session > 0 else time.time_ns()
+    map_package_root = LaunchConfiguration("map_package_root").perform(context).strip()
+    resolved_ver = LaunchConfiguration("map_version").perform(context).strip()
+    resolved_floor = LaunchConfiguration("floor_id").perform(context).strip()
+    if is_loc:
+        resolved_ver, resolved_floor = _resolve_localization_binding(
+            map_package_root, resolved_ver, resolved_floor
+        )
+        route_path = LaunchConfiguration("patrol_route_path").perform(context).strip()
+        if route_path:
+            route = json.loads(Path(route_path).read_text(encoding="utf-8"))
+            if (route["map_version"], route["floor_id"]) != (resolved_ver, resolved_floor):
+                raise ValueError("Patrol route does not match the localization map and floor")
+    else:
+        resolved_ver = resolved_ver or "F1_v1"
+        resolved_floor = resolved_floor or "F1"
 
     enable_rt = LaunchConfiguration("enable_realtime_affinity").perform(context).lower() == "true"
     engine_path = LaunchConfiguration("yolo_engine_path").perform(context)
@@ -52,7 +109,7 @@ def _build_staged_actions(context, *args, **kwargs):
         )
     )
 
-    if llama_server_bin and llama_model_path:
+    if not is_loc and llama_server_bin and llama_model_path:
         actions.append(
             ExecuteProcess(
                 cmd=[
@@ -93,18 +150,46 @@ def _build_staged_actions(context, *args, **kwargs):
     )
     actions.append(TimerAction(period=3.0, actions=[openvins_node]))
 
+    pgo_params = {"mode": mode, "session_id": session_id}
+    if is_loc:
+        pgo_params.update({"map_version": resolved_ver, "floor_id": resolved_floor})
     actions.append(Node(package="relnav_pgo", executable="relnav_pgo_node",
-                        prefix=prefix_ctrl, output="screen"))
+                        prefix=prefix_ctrl, parameters=[pgo_params], output="screen"))
 
-    # Stage T+6s: L2 NITROS / IntraProcess MultiThreaded ComponentContainer (SemSeg + Keyframe BoW)
-    perception_container = ComposableNodeContainer(
-        name="relnav_perception_container",
-        namespace="",
-        package="rclcpp_components",
-        executable="component_container_mt",
-        prefix=prefix_io,
-        output="screen",
-        composable_node_descriptions=[
+    raw_image_topic = LaunchConfiguration("raw_image_topic").perform(context)
+    raw_depth_topic = LaunchConfiguration("raw_depth_topic").perform(context)
+    imu_topic = LaunchConfiguration("imu_topic").perform(context)
+    bow_img = LaunchConfiguration("bow_image_topic").perform(context)
+    if bow_img == "/semantic/synced_rgb":
+        bow_img = raw_image_topic
+    if depth_topic == "/semantic/synced_depth":
+        depth_topic = raw_depth_topic
+
+    actions.append(
+        Node(
+            package="trt_semseg_ros",
+            executable="cuda_elevation_node",
+            output="screen",
+            parameters=[
+                {
+                    "base_height_m": float(LaunchConfiguration("base_height_m").perform(context)),
+                    "half_width_m": robot_radius_m,
+                    "braking_distance_m": float(
+                        LaunchConfiguration("braking_distance_m").perform(context)
+                    ),
+                }
+            ],
+            remappings=[
+                ("depth", raw_depth_topic),
+                ("camera_info", LaunchConfiguration("bow_camera_info_topic").perform(context)),
+                ("imu", imu_topic),
+            ],
+        )
+    )
+
+    perception_nodes = []
+    if not is_loc:
+        perception_nodes.append(
             ComposableNode(
                 package="trt_semseg_ros",
                 plugin="trt_semseg_ros::TrtSegComponent",
@@ -119,37 +204,55 @@ def _build_staged_actions(context, *args, **kwargs):
                         "max_sync_error_ns": 8000000,
                     }
                 ],
-            ),
-            ComposableNode(
-                package="dsg_reasoner_bridge",
-                plugin="dsg_reasoner_bridge::KeyframeBowComponent",
-                name="keyframe_bow_node",
-                parameters=[
-                    {
-                        "odom_frame_id": "odom",
-                        "base_frame_id": "base_link",
-                        "image_topic": LaunchConfiguration("bow_image_topic").perform(context),
-                        "depth_topic": depth_topic,
-                        "camera_info_topic": LaunchConfiguration("bow_camera_info_topic").perform(context),
-                        "min_keyframe_translation_m": 0.35,
-                        "min_keyframe_yaw_rad": 0.174533,
-                        "num_orb_features": 500,
-                        "vocabulary_path": vocabulary_path,
-                        "camchain_path": os.path.join(bringup_share, "config", "kalibr_camchain_imucam.yaml"),
-                        "T_base_imu_xyz_m": [0.120, 0.0, 0.250],
-                        "color_offset_from_left_m": 0.015,
-                        "hydra_config_path": hydra_config_path if start_hydra else "",
-                        "hydra_label_path": hydra_labelspace_path,
-                        "hydra_log_path": log_path,
-                    }
-                ],
-            ),
-        ],
+            )
+        )
+    perception_nodes.append(
+        ComposableNode(
+            package="dsg_reasoner_bridge",
+            plugin="dsg_reasoner_bridge::KeyframeBowComponent",
+            name="keyframe_bow_node",
+            parameters=[
+                {
+                    "mode": mode,
+                    "session_id": session_id,
+                    "map_package_root": map_package_root,
+                    "change_evidence_dir": LaunchConfiguration("change_evidence_dir").perform(context),
+                    "map_version": resolved_ver,
+                    "floor_id": resolved_floor,
+                    "odom_frame_id": "odom",
+                    "base_frame_id": "base_link",
+                    "image_topic": bow_img,
+                    "depth_topic": depth_topic,
+                    "camera_info_topic": LaunchConfiguration("bow_camera_info_topic").perform(context),
+                    "min_keyframe_translation_m": 0.35,
+                    "min_keyframe_yaw_rad": 0.174533,
+                    "num_orb_features": 500,
+                    "vocabulary_path": vocabulary_path,
+                    "camchain_path": os.path.join(bringup_share, "config", "kalibr_camchain_imucam.yaml"),
+                    "T_base_imu_xyz_m": [0.120, 0.0, 0.250],
+                    "color_offset_from_left_m": 0.015,
+                    "hydra_config_path": hydra_config_path if (start_hydra and not is_loc) else "",
+                    "hydra_label_path": hydra_labelspace_path,
+                    "hydra_log_path": log_path,
+                }
+            ],
+        )
+    )
+
+    # Stage T+6s: L2 NITROS / IntraProcess MultiThreaded ComponentContainer
+    perception_container = ComposableNodeContainer(
+        name="relnav_perception_container",
+        namespace="",
+        package="rclcpp_components",
+        executable="component_container_mt",
+        prefix=prefix_io,
+        output="screen",
+        composable_node_descriptions=perception_nodes,
     )
     actions.append(TimerAction(period=6.0, actions=[perception_container]))
 
-    # Stage T+6s: L2-B Hydra (node name 'hydra' -> topics /hydra/...), pinned to cores 2-4.
-    if start_hydra:
+    # Stage T+6s: L2-B Hydra (mapping mode only), pinned to cores 2-4.
+    if start_hydra and not is_loc:
         hydra_ros_share = get_package_share_directory("hydra_ros")
         sinks_dir = os.path.join(hydra_ros_share, "config", "sinks")
         hydra_node = Node(
@@ -225,6 +328,10 @@ def _build_staged_actions(context, *args, **kwargs):
                             "robot_radius_m": robot_radius_m,
                             "preferred_clearance_m": 0.60,
                             "clearance_penalty_weight_m": 0.25,
+                            "map_package_root": map_package_root,
+                            "patrol_route_path": LaunchConfiguration("patrol_route_path")
+                            .perform(context)
+                            .strip(),
                         }
                     ],
                 ),
@@ -243,31 +350,54 @@ def _build_staged_actions(context, *args, **kwargs):
                 ),
             ],
         ),
-        ComposableNodeContainer(
-            name="relnav_reasoner_container",
-            namespace="",
-            package="rclcpp_components",
-            executable="component_container_mt",
-            prefix=prefix_io,
-            output="screen",
-            composable_node_descriptions=[
-                ComposableNode(
-                    package="dsg_reasoner_bridge",
-                    plugin="dsg_reasoner_bridge::ReasonerBridgeNode",
-                    name="reasoner_bridge_node",
-                    parameters=[
-                        {
-                            "robot_radius_m": robot_radius_m,
-                            "query_walk_radius_m": 25.0,
-                            "near_object_dist_m": 1.5,
-                            "label_space_yaml": label_space_path,
-                            "schema_and_prompt_yaml": schema_prompt_path,
-                        }
-                    ],
-                ),
-            ],
-        ),
     ]
+    if not is_loc:
+        stage_l3_l4.append(
+            ComposableNodeContainer(
+                name="relnav_reasoner_container",
+                namespace="",
+                package="rclcpp_components",
+                executable="component_container_mt",
+                prefix=prefix_io,
+                output="screen",
+                composable_node_descriptions=[
+                    ComposableNode(
+                        package="dsg_reasoner_bridge",
+                        plugin="dsg_reasoner_bridge::ReasonerBridgeNode",
+                        name="reasoner_bridge_node",
+                        parameters=[
+                            {
+                                "robot_radius_m": robot_radius_m,
+                                "query_walk_radius_m": 25.0,
+                                "near_object_dist_m": 1.5,
+                                "label_space_yaml": label_space_path,
+                                "schema_and_prompt_yaml": schema_prompt_path,
+                            }
+                        ],
+                    ),
+                ],
+            )
+        )
+    elif LaunchConfiguration("patrol_route_path").perform(context).strip():
+        stage_l3_l4.append(
+            Node(
+                package="relnav_bringup",
+                executable="patrol.py",
+                name="relnav_patrol_node",
+                output="screen",
+                parameters=[
+                    {
+                        "route_path": LaunchConfiguration("patrol_route_path").perform(context).strip(),
+                        "run_immediately": ParameterValue(LaunchConfiguration("run_immediately"), value_type=bool),
+                        "scheduled_slot": ParameterValue(LaunchConfiguration("scheduled_slot"), value_type=str),
+                        "ledger_db_path": LaunchConfiguration("patrol_ledger_path").perform(context),
+                        "evidence_dir": LaunchConfiguration("patrol_evidence_dir").perform(context),
+                        "image_topic": raw_image_topic,
+                        "odom_topic": "/ov_msckf/odom_base",
+                    }
+                ],
+            )
+        )
     actions.append(TimerAction(period=9.0, actions=stage_l3_l4))
 
     return actions
@@ -276,6 +406,26 @@ def _build_staged_actions(context, *args, **kwargs):
 def generate_launch_description():
     return LaunchDescription(
         [
+            DeclareLaunchArgument("mode", default_value="mapping"),
+            DeclareLaunchArgument("session_id", default_value="0"),
+            DeclareLaunchArgument("map_package_root", default_value=""),
+            DeclareLaunchArgument("map_version", default_value=""),
+            DeclareLaunchArgument("floor_id", default_value=""),
+            DeclareLaunchArgument("patrol_route_path", default_value=""),
+            DeclareLaunchArgument("run_immediately", default_value="false"),
+            DeclareLaunchArgument("scheduled_slot", default_value=""),
+            DeclareLaunchArgument("change_evidence_dir", default_value=""),
+            DeclareLaunchArgument(
+                "patrol_ledger_path", default_value=".runtime/patrol/ledger/patrol.sqlite3"
+            ),
+            DeclareLaunchArgument("patrol_evidence_dir", default_value=".runtime/patrol/evidence"),
+            DeclareLaunchArgument("raw_image_topic", default_value="/camera/color/image_raw"),
+            DeclareLaunchArgument(
+                "raw_depth_topic", default_value="/camera/aligned_depth_to_color/image_raw"
+            ),
+            DeclareLaunchArgument("imu_topic", default_value="/camera/imu"),
+            DeclareLaunchArgument("base_height_m", default_value="0.319"),
+            DeclareLaunchArgument("braking_distance_m", default_value="0.95"),
             DeclareLaunchArgument(
                 "enable_realtime_affinity",
                 default_value="false",

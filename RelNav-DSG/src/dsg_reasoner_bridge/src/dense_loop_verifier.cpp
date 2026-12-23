@@ -1,6 +1,8 @@
 #include "dsg_reasoner_bridge/dense_loop_verifier.hpp"
 
 #include <Eigen/Cholesky>
+#include <bitset>
+#include <Eigen/Eigenvalues>
 #include <opencv2/imgproc.hpp>
 
 namespace dsg_reasoner_bridge {
@@ -35,6 +37,7 @@ struct Matches {
   int visible = 0, conflict = 0, overlap = 0, planes = 0;
   Matrix H = Matrix::Zero();
   Vector gradient = Vector::Zero();
+  Eigen::Matrix3d normal_cov = Eigen::Matrix3d::Zero();
   double squared_error = 0;
 };
 
@@ -80,11 +83,66 @@ Matches project(const View& target, const View& source, const Eigen::Isometry3d&
       J << n, p.cross(n);
       m.H.noalias() += J * J.transpose();
       m.gradient += J * residual;
+      m.normal_cov.noalias() += normal * normal.transpose();
       m.squared_error += residual * residual;
       ++m.planes;
     }
   }
   return m;
+}
+Eigen::Matrix3d skew_point(const Point& p) {
+  Eigen::Matrix3d S;
+  S << 0, -p.z(), p.y(), p.z(), 0, -p.x(), -p.y(), p.x(), 0;
+  return S;
+}
+
+// Both projections use T_previous_current * Exp([dt, dr]). Multiplying
+// normalized-image residuals by depth puts them in point-plane metre units.
+struct VisualInformation {
+  Matrix H = Matrix::Zero();
+  Vector gradient = Vector::Zero();
+  int count = 0;
+  std::bitset<4> previous_quadrants, current_quadrants;
+
+  void accumulate(const Point& predicted, const Point& observed,
+                  const Eigen::Matrix<double, 3, 6>& motion) {
+    Eigen::Matrix<double, 2, 3> projection;
+    projection << 1, 0, -predicted.x() / predicted.z(), 0, 1, -predicted.y() / predicted.z();
+    const Eigen::Matrix<double, 2, 6> J = projection * motion;
+    const Eigen::Vector2d residual = predicted.head<2>() -
+        predicted.z() * observed.head<2>() / observed.z();
+    H.noalias() += J.transpose() * J;
+    gradient.noalias() += J.transpose() * residual;
+  }
+
+  bool distributed(int minimum) const {
+    return count >= minimum && previous_quadrants.count() >= 3 && current_quadrants.count() >= 3;
+  }
+};
+
+VisualInformation visual_information(const std::vector<LoopCorrespondence>& matches,
+                                     const cv::Matx33d& K, const Eigen::Isometry3d& T) {
+  VisualInformation info;
+  const Eigen::Isometry3d inverse = T.inverse();
+  auto consistent = [&](const Point& projected, const Point& observed) {
+    if (!(projected.z() > 0 && observed.z() > 0)) return false;
+    const double du = K(0, 0) * (projected.x() / projected.z() - observed.x() / observed.z());
+    const double dv = K(1, 1) * (projected.y() / projected.z() - observed.y() / observed.z());
+    return du * du + dv * dv < 4.0;
+  };
+  for (const auto& m : matches) {
+    const Point a = T * m.current, b = inverse * m.previous;
+    if (!consistent(a, m.previous) || !consistent(b, m.current)) continue;
+    info.previous_quadrants.set((m.previous.x() >= 0) + 2 * (m.previous.y() >= 0));
+    info.current_quadrants.set((m.current.x() >= 0) + 2 * (m.current.y() >= 0));
+    Eigen::Matrix<double, 3, 6> J;
+    J << T.linear(), -T.linear() * skew_point(m.current);
+    info.accumulate(a, m.previous, J);
+    J << -Eigen::Matrix3d::Identity(), skew_point(b);
+    info.accumulate(b, m.current, J);
+    ++info.count;
+  }
+  return info;
 }
 }  // namespace
 
@@ -92,6 +150,16 @@ DenseLoop verify_dense_loop(const cv::Mat& previous, const cv::Mat& current,
                             const cv::Matx33d& intrinsics,
                             const Eigen::Isometry3d& previous_T_current_cam,
                             const Eigen::Isometry3d& base_T_camera) {
+  return verify_dense_loop(previous, current, intrinsics, previous_T_current_cam, base_T_camera,
+                           {}, 0);
+}
+
+DenseLoop verify_dense_loop(const cv::Mat& previous, const cv::Mat& current,
+                            const cv::Matx33d& intrinsics,
+                            const Eigen::Isometry3d& previous_T_current_cam,
+                            const Eigen::Isometry3d& base_T_camera,
+                            const std::vector<LoopCorrespondence>& inliers,
+                            int min_inliers) {
   const View a(previous, intrinsics), b(current, intrinsics);
   auto T = previous_T_current_cam;
   DenseLoop result;
@@ -105,20 +173,44 @@ DenseLoop verify_dense_loop(const cv::Mat& previous, const cv::Mat& current,
     return result.overlap > 0.40 && result.occlusion < 0.03;
   };
   auto m = project(a, b, T, true);
-  if (!check(m)) return result;
+  auto linearize = [&]() {
+    if (!check(m) || !m.planes) return false;
+    result.rmse_m = std::sqrt(m.squared_error / m.planes);
+    const Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> normal(m.normal_cov / m.planes);
+    if (normal.info() != Eigen::Success) return false;
+    result.min_normal_eigenvalue = normal.eigenvalues()[0];
+    if (result.min_normal_eigenvalue >= 0.03 && !result.used_visual_information) return true;
+    if (result.overlap < 0.85 || result.occlusion >= 0.01 || result.rmse_m >= 0.02) return false;
+    const auto visual = visual_information(inliers, intrinsics, T);
+    result.bilateral_inliers = visual.count;
+    if (!visual.distributed(min_inliers)) return false;
+    // Equal weight per modality after averaging the two image directions.
+    const double scale = double(m.planes) / (2.0 * visual.count);
+    m.H += scale * visual.H;
+    m.gradient += scale * visual.gradient;
+    // Normalize each tangent axis to remove length/angle unit dependence.
+    if (m.H.diagonal().minCoeff() <= 0.0) return false;
+    const Vector units = m.H.diagonal().cwiseSqrt().cwiseInverse();
+    const Matrix joint = units.asDiagonal() * m.H * units.asDiagonal();
+    const Eigen::SelfAdjointEigenSolver<Matrix> spectrum(joint, Eigen::EigenvaluesOnly);
+    if (spectrum.info() != Eigen::Success || spectrum.eigenvalues()[0] < 0.01) return false;
+    result.used_visual_information = true;
+    return true;
+  };
   for (int i = 0; i < 8; ++i) {
+    if (!linearize()) return result;
     const Eigen::LLT<Matrix> chol(m.H);
-    if (chol.info() != Eigen::Success) return result;  // Unobservable point-to-plane directions
+    if (chol.info() != Eigen::Success) return result;
     const Vector step = chol.solve(-m.gradient);
     if (step.isZero()) break;
     T.translate(step.head<3>());
     T.rotate(Eigen::AngleAxisd(step.tail<3>().norm(), step.tail<3>().normalized()));
     m = project(a, b, T, true);
   }
-  if (!m.planes || !check(m)) return result;
-  result.rmse_m = std::sqrt(m.squared_error / m.planes);
+  m = project(a, b, T, true);
+  if (!linearize() || result.rmse_m >= 0.04) return result;
   const Eigen::LLT<Matrix> chol(m.H);
-  if (result.rmse_m >= 0.04 || chol.info() != Eigen::Success) return result;
+  if (chol.info() != Eigen::Success) return result;
   const auto t = base_T_camera.translation();
   Eigen::Matrix3d skew;
   skew << 0, -t.z(), t.y(), t.z(), 0, -t.x(), -t.y(), t.x(), 0;

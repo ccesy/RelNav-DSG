@@ -18,6 +18,12 @@ namespace dsg_reasoner_bridge {
 using Graph = spark_dsg::DynamicSceneGraph;
 using Trajectory = std::vector<Eigen::Isometry3d>;
 
+Eigen::Isometry3d interpolate_mapping_pose(const CompressedKeyframe& prev,
+                                          const CompressedKeyframe& next,
+                                          const Eigen::Isometry3d& prev_pose,
+                                          const Eigen::Isometry3d& next_pose,
+                                          const CompressedKeyframe& sample);
+
 class GlobalTsdfDsgRebuilder {
  public:
   GlobalTsdfDsgRebuilder(const std::string& config_path, const std::string& label_path,

@@ -5,7 +5,7 @@ find_package(ament_cmake REQUIRED)
 find_package(GTSAM REQUIRED)
 find_package(kimera_rpgo REQUIRED)
 set(ros_dependencies rclcpp rclcpp_components message_filters geometry_msgs
-    std_msgs tf2_ros tf2_eigen pose_graph_tools_msgs relnav_msgs)
+    nav_msgs std_msgs tf2_ros tf2_eigen pose_graph_tools_msgs relnav_msgs)
 foreach(dep IN LISTS ros_dependencies)
   find_package(${dep} REQUIRED)
 endforeach()

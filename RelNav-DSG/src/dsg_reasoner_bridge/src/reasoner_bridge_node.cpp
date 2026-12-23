@@ -23,6 +23,7 @@
 
 #include <hydra_msgs/msg/dsg_update.hpp>
 #include <relnav_msgs/msg/execution_status.hpp>
+#include <relnav_msgs/msg/localization_status.hpp>
 #include <relnav_msgs/msg/semantic_goal_constraint.hpp>
 
 #include "dsg_reasoner_bridge/free_space_goal_projector.hpp"
@@ -72,7 +73,7 @@ class ReasonerBridgeNode final : public rclcpp::Node {
         rclcpp::CallbackGroupType::MutuallyExclusive);
 
     pub_goal_ = this->create_publisher<relnav_msgs::msg::SemanticGoalConstraint>(
-        "/relnav/goal_constraint", rclcpp::QoS(1).reliable().transient_local());
+        "/relnav/goal_constraint", rclcpp::QoS(1).reliable().durability_volatile());
     pub_status_ = this->create_publisher<relnav_msgs::msg::ExecutionStatus>(
         "/relnav/execution_status", rclcpp::QoS(5).reliable());
 
@@ -80,7 +81,7 @@ class ReasonerBridgeNode final : public rclcpp::Node {
     dsg_opts.callback_group = dsg_cb_group_;
     sub_dsg_ = this->create_subscription<hydra_msgs::msg::DsgUpdate>(
         this->declare_parameter<std::string>("dsg_topic", "/hydra/backend/dsg"),
-        rclcpp::QoS(5).reliable(),
+        rclcpp::QoS(1).reliable().transient_local(),
         [this](hydra_msgs::msg::DsgUpdate::ConstSharedPtr msg) {
           this->on_dsg_update(msg);
         },
@@ -88,6 +89,18 @@ class ReasonerBridgeNode final : public rclcpp::Node {
 
     rclcpp::SubscriptionOptions ev_opts;
     ev_opts.callback_group = event_cb_group_;
+    sub_localization_ = create_subscription<Localization>(
+        "/relnav/localization_status", rclcpp::QoS(1).reliable().durability_volatile(),
+        [this](Localization::ConstSharedPtr msg) {
+          if (msg->session_id < localization_.session_id) return;
+          if (msg->session_id != localization_.session_id || msg->map_version != localization_.map_version ||
+              msg->floor_id != localization_.floor_id || !msg->valid) {
+            std::lock_guard<std::mutex> lock(instruction_mutex_);
+            active_instruction_.clear();
+            active_request_id_ = 0;
+          }
+          localization_ = *msg;
+        }, ev_opts);
     sub_instruction_ = this->create_subscription<std_msgs::msg::String>(
         "/relnav/instruction",
         rclcpp::QoS(5).reliable(),
@@ -120,7 +133,9 @@ class ReasonerBridgeNode final : public rclcpp::Node {
   }
 
  private:
+  using Localization = relnav_msgs::msg::LocalizationStatus;
   struct ReasoningTaskSnapshot {
+    Localization localization;
     uint64_t request_id{0};
     std::string instruction_text;
     std::shared_ptr<const spark_dsg::DynamicSceneGraph> dsg_snapshot;
@@ -207,11 +222,12 @@ class ReasonerBridgeNode final : public rclcpp::Node {
   // Events 2 & 3: Exploration subgoal reached OR topological edge blocked requiring disambiguation
   void on_execution_status(
       const relnav_msgs::msg::ExecutionStatus::ConstSharedPtr& msg) {
-    if (!msg) {
-      return;
-    }
+    if (msg->session_id != localization_.session_id || msg->map_version != localization_.map_version) return;
 
-    if (msg->status == relnav_msgs::msg::ExecutionStatus::STATUS_GOAL_REACHED ||
+    using Status = relnav_msgs::msg::ExecutionStatus;
+    if (msg->status == Status::STATUS_TIMEOUT || msg->status == Status::STATUS_REJECTED ||
+        msg->status == Status::STATUS_LOCALIZATION_LOST || msg->status == Status::STATUS_TERRAIN_HAZARD ||
+        msg->status == relnav_msgs::msg::ExecutionStatus::STATUS_GOAL_REACHED ||
         msg->status == relnav_msgs::msg::ExecutionStatus::STATUS_IDLE ||
         msg->status == relnav_msgs::msg::ExecutionStatus::STATUS_SYSTEM_FAULT) {
       std::lock_guard<std::mutex> lock(instruction_mutex_);
@@ -248,7 +264,7 @@ class ReasonerBridgeNode final : public rclcpp::Node {
       snap = dsg_snapshot_;
     }
     if (!snap) {
-      publish_fault_status(req_id, "Cannot trigger L3 reasoning: DSG snapshot empty.");
+      publish_fault_status(req_id, localization_, "Cannot trigger L3 reasoning: DSG snapshot empty.");
       return;
     }
 
@@ -259,13 +275,14 @@ class ReasonerBridgeNode final : public rclcpp::Node {
           map_frame_id_, base_frame_id_, tf2::TimePointZero);
       T_map_base_snap = tf2::transformToEigen(tf_msg);
     } catch (const tf2::TransformException& ex) {
-      publish_fault_status(req_id,
+      publish_fault_status(req_id, localization_,
                            std::string("Cannot trigger L3 reasoning: TF T_map_base failed: ") +
                                ex.what());
       return;
     }
 
     ReasoningTaskSnapshot task;
+    task.localization = localization_;
     task.request_id = req_id;
     task.instruction_text = instruction_text;
     task.dsg_snapshot = std::move(snap);
@@ -279,13 +296,15 @@ class ReasonerBridgeNode final : public rclcpp::Node {
     queue_cv_.notify_one();
   }
 
-  void publish_fault_status(uint64_t req_id, const std::string& detail) {
+  void publish_fault_status(uint64_t req_id, const Localization& source, const std::string& detail) {
     RCLCPP_ERROR(this->get_logger(), "[Request %lu] %s",
                  static_cast<unsigned long>(req_id), detail.c_str());
     relnav_msgs::msg::ExecutionStatus st;
     st.header.stamp = this->now();
     st.header.frame_id = map_frame_id_;
     st.request_id = req_id;
+    st.session_id = source.session_id;
+    st.map_version = source.map_version;
     st.status = relnav_msgs::msg::ExecutionStatus::STATUS_SYSTEM_FAULT;
     st.current_nearest_place_id = 0ULL;
     st.detail = detail;
@@ -326,7 +345,7 @@ class ReasonerBridgeNode final : public rclcpp::Node {
 
         if (!projected.success) {
           // Fail-Fast: refuse to emit (0,0,0) or unsafe collision goal
-          publish_fault_status(task.request_id,
+          publish_fault_status(task.request_id, task.localization,
                                "FreeSpaceGoalProjector failed: " + projected.error_message);
           continue;
         }
@@ -343,7 +362,7 @@ class ReasonerBridgeNode final : public rclcpp::Node {
                 last_projected_position_->isApprox(projected.T_map_goal.translation())) {
               active_instruction_.clear();
               publish_fault_status(
-                  task.request_id,
+                  task.request_id, task.localization,
                   "Target Place remains physically blocked with no alternative candidate.");
               continue;
             }
@@ -356,6 +375,9 @@ class ReasonerBridgeNode final : public rclcpp::Node {
         goal_msg.header.frame_id = map_frame_id_;
         goal_msg.action_type = static_cast<uint8_t>(projected.action_type);
         goal_msg.request_id = task.request_id;
+        goal_msg.session_id = task.localization.session_id;
+        goal_msg.map_version = task.localization.map_version;
+        goal_msg.floor_id = task.localization.floor_id;
         goal_msg.target_place_id = projected.target_place_id;
         goal_msg.anchor_object_ids = projected.anchor_object_ids;
         goal_msg.goal_pose_map = tf2::toMsg(projected.T_map_goal);
@@ -367,7 +389,7 @@ class ReasonerBridgeNode final : public rclcpp::Node {
                     goal_msg.reason_summary.c_str());
         pub_goal_->publish(goal_msg);
       } catch (const std::exception& ex) {
-        publish_fault_status(task.request_id,
+        publish_fault_status(task.request_id, task.localization,
                              std::string("L3 async reasoning failed: ") + ex.what());
       }
     }
@@ -386,7 +408,9 @@ class ReasonerBridgeNode final : public rclcpp::Node {
   mutable std::shared_mutex snapshot_mutex_;
   std::shared_ptr<const spark_dsg::DynamicSceneGraph> dsg_snapshot_;
 
-  std::atomic<uint64_t> request_counter_{0};
+  Localization localization_;
+  rclcpp::Subscription<Localization>::SharedPtr sub_localization_;
+  std::atomic<uint64_t> request_counter_{static_cast<uint64_t>(rclcpp::Clock(RCL_SYSTEM_TIME).now().nanoseconds())};
   std::mutex instruction_mutex_;
   std::string active_instruction_;
   uint64_t active_request_id_{0};

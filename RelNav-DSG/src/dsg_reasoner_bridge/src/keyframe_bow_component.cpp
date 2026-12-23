@@ -1,8 +1,14 @@
+#include "observation_day.hpp"
 #include "dsg_reasoner_bridge/dense_loop_verifier.hpp"
 #include "dsg_reasoner_bridge/keyframe_store.hpp"
 #include "dsg_reasoner_bridge/map_corrector.hpp"
+#include "dsg_reasoner_bridge/map_localizer.hpp"
+#include "dsg_reasoner_bridge/map_package.hpp"
 #include "dsg_reasoner_bridge/odom_covariance_adapter.hpp"
 #include <relnav_msgs/msg/keyframe_info.hpp>
+#include <relnav_msgs/msg/localization_status.hpp>
+#include <spark_dsg/serialization/graph_binary_serialization.h>
+#include <opencv2/dnn.hpp>
 #include <cv_bridge/cv_bridge.h>
 #include <yaml-cpp/yaml.h>
 #include <tf2/exceptions.h>
@@ -16,7 +22,11 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <deque>
+#include <map>
 #include <limits>
+#include <fstream>
+#include <nlohmann/json.hpp>
 #include <opencv2/core.hpp>
 #include <opencv2/calib3d.hpp>
 #include <opencv2/features2d.hpp>
@@ -32,7 +42,7 @@
 #include <sensor_msgs/msg/camera_info.hpp>
 #include <message_filters/subscriber.h>
 #include <message_filters/synchronizer.h>
-#include <message_filters/sync_policies/exact_time.h>
+#include <message_filters/sync_policies/approximate_time.h>
 #include <string>
 #include <stdexcept>
 #include <vector>
@@ -80,11 +90,92 @@ class KeyframeBowComponent final : public rclcpp::Node {
     RCLCPP_INFO(this->get_logger(), "Loaded %u trained ORB visual words", vocabulary_.size());
 
     orb_ = cv::ORB::create(std::max(50, num_orb_features));
+    num_orb_features_ = std::max(50, num_orb_features);
+
+    const auto mode = declare_parameter<std::string>("mode", "mapping");
+    if (mode != "mapping" && mode != "localization") {
+      throw std::invalid_argument("KeyframeBowComponent mode must be 'mapping' or 'localization'");
+    }
+    localization_mode_ = (mode == "localization");
+    session_id_ = static_cast<uint64_t>(
+        declare_parameter<int64_t>("session_id", rclcpp::Clock(RCL_SYSTEM_TIME).now().nanoseconds()));
+    map_package_root_ = declare_parameter<std::string>("map_package_root", "");
+    save_map_version_ = declare_parameter<std::string>("map_version", "F1_v1");
+    save_floor_id_ = declare_parameter<std::string>("floor_id", "F1");
+    mapping_intermediate_rate_hz_ =
+        std::max(0.5, declare_parameter<double>("mapping_intermediate_rate_hz", 10.0));
+    localization_rate_hz_ =
+        std::max(0.5, declare_parameter<double>("localization_rate_hz", 4.0));
+    const auto global_onnx = declare_parameter<std::string>("global_descriptor_onnx_path", "");
+    if (!global_onnx.empty()) {
+      global_desc_net_ = cv::dnn::readNetFromONNX(global_onnx);
+      has_global_net_ = !global_desc_net_.empty();
+    }
 
     max_speed_mps_ = declare_parameter("max_valid_speed_mps", 1.8);
     odometry_ = create_subscription<nav_msgs::msg::Odometry>(
-        "/ov_msckf/odom_base", rclcpp::SensorDataQoS().keep_last(256),
-        [this](nav_msgs::msg::Odometry::ConstSharedPtr msg) { if (!degraded_) covariance_.push(*msg); });
+        "/ov_msckf/odom_base", rclcpp::QoS(kOdometryQueue).reliability(
+            image_qos("/ov_msckf/odom_base").reliability),
+        [this](nav_msgs::msg::Odometry::ConstSharedPtr msg) {
+          if (degraded_) return;
+          covariance_.push(*msg);
+          if (localization_mode_ || rgbd_sync_) {
+            const auto ns = rclcpp::Time(msg->header.stamp).nanoseconds();
+            latest_odometry_ns_ = std::max(latest_odometry_ns_, ns);
+            if (msg->header.frame_id == odom_frame_id_ && msg->child_frame_id == base_frame_id_) {
+              tf2::fromMsg(msg->pose.pose, exposure_poses_[ns]);
+              if (exposure_poses_.size() > kOdometryQueue) exposure_poses_.erase(exposure_poses_.begin());
+            }
+            if (!localization_mode_) drain_rgbd();
+          }
+        });
+
+    if (localization_mode_) {
+      change_evidence_dir_ = declare_parameter<std::string>("change_evidence_dir", "");
+      const auto depth_topic = this->declare_parameter<std::string>("depth_topic", "");
+      const auto info_topic = this->declare_parameter<std::string>("camera_info_topic", "");
+      if (depth_topic.empty() || info_topic.empty() || map_package_root_.empty()) {
+        throw std::invalid_argument(
+            "localization mode requires image_topic, depth_topic, camera_info_topic and map_package_root");
+      }
+      const std::filesystem::path pkg_path(map_package_root_);
+      MapPackageData pkg = std::filesystem::exists(pkg_path / "manifest.json")
+                               ? load_map_package_dir(pkg_path)
+                               : load_active_map_package(pkg_path);
+      if (pkg.calibration.vocabulary_size != 0 &&
+          pkg.calibration.vocabulary_size != vocabulary_.size()) {
+        throw std::runtime_error("Loaded MapPackage vocabulary_size does not match DBoW2 vocabulary");
+      }
+      rclcpp::PublisherOptions dsg_options;
+      dsg_options.use_intra_process_comm = rclcpp::IntraProcessSetting::Disable;
+      static_dsg_pub_ = create_publisher<hydra_msgs::msg::DsgUpdate>(
+          "/hydra/backend/dsg", rclcpp::QoS(1).reliable().transient_local(), dsg_options);
+      if (pkg.dsg) {
+        hydra_msgs::msg::DsgUpdate dsg_msg;
+        dsg_msg.header.stamp = now();
+        dsg_msg.header.frame_id = "map";
+        dsg_msg.full_update = true;
+        spark_dsg::io::binary::writeGraph(*pkg.dsg, dsg_msg.layer_contents, true);
+        static_dsg_pub_->publish(dsg_msg);
+      }
+      localizer_ = std::make_unique<MapLocalizer>(std::move(pkg));
+      localizer_->reset_session(session_id_);
+      pub_alignment_ = create_publisher<relnav_msgs::msg::LocalizationStatus>(
+          "/relnav/map_alignment", rclcpp::QoS(1).reliable().durability_volatile());
+      sub_info_ = this->create_subscription<sensor_msgs::msg::CameraInfo>(
+          info_topic, rclcpp::SensorDataQoS(),
+          [this](sensor_msgs::msg::CameraInfo::ConstSharedPtr info) { camera_info_ = *info; });
+      rgb_filter_.subscribe(this, image_topic, image_qos(image_topic));
+      depth_filter_.subscribe(this, depth_topic, image_qos(depth_topic));
+      LocRgbdPolicy policy(10);
+      policy.setMaxIntervalDuration(rclcpp::Duration::from_seconds(0.008));
+      loc_rgbd_sync_ = std::make_shared<message_filters::Synchronizer<LocRgbdPolicy>>(
+          std::move(policy), rgb_filter_, depth_filter_);
+      loc_rgbd_sync_->registerCallback(std::bind(&KeyframeBowComponent::on_localization_rgbd, this,
+                                                 std::placeholders::_1, std::placeholders::_2));
+      return;
+    }
+
     pub_info_ = create_publisher<relnav_msgs::msg::KeyframeInfo>("/relnav/pgo/keyframe_info", 100);
     const std::string bow_topic =
         this->declare_parameter<std::string>("bow_topic", "/hydra/bow_vectors");
@@ -95,8 +186,7 @@ class KeyframeBowComponent final : public rclcpp::Node {
     pub_pose_graph_ = this->create_publisher<pose_graph_tools_msgs::msg::PoseGraph>(
         pose_graph_topic, rclcpp::QoS(1000).reliable());
 
-    // RGB-D verification consumes the aligned, timestamp-preserving pair already
-    // published for Hydra. The mono/NITROS BoW input remains available without depth.
+    // Raw image geometry is independent of the segmentation worker.
     const auto depth_topic = this->declare_parameter<std::string>("depth_topic", "");
     if (!depth_topic.empty()) {
       const auto info_topic = this->declare_parameter<std::string>("camera_info_topic", "");
@@ -115,14 +205,38 @@ class KeyframeBowComponent final : public rclcpp::Node {
           [this](sensor_msgs::msg::CameraInfo::ConstSharedPtr info) { camera_info_ = *info; });
       map_corrector_ = std::make_unique<MapCorrector>(*this, store_, camera_info_, base_T_camera_, degraded_);
       online_labels_ = create_publisher<Image>("/relnav/online/label_image", 5);
-      rgb_filter_.subscribe(this, image_topic, rmw_qos_profile_sensor_data);
-      depth_filter_.subscribe(this, depth_topic, rmw_qos_profile_sensor_data);
-      label_filter_.subscribe(this, "/semantic/label_image", rmw_qos_profile_sensor_data);
-      rgbd_sync_ = std::make_shared<message_filters::Synchronizer<RgbdSync>>(
-          RgbdSync(5), rgb_filter_, depth_filter_, label_filter_);
+      rgb_filter_.subscribe(this, image_topic, image_qos(image_topic));
+      depth_filter_.subscribe(this, depth_topic, image_qos(depth_topic));
+      LocRgbdPolicy policy(kOdometryQueue);
+      policy.setMaxIntervalDuration(rclcpp::Duration::from_seconds(0.008));
+      rgbd_sync_ = std::make_shared<message_filters::Synchronizer<LocRgbdPolicy>>(
+          std::move(policy), rgb_filter_, depth_filter_);
       rgbd_sync_->registerCallback(std::bind(&KeyframeBowComponent::on_rgbd, this,
-                                            std::placeholders::_1, std::placeholders::_2,
-                                            std::placeholders::_3));
+                                             std::placeholders::_1, std::placeholders::_2));
+      labels_ = create_subscription<Image>("/semantic/label_image", rclcpp::SensorDataQoS(),
+          [this](Image::ConstSharedPtr label) {
+            if (degraded_) return;
+            const int64_t stamp = rclcpp::Time(label->header.stamp).nanoseconds();
+            if (stamp <= processed_ns_) {
+              apply_label(stamp, label);
+            } else {
+              early_labels_[stamp] = label;
+              if (early_labels_.size() > kImageQueue) early_labels_.erase(early_labels_.begin());
+            }
+          });
+      publish_pkg_srv_ = create_service<std_srvs::srv::Trigger>(
+          "/relnav/publish_map_package",
+          [this](const std::shared_ptr<std_srvs::srv::Trigger::Request>,
+                 std::shared_ptr<std_srvs::srv::Trigger::Response> resp) {
+            try {
+              const auto dir = export_current_map_package();
+              resp->success = true;
+              resp->message = dir.string();
+            } catch (const std::exception& ex) {
+              resp->success = false;
+              resp->message = ex.what();
+            }
+          });
       return;
     }
 
@@ -166,17 +280,257 @@ class KeyframeBowComponent final : public rclcpp::Node {
 
  private:
   using Image = sensor_msgs::msg::Image;
-  using RgbdSync = message_filters::sync_policies::ExactTime<Image, Image, Image>;
+  using LocRgbdPolicy = message_filters::sync_policies::ApproximateTime<Image, Image>;
+
+  rmw_qos_profile_t image_qos(const std::string& topic) const {
+    auto qos = rmw_qos_profile_sensor_data;
+    const auto publishers = get_publishers_info_by_topic(topic);
+    // Reliable replay publishers can retransmit missing fragments of a large
+    // RGB-D sample. Keep compatibility with best-effort camera drivers.
+    if (!publishers.empty() && std::all_of(publishers.begin(), publishers.end(), [](const auto& p) {
+          return p.qos_profile().reliability() == rclcpp::ReliabilityPolicy::Reliable;
+        })) {
+      qos.reliability = RMW_QOS_POLICY_RELIABILITY_RELIABLE;
+    }
+    qos.depth = localization_mode_ ? kImageQueue : kOdometryQueue;
+    RCLCPP_INFO(get_logger(), "RGB-D topic %s reliable=%d", topic.c_str(),
+                qos.reliability == RMW_QOS_POLICY_RELIABILITY_RELIABLE);
+    return qos;
+  }
 
   struct VisualKeyframe {
     uint64_t key;
+    int64_t stamp_ns;
     double time_s;
     double cumulative_dist_m;
     double cumulative_yaw_rad;
     DBoW2::BowVector words;
     cv::Mat descriptors;
     std::vector<cv::Point3f> points;
+    std::vector<float> global_descriptor;
   };
+
+  std::vector<float> extract_global_descriptor(const cv::Mat& rgb) {
+    if (!has_global_net_) return spatial_gradient_descriptor(rgb);
+    cv::Mat blob = cv::dnn::blobFromImage(rgb, 1.0 / 255.0, cv::Size(320, 240),
+                                          cv::Scalar(0.485, 0.456, 0.406), false, false);
+    global_desc_net_.setInput(blob);
+    cv::Mat out = global_desc_net_.forward();
+    cv::Mat flat = out.reshape(1, 1);
+    cv::Mat f32;
+    flat.convertTo(f32, CV_32F);
+    std::vector<float> vec(f32.begin<float>(), f32.end<float>());
+    double norm_sq = 0.0;
+    for (float v : vec) norm_sq += static_cast<double>(v) * v;
+    if (norm_sq > 1e-12) {
+      const float inv = static_cast<float>(1.0 / std::sqrt(norm_sq));
+      for (float& v : vec) v *= inv;
+    }
+    return vec;
+  }
+
+  std::filesystem::path export_current_map_package() {
+    if (!map_corrector_ || map_package_root_.empty()) {
+      throw std::runtime_error("map_package_root is empty or MapCorrector unavailable");
+    }
+    Trajectory poses;
+    spark_dsg::DynamicSceneGraph::Ptr dsg;
+    if (!map_corrector_->latestSnapshot(poses, dsg)) {
+      throw std::runtime_error("No reconstructed DSG snapshot available yet");
+    }
+    const auto& stored = store_.frames();
+    if (poses.size() > stored.size() || poses.size() > visual_keyframes_.size()) {
+      throw std::runtime_error("Visual keyframe index is out of sync with MapCorrector trajectory");
+    }
+    MapPackageData pkg;
+    pkg.map_version = save_map_version_;
+    pkg.floor_id = save_floor_id_;
+    pkg.calibration.width = camera_info_.width;
+    pkg.calibration.height = camera_info_.height;
+    std::copy(camera_info_.k.begin(), camera_info_.k.end(), pkg.calibration.K.begin());
+    pkg.calibration.T_base_camera = base_T_camera_;
+    pkg.calibration.vocabulary_size = vocabulary_.size();
+    pkg.calibration.num_orb_features = num_orb_features_;
+    pkg.dsg = std::move(dsg);
+    pkg.keyframes.reserve(poses.size());
+    for (size_t k = 0; k < poses.size(); ++k) {
+      const auto& vkf = visual_keyframes_[k];
+      if (vkf.key != k || vkf.stamp_ns != stored[k]->stamp_ns) {
+        throw std::runtime_error("Keyframe stamp/ID mismatch during MapPackage export");
+      }
+      MapKeyframeRecord rec;
+      rec.keyframe_id = vkf.key;
+      rec.stamp_ns = vkf.stamp_ns;
+      rec.T_map_base = poses[k];
+      rec.orb_descriptors = vkf.descriptors.clone();
+      rec.camera_points = vkf.points;
+      rec.bow_words = vkf.words;
+      rec.global_descriptor = vkf.global_descriptor;
+      rec.depth_lowres_m = stored[k]->depth_m();
+      pkg.keyframes.push_back(std::move(rec));
+    }
+    RCLCPP_INFO(get_logger(), "Mapping exposures=%zu posed=%zu keyframes=%zu",
+                mapping_exposures_, posed_exposures_, pkg.keyframes.size());
+    return publish_map_package(map_package_root_, pkg);
+  }
+
+  void on_localization_rgbd(const Image::ConstSharedPtr& rgb,
+                            const Image::ConstSharedPtr& depth) {
+    if (!localizer_ || camera_info_.k[0] == 0.0) return;
+    if (rgb->width != depth->width || rgb->height != depth->height ||
+        (rgb->encoding != "rgb8" && rgb->encoding != "bgr8")) {
+      return;
+    }
+    const rclcpp::Time stamp(rgb->header.stamp);
+    const int64_t time_ns = stamp.nanoseconds();
+    const double min_period_s = 1.0 / localization_rate_hz_;
+    if (last_loc_query_ns_ > 0 && (time_ns - last_loc_query_ns_) * 1e-9 < min_period_s) {
+      return;
+    }
+
+    // [P1-8b] Verify live camera resolution, intrinsics K, and base->camera extrinsics match MapPackage.
+    const auto& cal = localizer_->map_package().calibration;
+    bool calib_ok = (camera_info_.width == cal.width && camera_info_.height == cal.height);
+    if (calib_ok) {
+      for (size_t i = 0; i < 9; ++i) {
+        if (std::abs(camera_info_.k[i] - cal.K[i]) > 1.5) {
+          calib_ok = false;
+          break;
+        }
+      }
+    }
+    if (calib_ok && !rgb->header.frame_id.empty()) {
+      try {
+        const auto ext_tf = tf_buffer_.lookupTransform(
+            base_frame_id_, rgb->header.frame_id, tf2::TimePointZero);
+        const Eigen::Isometry3d live_ext = tf2::transformToEigen(ext_tf);
+        const Eigen::Isometry3d diff = cal.T_base_camera.inverse() * live_ext;
+        if (diff.translation().norm() > 0.03 ||
+            Eigen::AngleAxisd(diff.linear()).angle() > 0.05) {
+          calib_ok = false;
+        }
+      } catch (const tf2::TransformException&) {
+        // Extrinsic TF not yet in buffer; intrinsics already checked.
+      }
+    }
+    if (!calib_ok) {
+      last_loc_query_ns_ = time_ns;
+      relnav_msgs::msg::LocalizationStatus msg;
+      msg.header.stamp = rgb->header.stamp;
+      msg.header.frame_id = "map";
+      msg.last_alignment_stamp = rgb->header.stamp;
+      msg.session_id = session_id_;
+      msg.map_version = localizer_->map_package().map_version;
+      msg.floor_id = localizer_->map_package().floor_id;
+      msg.valid = false;
+      msg.state = relnav_msgs::msg::LocalizationStatus::STATE_UNINITIALIZED;
+      msg.reason = "Live camera intrinsics/extrinsics mismatch MapPackage calibration";
+      pub_alignment_->publish(msg);
+      return;
+    }
+
+    Eigen::Isometry3d T_odom_base = Eigen::Isometry3d::Identity();
+    try {
+      const auto tf_msg = tf_buffer_.lookupTransform(
+          odom_frame_id_, base_frame_id_, stamp,
+          rclcpp::Duration::from_seconds(tf_lookup_timeout_s_));
+      T_odom_base = tf2::transformToEigen(tf_msg);
+    } catch (const tf2::TransformException&) {
+      return;
+    }
+    const int64_t previous_query_ns = last_loc_query_ns_;
+    last_loc_query_ns_ = time_ns;
+    const auto color = cv_bridge::toCvShare(rgb, "rgb8");
+    const auto raw_depth = cv_bridge::toCvShare(depth);
+    cv::Mat gray, meters;
+    cv::cvtColor(color->image, gray, cv::COLOR_RGB2GRAY);
+    if (depth->encoding == "32FC1") meters = raw_depth->image;
+    else if (depth->encoding == "16UC1") raw_depth->image.convertTo(meters, CV_32F, 0.001);
+    else return;
+
+    bool jump = false;
+    covariance_.discardBefore(time_ns);
+    LocalizerQueryFrame q;
+    q.stamp_ns = time_ns;
+    q.session_id = session_id_;
+    q.T_odom_base = T_odom_base;
+    for (auto it = exposure_poses_.upper_bound(previous_query_ns);
+         it != exposure_poses_.end() && it->first < time_ns; ++it) {
+      q.intermediate_odom_positions.push_back(it->second.translation());
+    }
+    exposure_poses_.erase(exposure_poses_.begin(), exposure_poses_.upper_bound(time_ns));
+    orb_->detectAndCompute(gray, cv::noArray(), q.keypoints, q.orb_descriptors);
+    std::vector<cv::Mat> feats;
+    feats.reserve(q.orb_descriptors.rows);
+    for (int r = 0; r < q.orb_descriptors.rows; ++r) feats.push_back(q.orb_descriptors.row(r));
+    vocabulary_.transform(feats, q.bow_words);
+    q.global_descriptor = extract_global_descriptor(color->image);
+    q.depth_full_or_lowres_m = meters;
+    (void)covariance_.advance(time_ns, T_odom_base, q.orb_descriptors.rows, max_speed_mps_, jump);
+    double step_m = 0.0;
+    if (has_prev_loc_odom_) {
+      step_m = (prev_loc_odom_.inverse() * T_odom_base).translation().norm();
+    }
+    prev_loc_odom_ = T_odom_base;
+    has_prev_loc_odom_ = true;
+    if (jump) {
+      ++consecutive_jumps_;
+      if (step_m >= 2.5 || consecutive_jumps_ >= 3) degraded_ = true;
+    } else if (step_m >= 2.5) {
+      degraded_ = true;
+    } else {
+      consecutive_jumps_ = 0;
+    }
+    q.vio_degraded = degraded_;
+
+    const auto dec = localizer_->observe(q);
+    if (!dec.publish_alignment) {
+      return;
+    }
+    relnav_msgs::msg::LocalizationStatus msg;
+    msg.header.stamp = rgb->header.stamp;
+    msg.header.frame_id = "map";
+    msg.last_alignment_stamp = rclcpp::Time(dec.last_alignment_stamp_ns);
+    msg.session_id = dec.session_id;
+    msg.map_version = dec.map_version;
+    msg.floor_id = dec.floor_id;
+    msg.valid = dec.valid;
+    msg.state = static_cast<uint8_t>(dec.state);
+    msg.joint_coverage = static_cast<float>(dec.joint_coverage);
+    msg.xy_uncertainty_m = static_cast<float>(dec.xy_uncertainty_m);
+    msg.reason = dec.reason;
+    msg.t_map_odom = tf2::eigenToTransform(dec.T_map_odom).transform;
+    pub_alignment_->publish(msg);
+    if (!change_evidence_dir_.empty() && dec.valid && dec.state == RelocState::TRACKING) {
+      save_change_evidence(q, dec, color->image);
+    }
+  }
+
+  void save_change_evidence(const LocalizerQueryFrame& query, const LocalizerDecision& decision,
+                            const cv::Mat& rgb) {
+    namespace fs = std::filesystem;
+    const auto directory = fs::path(change_evidence_dir_) / std::to_string(session_id_);
+    fs::create_directories(directory);
+    const auto base = (directory / std::to_string(query.stamp_ns)).string();
+    // Raw RGB-D localization has no segmentation. Hydra label 0 is unknown.
+    KeyframeStore observation;
+    observation.insert(query.stamp_ns, query.T_odom_base, rgb, query.depth_full_or_lowres_m,
+                       cv::Mat::zeros(rgb.size(), CV_16UC1));
+    const Eigen::Isometry3d pose = decision.T_map_odom * query.T_odom_base;
+    std::array<double, 12> transform;
+    for (int i = 0; i < 12; ++i) transform[i] = pose.matrix()(i / 4, i % 4);
+    const nlohmann::json meta = {{"day", observation_day_utc(query.stamp_ns)}, {"session_id", session_id_},
+        {"map_version", decision.map_version}, {"floor_id", decision.floor_id},
+        {"stamp_ns", query.stamp_ns}, {"T_map_base", transform},
+        {"global_descriptor", query.global_descriptor}};
+    observation.frames().front()->write(base + ".cbor");
+    std::ofstream out;
+    out.exceptions(std::ios::badbit | std::ios::failbit);
+    out.open(base + ".json.partial");
+    out << meta;
+    out.close();
+    fs::rename(base + ".json.partial", base + ".json");
+  }
 
   void check_extrinsics() {
     if (camchain_path_.empty()) return;
@@ -194,29 +548,70 @@ class KeyframeBowComponent final : public rclcpp::Node {
     }
   }
 
-  void on_rgbd(const Image::ConstSharedPtr& rgb, const Image::ConstSharedPtr& depth,
-               const Image::ConstSharedPtr& labels) {
-    if (degraded_ || camera_info_.k[0] == 0.0) return;
-    if (rgb->width != depth->width || rgb->height != depth->height ||
-        rgb->width != labels->width || rgb->height != labels->height ||
-        rgb->width != camera_info_.width || rgb->height != camera_info_.height ||
-        rgb->header.frame_id != camera_info_.header.frame_id ||
-        labels->encoding != "mono16" ||
-        (rgb->encoding != "rgb8" && rgb->encoding != "bgr8")) {
-      throw std::invalid_argument("Expected registered RGB-D, MONO16 labels and matching optical CameraInfo");
+  void on_rgbd(const Image::ConstSharedPtr& rgb, const Image::ConstSharedPtr& depth) {
+    if (degraded_) return;
+    ++mapping_exposures_;
+    pending_rgbd_.emplace_back(rgb, depth);
+    drain_rgbd();
+    if (pending_rgbd_.size() > kOdometryQueue) {
+      RCLCPP_WARN(get_logger(), "Odometry did not cover RGB-D exposure %ld",
+                  rclcpp::Time(pending_rgbd_.front().first->header.stamp).nanoseconds());
+      pending_rgbd_.pop_front();
     }
-    const auto color = cv_bridge::toCvShare(rgb, "rgb8");
-    const auto mask = cv_bridge::toCvShare(labels);
-    const auto raw_depth = cv_bridge::toCvShare(depth);
-    cv::Mat gray, meters;
-    cv::cvtColor(color->image, gray, cv::COLOR_RGB2GRAY);
-    if (depth->encoding == "32FC1") meters = raw_depth->image;
-    else if (depth->encoding == "16UC1") raw_depth->image.convertTo(meters, CV_32F, 0.001);
-    else throw std::invalid_argument("Expected 32FC1 or 16UC1 depth");
-    // Only forward a label when this frame has a valid pose and passes motion checks.
-    if (process_frame(gray, rgb->header.stamp, rgb->header.frame_id, meters, color->image, mask->image)) {
-      online_labels_->publish(*labels);
+  }
+
+  void drain_rgbd() {
+    while (!pending_rgbd_.empty() && !degraded_) {
+      auto [rgb, depth] = pending_rgbd_.front();
+      const auto ns = rclcpp::Time(rgb->header.stamp).nanoseconds();
+      if (ns > latest_odometry_ns_ || camera_info_.k[0] == 0.0) break;
+      pending_rgbd_.pop_front();
+      if (rgb->width != depth->width || rgb->height != depth->height ||
+          rgb->width != camera_info_.width || rgb->height != camera_info_.height ||
+          rgb->header.frame_id != camera_info_.header.frame_id ||
+          (rgb->encoding != "rgb8" && rgb->encoding != "bgr8")) {
+        throw std::invalid_argument("Expected registered RGB-D and matching optical CameraInfo");
+      }
+      const auto color = cv_bridge::toCvShare(rgb, "rgb8");
+      const auto raw_depth = cv_bridge::toCvShare(depth);
+      cv::Mat gray, meters;
+      cv::cvtColor(color->image, gray, cv::COLOR_RGB2GRAY);
+      if (depth->encoding == "32FC1") meters = raw_depth->image;
+      else if (depth->encoding == "16UC1") raw_depth->image.convertTo(meters, CV_32F, 0.001);
+      else throw std::invalid_argument("Expected 32FC1 or 16UC1 depth");
+      processed_ns_ = ns;
+      if (process_frame(gray, rgb->header.stamp, rgb->header.frame_id, meters, color->image)) {
+        // Keep the source buffers alive only for asynchronous same-stamp labels.
+        recent_[ns] = {color, raw_depth, meters, processed_pose_};
+        if (recent_.size() > kImageQueue) recent_.erase(recent_.begin());
+        auto it = early_labels_.find(ns);
+        if (it != early_labels_.end()) apply_label(ns, it->second);
+      }
+      early_labels_.erase(early_labels_.begin(), early_labels_.upper_bound(ns));
     }
+  }
+
+  void apply_label(int64_t stamp, const Image::ConstSharedPtr& label) {
+    auto it = recent_.find(stamp);
+    if (it == recent_.end()) return;
+    const auto& sample = it->second;
+    if (label->encoding != "mono16" || label->width != camera_info_.width ||
+        label->height != camera_info_.height || label->header.frame_id != camera_info_.header.frame_id) {
+      throw std::invalid_argument("Expected aligned MONO16 labels");
+    }
+    const auto mask = cv_bridge::toCvShare(label);
+    if (!store_.frames().empty()) {
+      const auto last = store_.frames().back()->stamp_ns;
+      if (stamp == last) {
+        store_.attachLabels(stamp, mask->image);
+      } else if (stamp > last && (last_intermediate_ns_ <= 0 ||
+                 (stamp - last_intermediate_ns_) * 1e-9 >= 1.0 / mapping_intermediate_rate_hz_)) {
+        store_.insertMappingFrame(stamp, sample.pose, sample.color->image, sample.meters, mask->image);
+        last_intermediate_ns_ = stamp;
+      }
+    }
+    online_labels_->publish(*label);
+    recent_.erase(it);
   }
 
   static double extract_yaw_rad(const Eigen::Matrix3d& rot) {
@@ -263,43 +658,51 @@ class KeyframeBowComponent final : public rclcpp::Node {
   bool process_frame(const cv::Mat& gray_img,
                      const builtin_interfaces::msg::Time& exact_stamp,
                      const std::string& frame_id,
-                     const cv::Mat& depth = {}, const cv::Mat& rgb = {}, const cv::Mat& labels = {}) {
+                     const cv::Mat& depth = {}, const cv::Mat& rgb = {}) {
     if (degraded_) return false;
     const int64_t time_ns = rclcpp::Time(exact_stamp).nanoseconds();
     covariance_.discardBefore(time_ns);
     // Query TF at the exact historical camera acquisition timestamp (never TimePointZero)
     Eigen::Isometry3d T_odom_base = Eigen::Isometry3d::Identity();
     try {
-      const rclcpp::Time query_time(exact_stamp);
-      const auto tf_msg = tf_buffer_.lookupTransform(
-          odom_frame_id_,
-          base_frame_id_,
-          query_time,
-          rclcpp::Duration::from_seconds(tf_lookup_timeout_s_));
-      T_odom_base = tf2::transformToEigen(tf_msg);
+      // Stereo odometry and RGB-D share the exposure stamp. Do not race the
+      // second delivery of the same pose through the TF listener. Asynchronous
+      // VIO still requires interpolation at the camera acquisition time.
+      const auto exact = exposure_poses_.find(time_ns);
+      if (exact != exposure_poses_.end()) {
+        T_odom_base = exact->second;
+      } else {
+        T_odom_base = tf2::transformToEigen(tf_buffer_.lookupTransform(
+            odom_frame_id_, base_frame_id_, rclcpp::Time(exact_stamp),
+            rclcpp::Duration::from_seconds(tf_lookup_timeout_s_)));
+      }
+      exposure_poses_.erase(exposure_poses_.begin(), exposure_poses_.upper_bound(time_ns));
       if (!has_last_keyframe_) {
         base_T_camera_ = tf2::transformToEigen(tf_buffer_.lookupTransform(
             base_frame_id_, frame_id, tf2::TimePointZero));
         check_extrinsics();
       }
-    } catch (const tf2::TransformException&) {
+    } catch (const tf2::TransformException& ex) {
+      RCLCPP_WARN(get_logger(), "No transform at RGB-D stamp %ld: %s", time_ns, ex.what());
       return false;
     }
 
-    double step_yaw_rad = 0.0;
-    if (has_last_keyframe_) {
-      const double trans_m =
-          (T_odom_base.translation() - last_keyframe_T_odom_base_.translation()).norm();
-      const Eigen::Matrix3d dR =
-          last_keyframe_T_odom_base_.linear().transpose() * T_odom_base.linear();
-      step_yaw_rad = std::abs(extract_yaw_rad(dR));
-      if (trans_m < min_keyframe_translation_m_ && step_yaw_rad < min_keyframe_yaw_rad_) {
-        if (!depth.empty()) store_.insertMappingFrame(time_ns, T_odom_base, rgb, depth, labels);
-        return true;
-      }
-    }
-
-    const uint64_t keyframe_key = next_pose_id_++;
+    ++posed_exposures_;
+    processed_pose_ = T_odom_base;
+    const auto step = last_keyframe_T_odom_base_.inverse() * T_odom_base;
+    const double step_m = has_last_keyframe_ ? step.translation().norm() : 0.0;
+    const double step_yaw_rad = has_last_keyframe_ ? std::abs(extract_yaw_rad(step.linear())) : 0.0;
+    const bool nominal = !has_last_keyframe_ || step_m >= min_keyframe_translation_m_ ||
+                         step_yaw_rad >= min_keyframe_yaw_rad_;
+    // Probe returns between ordinary keyframes. A second distinct exposure
+    // tests the previous loop independently; never duplicate a stationary pose.
+    // Split the normal motion interval in two for cross-frame evidence.
+    const bool moved = step_m >= 0.5 * min_keyframe_translation_m_ ||
+                       step_yaw_rad >= 0.5 * min_keyframe_yaw_rad_;
+    const bool revisit = !depth.empty() && moved && next_pose_id_ >= 8 &&
+                         consecutive_loop_frames_ < 2;
+    if (!nominal && !revisit) return true;
+    const uint64_t keyframe_key = next_pose_id_;
     std::vector<cv::KeyPoint> keypoints;
     cv::Mat descriptors;
     orb_->detectAndCompute(gray_img, cv::noArray(), keypoints, descriptors);
@@ -314,14 +717,24 @@ class KeyframeBowComponent final : public rclcpp::Node {
     relnav_msgs::msg::KeyframeInfo info;
     info.header.stamp = exact_stamp;
     info.header.frame_id = frame_id;
-    const auto cov = covariance_.advance(time_ns, T_odom_base, descriptors.rows, max_speed_mps_, info.velocity_jump);
-    const double step_m = has_last_keyframe_
-        ? (T_odom_base.translation() - last_keyframe_T_odom_base_.translation()).norm()
-        : 0.0;
-    if (!info.velocity_jump) {
-      cumulative_dist_m_ += step_m;
-      cumulative_yaw_rad_ += step_yaw_rad;
+    const double dist = cumulative_dist_m_ + step_m;
+    const double yaw = cumulative_yaw_rad_ + step_yaw_rad;
+    std::vector<pose_graph_tools_msgs::msg::PoseGraphEdge> loops;
+    if (!depth.empty()) {
+      loops = find_loop_closures(keyframe_key, exact_stamp, keypoints, descriptors, words,
+                                 depth, info, dist, yaw);
     }
+    if (!nominal && loops.empty() && consecutive_loop_frames_ != 1) return true;
+    ++next_pose_id_;
+    const auto cov = covariance_.advance(time_ns, T_odom_base, descriptors.rows, max_speed_mps_, info.velocity_jump);
+    if (!info.velocity_jump) {
+      cumulative_dist_m_ = dist;
+      cumulative_yaw_rad_ = yaw;
+    } else {
+      loops.clear();
+      info.loop_overlaps.clear();
+    }
+    consecutive_loop_frames_ = loops.empty() ? 0 : consecutive_loop_frames_ + 1;
     if (info.velocity_jump) {
       ++consecutive_jumps_;
       if (!has_last_keyframe_ || step_m >= 2.5 || consecutive_jumps_ >= 3) {
@@ -331,29 +744,22 @@ class KeyframeBowComponent final : public rclcpp::Node {
       consecutive_jumps_ = 0;
     }
 
-    std::vector<pose_graph_tools_msgs::msg::PoseGraphEdge> loops;
     if (!depth.empty() && !degraded_) {
-      if (!info.velocity_jump) {
-        loops = find_loop_closures(keyframe_key, exact_stamp, keypoints, descriptors, words, depth, info);
-      } else {
-        RCLCPP_WARN(get_logger(),
-                    "Transient velocity jump (%.2f m) at key %lu: soft-disconnecting odom covariance and skipping TSDF frame",
-                    step_m, keyframe_key);
-      }
-      store_.insert(time_ns, T_odom_base, rgb, depth, labels, info.velocity_jump);
       if (info.velocity_jump) {
-        std::vector<cv::Point3f> points;
-        points.reserve(keypoints.size());
-        const cv::Matx33d K(camera_info_.k.data());
-        for (const auto& kp : keypoints) {
-          float z = depth.at<float>(cvRound(kp.pt.y), cvRound(kp.pt.x));
-          if (!(z > 0.0f) || !std::isfinite(z)) z = std::numeric_limits<float>::quiet_NaN();
-          points.emplace_back((kp.pt.x - K(0, 2)) * z / K(0, 0), (kp.pt.y - K(1, 2)) * z / K(1, 1), z);
-        }
-        visual_keyframes_.push_back({keyframe_key, rclcpp::Time(exact_stamp).seconds(),
-                                     cumulative_dist_m_, cumulative_yaw_rad_,
-                                     words, descriptors.clone(), std::move(points)});
+        RCLCPP_WARN(get_logger(), "Velocity jump (%.2f m) at key %lu, skipping TSDF", step_m, keyframe_key);
       }
+      // Hydra label zero means unknown until the segmentation result arrives.
+      store_.insert(time_ns, T_odom_base, rgb, depth, cv::Mat::zeros(depth.size(), CV_16U), info.velocity_jump);
+      const cv::Matx33d K(camera_info_.k.data());
+      std::vector<cv::Point3f> points;
+      for (const auto& kp : keypoints) {
+        float z = depth.at<float>(cvRound(kp.pt.y), cvRound(kp.pt.x));
+        if (!(z > 0.0f) || !std::isfinite(z)) z = std::numeric_limits<float>::quiet_NaN();
+        points.emplace_back((kp.pt.x - K(0, 2)) * z / K(0, 0), (kp.pt.y - K(1, 2)) * z / K(1, 1), z);
+      }
+      visual_keyframes_.push_back({keyframe_key, time_ns, time_ns * 1e-9,
+                                   cumulative_dist_m_, cumulative_yaw_rad_,
+                                   words, descriptors.clone(), std::move(points), extract_global_descriptor(rgb)});
     }
     pub_info_->publish(info);
     publish_pose_graph_increment(keyframe_key, T_odom_base, exact_stamp, loops, cov);
@@ -397,7 +803,8 @@ class KeyframeBowComponent final : public rclcpp::Node {
   std::vector<pose_graph_tools_msgs::msg::PoseGraphEdge> find_loop_closures(
       uint64_t key, const builtin_interfaces::msg::Time& stamp,
       const std::vector<cv::KeyPoint>& keypoints, const cv::Mat& descriptors,
-      const DBoW2::BowVector& words, const cv::Mat& depth, relnav_msgs::msg::KeyframeInfo& info) {
+      const DBoW2::BowVector& words, const cv::Mat& depth, relnav_msgs::msg::KeyframeInfo& info,
+      double dist, double yaw) {
     const double time_s = rclcpp::Time(stamp).seconds();
     const cv::Matx33d K(camera_info_.k.data());
     std::vector<std::pair<double, size_t>> candidates;
@@ -405,8 +812,8 @@ class KeyframeBowComponent final : public rclcpp::Node {
     for (size_t i = 0; i < visual_keyframes_.size(); ++i) {
       const auto& previous = visual_keyframes_[i];
       if (key < previous.key + 8 || time_s - previous.time_s < loop_min_time_s_) continue;
-      if (cumulative_dist_m_ - previous.cumulative_dist_m < loop_min_separation_m_ &&
-          cumulative_yaw_rad_ - previous.cumulative_yaw_rad < loop_min_yaw_rad_) {
+      if (dist - previous.cumulative_dist_m < loop_min_separation_m_ &&
+          yaw - previous.cumulative_yaw_rad < loop_min_yaw_rad_) {
         continue;
       }
       candidates.emplace_back(vocabulary_.score(words, previous.words), i);
@@ -429,7 +836,7 @@ class KeyframeBowComponent final : public rclcpp::Node {
                (keyframe_map_position(item.second) - centre).norm() > 2.5;
       }), candidates.end());
       if (candidates.size() > 2) candidates.resize(2);
-      RCLCPP_INFO(get_logger(), "RGB-D key=%lu best=%.4f second=%.4f self=%.4f candidates=%zu",
+      RCLCPP_DEBUG(get_logger(), "RGB-D key=%lu best=%.4f second=%.4f self=%.4f candidates=%zu",
                   key, best, second, self, candidates.size());
     }
     std::vector<pose_graph_tools_msgs::msg::PoseGraphEdge> loops;
@@ -483,6 +890,7 @@ class KeyframeBowComponent final : public rclcpp::Node {
       // within the same pixel tolerance; no odometry or truth-pose gate is used.
       const Eigen::Isometry3d T_previous_current = T_current_previous.inverse();
       int reverse_inliers = 0;
+      std::vector<LoopCorrespondence> correspondences;
       for (int row = 0; row < inliers.rows; ++row) {
         const int index = inliers.at<int>(row);
         const Eigen::Vector3d projected = T_previous_current * current_points[index];
@@ -490,7 +898,10 @@ class KeyframeBowComponent final : public rclcpp::Node {
         const auto& observed = points[index];
         const double du = K(0, 0) * (projected.x() / projected.z() - observed.x / observed.z);
         const double dv = K(1, 1) * (projected.y() / projected.z() - observed.y / observed.z);
-        if (du * du + dv * dv <= loop_reprojection_px_ * loop_reprojection_px_) ++reverse_inliers;
+        if (du * du + dv * dv <= loop_reprojection_px_ * loop_reprojection_px_) {
+          ++reverse_inliers;
+          correspondences.push_back({{observed.x, observed.y, observed.z}, current_points[index]});
+        }
       }
       if (reverse_inliers < loop_min_inliers_ || reverse_inliers * 2 < static_cast<int>(points.size())) {
         RCLCPP_INFO(get_logger(), "RGB-D rejected %lu -> %lu: reverse depth inliers=%d/%zu",
@@ -498,9 +909,10 @@ class KeyframeBowComponent final : public rclcpp::Node {
         continue;
       }
       const auto dense = verify_dense_loop(store_.frames()[previous.key]->depth_m(), depth, K,
-                                          T_previous_current, base_T_camera_);
-      RCLCPP_INFO(get_logger(), "Dense %lu -> %lu overlap=%.3f conflict=%.3f rmse=%.4f accepted=%d",
-                  previous.key, key, dense.overlap, dense.occlusion, dense.rmse_m, dense.accepted);
+                                          T_previous_current, base_T_camera_, correspondences, loop_min_inliers_);
+      RCLCPP_INFO(get_logger(), "Dense %lu -> %lu overlap=%.3f conflict=%.3f rmse=%.4f accepted=%d normal=%.5f bilateral=%d joint=%d",
+                  previous.key, key, dense.overlap, dense.occlusion, dense.rmse_m, dense.accepted,
+                  dense.min_normal_eigenvalue, dense.bilateral_inliers, dense.used_visual_information);
       if (!dense.accepted) continue;
       info.loop_overlaps.push_back(dense.overlap);
       const auto& relative = dense.previous_T_current;
@@ -516,14 +928,6 @@ class KeyframeBowComponent final : public rclcpp::Node {
       RCLCPP_INFO(get_logger(), "RGB-D loop %lu -> %lu: BoW=%.3f, PnP inliers=%d/%zu, reverse=%d, relative_translation=%.3f m",
                   previous.key, key, candidate.first, inliers.rows, points.size(), reverse_inliers, relative.translation().norm());
     }
-    std::vector<cv::Point3f> points;
-    for (const auto& kp : keypoints) {
-      float z = depth.at<float>(cvRound(kp.pt.y), cvRound(kp.pt.x));
-      if (!(z > 0.0f) || !std::isfinite(z)) z = std::numeric_limits<float>::quiet_NaN();
-      points.emplace_back((kp.pt.x - K(0, 2)) * z / K(0, 0), (kp.pt.y - K(1, 2)) * z / K(1, 1), z);
-    }
-    visual_keyframes_.push_back({key, time_s, cumulative_dist_m_, cumulative_yaw_rad_,
-                                 words, descriptors.clone(), std::move(points)});
     return loops;
   }
 
@@ -590,8 +994,26 @@ class KeyframeBowComponent final : public rclcpp::Node {
 
   cv::Ptr<cv::ORB> orb_;
   OrbVocabulary vocabulary_;
-  message_filters::Subscriber<sensor_msgs::msg::Image> rgb_filter_, depth_filter_, label_filter_;
-  std::shared_ptr<message_filters::Synchronizer<RgbdSync>> rgbd_sync_;
+  // Either side of the exposure/pose join may arrive first. Retain the
+  // same history as the odometry subscription until both sides are ready.
+  static constexpr size_t kOdometryQueue = 256;
+  static constexpr size_t kImageQueue = 10;
+  struct PoseSample {
+    cv_bridge::CvImageConstPtr color, depth;
+    cv::Mat meters;
+    Eigen::Isometry3d pose;
+  };
+  std::deque<std::pair<Image::ConstSharedPtr, Image::ConstSharedPtr>> pending_rgbd_;
+  std::map<int64_t, PoseSample> recent_;
+  std::map<int64_t, Image::ConstSharedPtr> early_labels_;
+  std::map<int64_t, Eigen::Isometry3d> exposure_poses_;
+  int64_t latest_odometry_ns_{0}, processed_ns_{0};
+  Eigen::Isometry3d processed_pose_ = Eigen::Isometry3d::Identity();
+  size_t mapping_exposures_{0}, posed_exposures_{0};
+  int consecutive_loop_frames_{0};
+  message_filters::Subscriber<sensor_msgs::msg::Image> rgb_filter_, depth_filter_;
+  std::shared_ptr<message_filters::Synchronizer<LocRgbdPolicy>> rgbd_sync_;
+  rclcpp::Subscription<Image>::SharedPtr labels_;
   rclcpp::Subscription<sensor_msgs::msg::CameraInfo>::SharedPtr sub_info_;
   sensor_msgs::msg::CameraInfo camera_info_;
   std::vector<VisualKeyframe> visual_keyframes_;
@@ -623,6 +1045,26 @@ class KeyframeBowComponent final : public rclcpp::Node {
 #endif
   rclcpp::Publisher<pose_graph_tools_msgs::msg::BowQueries>::SharedPtr pub_bow_;
   rclcpp::Publisher<pose_graph_tools_msgs::msg::PoseGraph>::SharedPtr pub_pose_graph_;
+  int num_orb_features_{500};
+  bool localization_mode_{false};
+  uint64_t session_id_{0};
+  std::string map_package_root_;
+  std::string change_evidence_dir_;
+  std::string save_map_version_;
+  std::string save_floor_id_;
+  double mapping_intermediate_rate_hz_{10.0};
+  double localization_rate_hz_{4.0};
+  int64_t last_intermediate_ns_{0};
+  int64_t last_loc_query_ns_{0};
+  bool has_prev_loc_odom_{false};
+  Eigen::Isometry3d prev_loc_odom_{Eigen::Isometry3d::Identity()};
+  bool has_global_net_{false};
+  cv::dnn::Net global_desc_net_;
+  std::unique_ptr<MapLocalizer> localizer_;
+  std::shared_ptr<message_filters::Synchronizer<LocRgbdPolicy>> loc_rgbd_sync_;
+  rclcpp::Publisher<relnav_msgs::msg::LocalizationStatus>::SharedPtr pub_alignment_;
+  rclcpp::Publisher<hydra_msgs::msg::DsgUpdate>::SharedPtr static_dsg_pub_;
+  rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr publish_pkg_srv_;
 };
 
 }  // namespace dsg_reasoner_bridge

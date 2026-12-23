@@ -1,0 +1,45 @@
+{
+  "route_id": "indoor_five_point_default",
+  "revision": 1,
+  "map_version": "v1",
+  "floor_id": "F1",
+  "scheduled_local_time": "22:00:00",
+  "timezone": "Asia/Shanghai",
+  "checkpoints": [
+    {
+      "checkpoint_id": "cp_1",
+      "position_map": [1.0, 0.0, 0.0],
+      "yaw_rad": 0.0,
+      "dwell_s": 1.0,
+      "require_photo": true
+    },
+    {
+      "checkpoint_id": "cp_2",
+      "position_map": [3.0, 0.0, 0.0],
+      "yaw_rad": 0.0,
+      "dwell_s": 1.0,
+      "require_photo": true
+    },
+    {
+      "checkpoint_id": "cp_3",
+      "position_map": [3.0, 2.0, 0.0],
+      "yaw_rad": 1.5708,
+      "dwell_s": 1.0,
+      "require_photo": true
+    },
+    {
+      "checkpoint_id": "cp_4",
+      "position_map": [1.0, 2.0, 0.0],
+      "yaw_rad": 3.1416,
+      "dwell_s": 1.0,
+      "require_photo": true
+    },
+    {
+      "checkpoint_id": "cp_5",
+      "position_map": [0.0, 0.0, 0.0],
+      "yaw_rad": 0.0,
+      "dwell_s": 1.0,
+      "require_photo": true
+    }
+  ]
+}

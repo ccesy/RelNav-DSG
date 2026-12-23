@@ -6,7 +6,33 @@
 #include <sys/resource.h>
 
 namespace dsg_reasoner_bridge {
-MapCorrector::MapCorrector(rclcpp::Node& node, const KeyframeStore& store,
+static std::pair<double, double> max_deviation(const Trajectory& ref, const Trajectory& cur, size_t n) {
+  double shift = 0.0, yaw = 0.0;
+  for (size_t k = 0; k < n; ++k) {
+    const auto delta = ref[k].inverse() * cur[k];
+    shift = std::max(shift, delta.translation().norm());
+    yaw = std::max(yaw, std::abs(std::atan2(delta.linear()(1, 0), delta.linear()(0, 0))));
+  }
+  return std::pair<double, double>{shift, yaw};
+}
+
+bool detail::matches_integrated_poses(const Trajectory& baked, const Trajectory& poses) {
+  return baked.size() == poses.size() &&
+         std::equal(baked.begin(), baked.end(), poses.begin(),
+                    [](const auto& a, const auto& b) { return a.matrix() == b.matrix(); });
+}
+
+bool detail::needs_reintegration(const Trajectory& baked, const Trajectory& poses) {
+  const auto [shift, yaw] = max_deviation(baked, poses, std::min(baked.size(), poses.size()));
+  return shift >= 0.05 || yaw >= 2.0 * M_PI / 180.0;
+}
+
+void detail::record_integrated_poses(Trajectory& baked, const Trajectory& poses, bool reset) {
+  if (reset) baked = poses;
+  else baked.insert(baked.end(), poses.begin() + baked.size(), poses.end());
+}
+
+MapCorrector::MapCorrector(rclcpp::Node& node, KeyframeStore& store,
                            const sensor_msgs::msg::CameraInfo& info,
                            const Eigen::Isometry3d& base_T_camera, const bool& degraded)
     : logger_(node.get_logger()), store_(store), info_(info), base_T_camera_(base_T_camera),
@@ -15,7 +41,14 @@ MapCorrector::MapCorrector(rclcpp::Node& node, const KeyframeStore& store,
   if (config_path_.empty()) return;
   labels_path_ = node.declare_parameter("hydra_label_path", "");
   output_ = std::filesystem::path(node.declare_parameter("hydra_log_path", "")) / "backend";
-  publisher_ = node.create_publisher<Update>("/hydra/backend/dsg", 1);
+  if (output_.has_parent_path()) {
+    const auto session = std::to_string(rclcpp::Clock(RCL_SYSTEM_TIME).now().nanoseconds());
+    store_.set_archive(output_.parent_path() / "keyframes" / session);
+  }
+  rclcpp::PublisherOptions dsg_options;
+  dsg_options.use_intra_process_comm = rclcpp::IntraProcessSetting::Disable;
+  publisher_ = node.create_publisher<Update>(
+      "/hydra/backend/dsg", rclcpp::QoS(1).reliable().transient_local(), dsg_options);
   // The node's default mutually exclusive group owns store_, calibration and these callbacks.
   online_ = node.create_subscription<Update>("/relnav/online/dsg", 1,
       [this](Update::ConstSharedPtr msg) { on_online_graph(std::move(msg)); });
@@ -30,6 +63,10 @@ MapCorrector::MapCorrector(rclcpp::Node& node, const KeyframeStore& store,
           service_->send_response(*request, response);
           return;
         }
+        store_.flush();
+        frames_.assign(store_.frames().begin(), store_.frames().begin() + poses_.size());
+        RCLCPP_INFO(logger_, "Archive committed=%zu uncovered_tail=%zu",
+                    store_.frames().size(), store_.pending_size());
         if (saved_size_ > 0 && saved_size_ == poses_.size() && saved_revision_ == revision_) {
           Trigger::Response response;
           response.success = true;
@@ -53,6 +90,11 @@ MapCorrector::~MapCorrector() {
     ready_.notify_one();
   }
   worker_.join();
+  try {
+    store_.flush();
+  } catch (const std::exception& ex) {
+    RCLCPP_ERROR(logger_, "Cannot finish keyframe archive on shutdown: %s", ex.what());
+  }
 }
 
 Eigen::Vector3d MapCorrector::keyframePositionMap(size_t key,
@@ -63,6 +105,20 @@ Eigen::Vector3d MapCorrector::keyframePositionMap(size_t key,
   const Eigen::Isometry3d map_T_odom =
       poses_.back() * frames_[poses_.size() - 1]->odom_T_base.inverse();
   return (map_T_odom * odom_T_base).translation();
+}
+
+bool MapCorrector::latestSnapshot(Trajectory& poses_out,
+                                  spark_dsg::DynamicSceneGraph::Ptr& dsg_out) const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (poses_.empty() || !latest_dsg_) return false;
+  if (global_) {
+    if (baked_poses_.empty()) return false;
+    poses_out = baked_poses_;
+  } else {
+    poses_out = poses_;
+  }
+  dsg_out = latest_dsg_->clone();
+  return true;
 }
 
 void MapCorrector::on_online_graph(Update::ConstSharedPtr graph) {
@@ -96,16 +152,6 @@ void MapCorrector::on_trajectory(const Cameras& msg) {
     calibration_ = info_;
     extrinsics_ = base_T_camera_;
   }
-  auto max_deviation = [](const Trajectory& ref, const Trajectory& cur, size_t n) {
-    double shift = 0.0, yaw = 0.0;
-    for (size_t k = 0; k < n; ++k) {
-      const auto delta = ref[k].inverse() * cur[k];
-      shift = std::max(shift, delta.translation().norm());
-      yaw = std::max(yaw, std::abs(std::atan2(delta.linear()(1, 0), delta.linear()(0, 0))));
-    }
-    return std::pair<double, double>{shift, yaw};
-  };
-
   const auto [step_shift, step_yaw] = max_deviation(poses_, poses, poses_.size());
   double odom_shift = 0.0, odom_yaw = 0.0;
   for (size_t k = 0; k < poses.size(); ++k) {
@@ -116,6 +162,7 @@ void MapCorrector::on_trajectory(const Cameras& msg) {
 
   frames_.assign(frames.begin(), frames.begin() + poses.size());
   poses_ = std::move(poses);
+  saved_size_ = 0;  // A final save must also include sub-threshold corrections.
 
   constexpr double kFiveDeg = 5.0 * M_PI / 180.0;
   constexpr double kTwoDeg = 2.0 * M_PI / 180.0;
@@ -136,8 +183,7 @@ void MapCorrector::on_trajectory(const Cameras& msg) {
   } else {
     // Once in global TSDF mode, check deviation against the exact poses baked into map_.
     const size_t baked_n = std::min(baked_poses_.size(), poses_.size());
-    const auto [baked_shift, baked_yaw] = max_deviation(baked_poses_, poses_, baked_n);
-    if (baked_shift >= 0.05 || baked_yaw >= kTwoDeg) {
+    if (detail::needs_reintegration(baked_poses_, poses_)) {
       rebuild_ = true;
       deform_ = false;
       ++revision_;
@@ -169,7 +215,7 @@ void MapCorrector::run() {
     auto frames = frames_;
     auto poses = poses_;
     auto online = online_graph_;
-    if (global) baked_poses_ = poses;
+    bool first_integration = reset;
     dirty_ = rebuild_ = false;
     lock.unlock();
     if (!global && !online) {
@@ -184,7 +230,14 @@ void MapCorrector::run() {
     auto msg = std::make_unique<Update>();
     msg->full_update = true;
     msg->header.frame_id = "map";
-    if (reset) builder->reset();
+    if (reset) {
+      builder->reset();
+      // There is no baked prefix in a freshly reset volume. During the first
+      // integration, compare incoming corrections only once its snapshot commits.
+      lock.lock();
+      baked_poses_.clear();
+      lock.unlock();
+    }
     // Commit only after catching up with frames received during both integration and extraction.
     for (;;) {
       if (global) {
@@ -199,24 +252,38 @@ void MapCorrector::run() {
       msg->layer_contents.clear();
       spark_dsg::io::binary::writeGraph(*graph, msg->layer_contents, true);
       lock.lock();
-      if (!global || revision != revision_ || frames.size() == frames_.size()) break;
+      if (!global || revision != revision_) break;
+      detail::record_integrated_poses(baked_poses_, poses, first_integration);
+      first_integration = false;
+      // A PGO update during integration could not yet compare the newly baked suffix.
+      if (detail::needs_reintegration(baked_poses_, poses_)) {
+        ++revision_;
+        rebuild_ = true;
+        break;
+      }
+      if (frames.size() == frames_.size()) break;
       frames = frames_;
       poses = poses_;
-      baked_poses_ = poses;
       lock.unlock();
     }
     if (revision != revision_ || (!global && global_)) {
-      rebuild_ |= reset;
+      rebuild_ |= global;
       continue;
     }
     if (global) {
-      baked_poses_ = poses;
       last_global_extract_ = std::chrono::steady_clock::now();
       online_graph_.reset();
       deform_ = false;
       dirty_ = false;
     }
+    // Concurrent service calls can share an exact full rebuild. Catchup or a
+    // sub-threshold correction to an already integrated frame still needs a reset.
+    if (global && !requests_.empty()) {
+      rebuild_ = !reset || !detail::matches_integrated_poses(baked_poses_, poses_);
+      if (rebuild_) continue;
+    }
     auto requests = reset ? std::move(requests_) : std::vector<Request>{};
+    latest_dsg_ = graph;
     // No trajectory callback can commit a newer keyframe between the check and publication.
     if (!stop_ && rclcpp::ok()) publisher_->publish(std::move(msg));
     lock.unlock();
@@ -236,7 +303,7 @@ void MapCorrector::run() {
       }
     }
     lock.lock();
-    if (reset) {
+    if (reset && revision_ == revision && detail::matches_integrated_poses(baked_poses_, poses_)) {
       saved_size_ = frames.size();
       saved_revision_ = revision;
     }

@@ -1,19 +1,33 @@
-cmake_minimum_required(VERSION 3.16)
-project(dsg_reasoner_bridge LANGUAGES CXX)
+cmake_minimum_required(VERSION 3.18)
+if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
+  if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|ARM64")
+    set(CMAKE_CUDA_ARCHITECTURES 87)
+  else()
+    set(CMAKE_CUDA_ARCHITECTURES 86 89)
+  endif()
+endif()
+if(NOT DEFINED CMAKE_CUDA_COMPILER AND EXISTS "/usr/local/cuda/bin/nvcc")
+  set(CMAKE_CUDA_COMPILER "/usr/local/cuda/bin/nvcc")
+endif()
+project(dsg_reasoner_bridge LANGUAGES CXX CUDA)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_CUDA_STANDARD 17)
+set(CMAKE_CUDA_STANDARD_REQUIRED ON)
 
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
 if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-  add_compile_options(-Wall -Wextra -Wpedantic)
+  add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Wall> $<$<COMPILE_LANGUAGE:CXX>:-Wextra>)
 endif()
+add_compile_options($<$<COMPILE_LANGUAGE:CUDA>:--expt-relaxed-constexpr>)
 
 find_package(ament_cmake REQUIRED)
+find_package(topo_planner_exec REQUIRED)
 find_package(hydra REQUIRED)
 find_package(std_srvs REQUIRED)
 find_package(OpenCV 4 REQUIRED)
@@ -34,6 +48,7 @@ find_package(pose_graph_tools_msgs REQUIRED)
 find_package(relnav_msgs REQUIRED)
 find_package(spark_dsg REQUIRED)
 find_package(Eigen3 REQUIRED)
+find_package(CUDAToolkit REQUIRED)
 find_package(nlohmann_json REQUIRED)
 find_package(CURL REQUIRED)
 find_package(yaml-cpp REQUIRED)
@@ -59,12 +74,28 @@ target_link_libraries(dsg_reasoner_core PUBLIC
   CURL::libcurl
 )
 
+# Standalone CUDA/CPU Dense Shared-SE(3) Alignment Core (zero dependency on rclcpp::Node)
+add_library(cuda_dense_align_core SHARED
+  src/cuda_dense_align_core.cu
+)
+target_include_directories(cuda_dense_align_core PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>
+)
+target_link_libraries(cuda_dense_align_core PUBLIC
+  Eigen3::Eigen
+  CUDA::cudart
+)
+
 # ROS 2 ComposableNodes Library
 add_library(dsg_reasoner_components SHARED
   src/keyframe_bow_component.cpp
   src/odom_covariance_adapter.cpp
   src/dense_loop_verifier.cpp
   src/keyframe_store.cpp
+  src/map_package.cpp
+  src/map_localizer.cpp
+  src/map_change_evaluator.cpp
   src/global_tsdf_dsg_rebuilder.cpp
   src/map_corrector.cpp
   src/reasoner_bridge_node.cpp
@@ -77,12 +108,14 @@ target_include_directories(dsg_reasoner_components PUBLIC
 )
 target_link_libraries(dsg_reasoner_components PUBLIC
   dsg_reasoner_core
+  cuda_dense_align_core
   hydra::hydra
   ${OpenCV_LIBS}
   ${DBoW2_LIBRARIES}
   yaml-cpp
 )
 ament_target_dependencies(dsg_reasoner_components PUBLIC
+  topo_planner_exec
   rclcpp
   rclcpp_components
   std_msgs
@@ -129,7 +162,12 @@ rclcpp_components_register_node(dsg_reasoner_components
   EXECUTABLE reasoner_bridge_node
 )
 
-install(TARGETS dsg_reasoner_core dsg_reasoner_components
+add_executable(relnav_map_maintain src/relnav_map_maintain.cpp)
+target_link_libraries(relnav_map_maintain PRIVATE dsg_reasoner_components)
+ament_target_dependencies(relnav_map_maintain PUBLIC topo_planner_exec)
+install(TARGETS relnav_map_maintain DESTINATION lib/${PROJECT_NAME})
+
+install(TARGETS dsg_reasoner_core cuda_dense_align_core dsg_reasoner_components
   ARCHIVE DESTINATION lib
   LIBRARY DESTINATION lib
   RUNTIME DESTINATION bin
@@ -143,11 +181,18 @@ install(DIRECTORY config/
 
 if(BUILD_TESTING)
   enable_testing()
+  add_executable(p2_replay EXCLUDE_FROM_ALL test/p2_replay.cpp)
+  target_link_libraries(p2_replay PRIVATE dsg_reasoner_components)
+
   add_executable(keyframe_mapping_test test/keyframe_mapping_test.cpp)
   target_link_libraries(keyframe_mapping_test PRIVATE dsg_reasoner_components)
   add_test(NAME keyframe_mapping COMMAND keyframe_mapping_test
     ${CMAKE_CURRENT_SOURCE_DIR}/../relnav_bringup/config/hydra_orin_indoor.yaml
     ${CMAKE_CURRENT_SOURCE_DIR}/../relnav_bringup/config/hydra_label_space.yaml)
+
+  add_executable(cuda_dense_align_core_test test/cuda_dense_align_core_test.cpp)
+  target_link_libraries(cuda_dense_align_core_test PRIVATE dsg_reasoner_components cuda_dense_align_core)
+  add_test(NAME cuda_dense_align_core_test COMMAND cuda_dense_align_core_test)
 endif()
 
 ament_package()

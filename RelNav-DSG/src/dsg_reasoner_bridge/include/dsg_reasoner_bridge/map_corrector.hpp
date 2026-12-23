@@ -9,13 +9,20 @@
 #include <thread>
 
 namespace dsg_reasoner_bridge {
+namespace detail {
+void record_integrated_poses(Trajectory& baked, const Trajectory& poses, bool reset);
+bool matches_integrated_poses(const Trajectory& baked, const Trajectory& poses);
+bool needs_reintegration(const Trajectory& baked, const Trajectory& poses);
+}  // namespace detail
+
 class MapCorrector {
  public:
-  MapCorrector(rclcpp::Node& node, const KeyframeStore& store,
+  MapCorrector(rclcpp::Node& node, KeyframeStore& store,
                const sensor_msgs::msg::CameraInfo& camera_info,
                const Eigen::Isometry3d& base_T_camera, const bool& degraded);
   ~MapCorrector();
   Eigen::Vector3d keyframePositionMap(size_t key, const Eigen::Isometry3d& odom_T_base) const;
+  bool latestSnapshot(Trajectory& poses_out, spark_dsg::DynamicSceneGraph::Ptr& dsg_out) const;
 
  private:
   using Cameras = geometry_msgs::msg::PoseArray;
@@ -27,7 +34,7 @@ class MapCorrector {
   void run();
 
   rclcpp::Logger logger_;
-  const KeyframeStore& store_;
+  KeyframeStore& store_;
   const sensor_msgs::msg::CameraInfo& info_;
   const Eigen::Isometry3d& base_T_camera_;
   const bool& degraded_;
@@ -50,6 +57,7 @@ class MapCorrector {
   KeyframeStore::Snapshot frames_;
   Trajectory poses_;
   Trajectory baked_poses_;
+  spark_dsg::DynamicSceneGraph::Ptr latest_dsg_;
   sensor_msgs::msg::CameraInfo calibration_;
   Eigen::Isometry3d extrinsics_;
 };

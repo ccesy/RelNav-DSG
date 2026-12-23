@@ -11,6 +11,7 @@
   <depend>message_filters</depend>
   <depend>geometry_msgs</depend>
   <depend>std_msgs</depend>
+  <depend>nav_msgs</depend>
   <depend>tf2_ros</depend>
   <depend>tf2_eigen</depend>
   <depend>pose_graph_tools_msgs</depend>

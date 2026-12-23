@@ -53,27 +53,63 @@ if [[ $action == prepare ]]; then
     exec ./relnav.sh full "$@"
 fi
 
-source install/local_setup.bash
+if [[ -f install/local_setup.bash ]]; then
+    source install/local_setup.bash
+elif [[ -f .runtime/patrol/install/setup.bash && -f .runtime/patrol/ros-install/local_setup.bash ]]; then
+    source .runtime/patrol/install/setup.bash
+    source .runtime/patrol/ros-install/local_setup.bash
+    # The workstation patrol overlay links against the existing local GTSAM build.
+    export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$PWD/../benchmark/rtab/local/opt/ros/humble/lib/$(uname -m)-linux-gnu"
+else
+    echo '未找到已安装的 ROS 工作区，请先运行 ./relnav.sh build' >&2
+    exit 1
+fi
 if [[ -x "$prefix/lib/ov_msckf/run_subscribe_msckf" ]]; then
     export AMENT_PREFIX_PATH="$prefix:$AMENT_PREFIX_PATH"
     export LD_LIBRARY_PATH="$prefix/lib:$LD_LIBRARY_PATH"
 fi
+if [[ $action == map-switch || $action == map-rollback ]]; then
+    exec /usr/bin/python3 tools/map_change.py "${action#map-}" "$@"
+fi
+is_patrol=0
+if [[ $action == patrol || " $* " == *" mode:=localization "* ]]; then
+    is_patrol=1
+    server=""
+    args=()
+    for arg in "$@"; do
+        if [[ $arg == --run-now ]]; then arg=run_immediately:=true; fi
+        args+=("$arg")
+    done
+    set -- "${args[@]}"
+fi
+if [[ $action == patrol && " $* " != *" mode:="* ]]; then
+    set -- "mode:=localization" "$@"
+fi
 case "$backend" in
     cpu)
-        if [[ ! -f .runtime/cpu/local_setup.bash ]]; then
-            echo '请运行 ./relnav.sh build-cpu' >&2
-            exit 1
+        if (( ! is_patrol )); then
+            if [[ ! -f .runtime/cpu/local_setup.bash ]]; then
+                echo '请运行 ./relnav.sh build-cpu' >&2
+                exit 1
+            fi
+            source .runtime/cpu/local_setup.bash
+            set -- "onnx_path:=$models/yolov8n-seg.onnx" "$@"
         fi
-        source .runtime/cpu/local_setup.bash
-        set -- "onnx_path:=$models/yolov8n-seg.onnx" "$@"
         ;;
     trt)
-        if [[ ! -s "$engine" || ! -f .runtime/trt/local_setup.bash ]]; then
+        if [[ -f .runtime/trt/local_setup.bash ]]; then
+            source .runtime/trt/local_setup.bash
+        elif (( ! is_patrol )); then
             echo 'GPU 分割尚未就绪，请运行 ./relnav.sh setup-gpu' >&2
             exit 1
         fi
-        source .runtime/trt/local_setup.bash
-        set -- "yolo_engine_path:=$engine" "$@"
+        if (( ! is_patrol )); then
+            if [[ ! -s "$engine" ]]; then
+                echo 'GPU 分割引擎尚未就绪，请运行 ./relnav.sh setup-gpu' >&2
+                exit 1
+            fi
+            set -- "yolo_engine_path:=$engine" "$@"
+        fi
         ;;
     *) echo 'RELNAV_SEGMENTATION 只支持 cpu 或 trt' >&2; exit 1 ;;
 esac
@@ -85,5 +121,7 @@ if [[ -n "$server" ]]; then
     fi
     set -- "llama_server_bin:=$server" "llama_model_path:=$model" "$@"
 fi
-exec ros2 launch relnav_bringup relnav_go2.launch.py "segmentation:=$backend" \
-    "bow_vocabulary_path:=$models/ORBvoc.yml.gz" "$@"
+if (( ! is_patrol )) || [[ -f install/local_setup.bash ]]; then
+    set -- "bow_vocabulary_path:=$models/ORBvoc.yml.gz" "$@"
+fi
+exec ros2 launch relnav_bringup relnav_go2.launch.py "segmentation:=$backend" "$@"

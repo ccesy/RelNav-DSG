@@ -14,19 +14,20 @@ import yaml
 def main():
     rclpy.init()
     node = rclpy.create_node('relnav_feedback')
-    actions = ('前往目标', '探索', '停止', '需要澄清')
-    states = ('空闲', '执行中', '已到达子目标', '已到达目标', '路线受阻', '故障')
+    actions = ('前往目标', '探索', '停止', '需要澄清', '微动消歧')
+    states = ('空闲', '执行中', '已到达子目标', '已到达目标', '路线受阻', '故障',
+              '等待控制器', '已接受', '已拒绝', '撤销中', '已撤销', '超时', '定位失效', '地形危险')
 
     def log(text):
         print(time.strftime('%H:%M:%S'), text, flush=True)
 
     def goal(msg):
         action = actions[msg.action_type] if msg.action_type < len(actions) else msg.action_type
-        log(f'#{msg.request_id} {action}  {msg.reason_summary}')
+        log(f'[{msg.session_id}/{msg.map_version}] #{msg.request_id} {action}  {msg.reason_summary}')
 
     def status(msg):
         state = states[msg.status] if msg.status < len(states) else msg.status
-        log(f'#{msg.request_id} {state}  {msg.detail}')
+        log(f'[{msg.session_id}/{msg.map_version}] #{msg.request_id} {state}  {msg.detail}')
 
     # Volatile subscriptions avoid displaying a previous command as a fresh result.
     config = Path(__file__).resolve().parents[1] / 'src/trt_semseg_ros/config/label_space.yaml'

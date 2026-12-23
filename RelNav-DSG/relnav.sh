@@ -32,7 +32,7 @@ if [[ ! -x "$RELNAV_ENV_ROOT/run.sh" ]]; then
 fi
 RELNAV_ENV_ROOT="$(realpath "$RELNAV_ENV_ROOT")"
 if [[ ! -f "$RELNAV_ENV_ROOT/install/setup.bash" ]] ||
-   { [[ $action == full || $action == vio ]] &&
+   { [[ $action == full || $action == patrol || $action == vio ]] &&
      [[ ! -f "$RELNAV_ENV_ROOT/install/indoor_site/share/indoor_site/worlds/indoor_site_fast.sdf" ]] &&
      [[ " $* " != *" start_simulation:=false "* ]]; }; then
     "$RELNAV_ENV_ROOT/run.sh" build
@@ -128,8 +128,8 @@ case "$action" in
     source install/local_setup.bash
     exec /usr/bin/python3 tools/check_nav_gpu.py
     ;;
-  full|prepare|setup-gpu|build-cpu)
+  full|patrol|prepare|setup-gpu|build-cpu|map-switch|map-rollback)
     source tools/full_nav.sh
     ;;
-  *) echo '用法: ./relnav.sh {build-vio|vio|build|build-cpu|setup-gpu|prepare|full|check-gpu|feedback|rviz|test-vio|rviz-vio|cancel|rtf|eval-vio} [参数...]' >&2; exit 2 ;;
+  *) echo '用法: ./relnav.sh {build-vio|vio|build|build-cpu|setup-gpu|prepare|full|patrol|map-switch|map-rollback|check-gpu|feedback|rviz|test-vio|rviz-vio|cancel|rtf|eval-vio} [参数...]' >&2; exit 2 ;;
 esac

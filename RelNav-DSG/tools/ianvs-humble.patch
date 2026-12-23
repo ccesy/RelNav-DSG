@@ -2,11 +2,14 @@ diff --git a/ianvs/CMakeLists.txt b/ianvs/CMakeLists.txt
 index cdbea97..ee75762 100644
 --- a/ianvs/CMakeLists.txt
 +++ b/ianvs/CMakeLists.txt
-@@ -42,6 +42,10 @@ target_include_directories(
+@@ -42,6 +42,13 @@ target_include_directories(
    ${PROJECT_NAME} PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
                           $<INSTALL_INTERFACE:include/${PROJECT_NAME}>
  )
-+if(rclcpp_VERSION VERSION_LESS 17)
++# Some Humble builds have the backported bundle. Mixing it with the shim
++# changes NodeHandle layout across the ianvs / hydra_ros library boundary.
++find_path(IANVS_NODE_INTERFACES_DIR rclcpp/node_interfaces/node_interfaces.hpp PATHS ${rclcpp_INCLUDE_DIRS} NO_DEFAULT_PATH)
++if(rclcpp_VERSION VERSION_LESS 17 AND NOT IANVS_NODE_INTERFACES_DIR)
 +  target_include_directories(${PROJECT_NAME} PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/humble>)
 +  install(DIRECTORY humble/ DESTINATION include/${PROJECT_NAME}/)
 +endif()

@@ -64,6 +64,20 @@ void GlobalTsdfDsgRebuilder::reset() {
   extracted_agents_ = 0;
 }
 
+Eigen::Isometry3d interpolate_mapping_pose(const CompressedKeyframe& prev,
+                                          const CompressedKeyframe& next,
+                                          const Eigen::Isometry3d& prev_pose,
+                                          const Eigen::Isometry3d& next_pose,
+                                          const CompressedKeyframe& sample) {
+  // Surface masking and fusion must use the same interpolated map-to-odom correction.
+  const auto left = prev_pose * prev.odom_T_base.inverse();
+  const auto right = next_pose * next.odom_T_base.inverse();
+  const Eigen::Quaterniond q0(left.linear()), q1(right.linear());
+  const double t = double(sample.stamp_ns - prev.stamp_ns) / (next.stamp_ns - prev.stamp_ns);
+  const Eigen::Translation3d trans((1.0 - t) * left.translation() + t * right.translation());
+  return trans * q0.slerp(t, q1) * sample.odom_T_base;
+}
+
 void GlobalTsdfDsgRebuilder::integrate(const KeyframeStore::Snapshot& frames, const Trajectory& poses) {
   auto integrate_frame = [&](const CompressedKeyframe& frame, const Eigen::Isometry3d& pose) {
     hydra::InputData data(camera_);
@@ -76,17 +90,12 @@ void GlobalTsdfDsgRebuilder::integrate(const KeyframeStore::Snapshot& frames, co
     tsdf_->updateMap(data, *map_, true);
   };
   for (size_t k = integrated_.size(); k < poses.size(); ++k) {
-    const auto& frame = *frames[k];
+    const auto group = frames[k]->archive.empty() ? frames[k] : CompressedKeyframe::read(frames[k]->archive);
+    const auto& frame = *group;
     if (k > 0 && !frame.mapping_before.empty() && frame.stamp_ns > frames[k - 1]->stamp_ns) {
       const auto& prev = *frames[k - 1];
-      // Interpolate the map-to-odom correction so intermediate VIO motion is retained.
-      const auto left = poses[k - 1] * prev.odom_T_base.inverse();
-      const auto right = poses[k] * frame.odom_T_base.inverse();
-      const Eigen::Quaterniond q0(left.linear()), q1(right.linear());
       for (const auto& m : frame.mapping_before) {
-        const double t = double(m->stamp_ns - prev.stamp_ns) / (frame.stamp_ns - prev.stamp_ns);
-        const Eigen::Translation3d trans((1.0 - t) * left.translation() + t * right.translation());
-        integrate_frame(*m, trans * q0.slerp(t, q1) * m->odom_T_base);
+        integrate_frame(*m, interpolate_mapping_pose(prev, frame, integrated_.back(), poses[k], *m));
       }
     }
     if (!frame.skip_tsdf) {

@@ -23,7 +23,7 @@ map_window:
 active_window:
   volumetric_map:
     voxels_per_side: 16
-    voxel_size: 0.09
+    voxel_size: 0.08
     truncation_distance: 0.27
   tsdf:
     min_measurement_weight: 0.1
@@ -46,9 +46,10 @@ frontend:
     min_cluster_size: 18
     cluster_tolerance: 0.20
   freespace_places:
+    # Native 8 cm GVD. Omitting tsdf_interpolator disables downsampling.
     type: gvd
     filter_places: true
-    min_places_component_size: 3
+    min_component_size: 3
     filter_ground: false
     gvd:
       max_distance_m: 4.5
@@ -57,18 +58,21 @@ frontend:
       voronoi_config:
         mode: L1_THEN_ANGLE
         min_distance_m: 0.30
-        parent_l1_separation: 20
+        parent_l1_separation: 3
         parent_cos_angle_separation: 0.2
     graph:
       type: CompressionGraphExtractor
-      compression_distance_m: 0.8
+      compression_distance_m: 0.32
       min_node_distance_m: 0.4
       min_edge_distance_m: 0.25
-      node_merge_distance_m: 0.45
+      node_merge_distance_m: 0.2
+      add_heuristic_edges: true
+      # Require overlapping clearance spheres. Do not bridge components by proximity.
+      add_overlap_edges: true
+      overlap_edges:
+        num_neighbors_to_check: 32
+      add_freespace_edges: false
       merge_policy: distance
-    tsdf_interpolator:
-      type: downsample
-      ratio: 2
   use_frontiers: true
 backend:
   publish_backend_tf: false

@@ -58,7 +58,7 @@ bool TrajectoryPgo::regular_gate(const Edge& loop) const {
   const auto i = loop.key_from;
   const auto j = loop.key_to;
   const auto B = odom_[j].inverse().AdjointMap();
-  const Matrix6 S = B * (prefix_[j] - prefix_[i]) * B.transpose() + covariance(loop);
+  const Matrix6 S = B * (screening_prefix_[j] - screening_prefix_[i]) * B.transpose() + covariance(loop);
   // Compare against current posterior poses_ (equals odom_ prior to first accepted loop).
   const Pose3 current_rel = poses_.at<Pose3>(key(i)).between(poses_.at<Pose3>(key(j)));
   const Vector6 error = Pose3::Logmap(from_msg(loop.pose).between(current_rel));
@@ -114,6 +114,7 @@ void TrajectoryPgo::append(const Graph& increment, const Info& info) {
   if (!j) {
     chain_.emplace_shared<PriorFactor<Pose3>>(key(0), predicted, noiseModel::Isotropic::Sigma(6, 1e-3));
     prefix_.push_back(Matrix6::Zero());
+    screening_prefix_.push_back(Matrix6::Zero());
     return;
   }
   const Edge& odom = increment.edges.front();
@@ -122,7 +123,12 @@ void TrajectoryPgo::append(const Graph& increment, const Info& info) {
   add_factor(chain_, odom, noiseModel::Gaussian::Covariance(cov));
   // Cache the sums in odom. Ad(T_j^-1) Ad(T_k) transports each right error to j.
   const auto A = odom_.back().AdjointMap();
-  prefix_.push_back(prefix_.back() + A * cov * A.transpose());
+  const Matrix6 propagated = A * cov * A.transpose();
+  prefix_.push_back(prefix_.back() + propagated);
+  // Soft disconnection reduces the factor weight, not the evidence required
+  // to verify an alias. Keep the full jump penalty in tight_prior().
+  const double inflation = info.velocity_jump ? 1e4 : 1.0;
+  screening_prefix_.push_back(screening_prefix_.back() + propagated / inflation);
   pending_.erase(std::remove_if(pending_.begin(), pending_.end(), [&](const Candidate& c) {
     return graph_.edges[c.edge_index].key_to + 2 < j;
   }), pending_.end());
@@ -159,10 +165,18 @@ bool TrajectoryPgo::confirm() {
   // Straight motion through periodic doors cannot validate a large relocation.
   bool turned = false;
   if (j >= 2) {
+    // Evaluate the turn in the gravity plane. Roll/pitch and vertical gait
+    // oscillations are not heading changes. Measure lateral bending against
+    // the common two-step chord, not a single noisy short-step direction.
     const Vector3 a = odom_[j-1].translation() - odom_[j-2].translation();
     const Vector3 b = odom_[j].translation() - odom_[j-1].translation();
-    turned = Rot3::Logmap(odom_[j-2].between(odom_[j]).rotation()).norm() > 2 * degree ||
-             a.cross(b).norm() > std::sin(2 * degree) * a.norm() * b.norm();
+    const double yaw = odom_[j].rotation().yaw() - odom_[j-2].rotation().yaw();
+    const double rotation = Rot3::Logmap(odom_[j-2].between(odom_[j]).rotation()).norm();
+    const double area = std::abs(a.x() * b.y() - a.y() * b.x());
+    const double chord = (a + b).head<2>().norm();
+    const double scale = std::max(a.norm() * b.norm(), chord * std::max(a.head<2>().norm(), b.head<2>().norm()));
+    turned = (rotation > 2 * degree && std::abs(std::remainder(yaw, 2 * M_PI)) > 2 * degree) ||
+             area > std::sin(2 * degree) * scale;
   }
   const auto count = verified_.size();
   auto accept = [&](Candidate& c) {

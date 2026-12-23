@@ -50,6 +50,83 @@ int loops(const TrajectoryPgo& pgo) {
 }  // namespace
 
 int main() {
+  Localization current;
+  current.session_id = 17;
+  current.map_version = "v1";
+  current.floor_id = "F1";
+  current.header.stamp.sec = 5;
+  current.state = Localization::STATE_LOST;
+  auto alignment = current;
+  alignment.valid = true;
+  alignment.state = Localization::STATE_TRACKING;
+  if (accepts_alignment(current, alignment)) throw std::runtime_error("Loss overwritten at same stamp");
+  alignment.header.stamp.sec = 6;
+  if (!accepts_alignment(current, alignment)) throw std::runtime_error("New observation rejected");
+  for (int i = 0; i < 4; ++i) {
+    auto stale = alignment;
+    if (i == 0) stale.header.stamp.sec = 4;
+    if (i == 1) stale.session_id = 16;
+    if (i == 2) stale.floor_id = "F2";
+    if (i == 3) stale.map_version = "v0";
+    if (accepts_alignment(current, stale)) throw std::runtime_error("Stale or unbound alignment");
+  }
+
+  // v1.3 contract: last_alignment_stamp governs the 5.0 s alignment expiry while
+  // header.stamp is refreshed to the latest aligned odometry timestamp for 0.5 s liveness.
+  {
+    Localization verified = alignment;
+    verified.header.stamp.sec = 10;
+    verified.last_alignment_stamp.sec = 10;
+    builtin_interfaces::msg::Time odom_stamp;
+    odom_stamp.sec = 13;
+    const auto alive = make_heartbeat_status(
+        verified, true, true, odom_stamp, true, 1.2, rclcpp::Time(13, 0, RCL_ROS_TIME));
+    if (!alive.valid || alive.header.stamp.sec != 13 || alive.last_alignment_stamp.sec != 10) {
+      throw std::runtime_error("Heartbeat did not decouple odom stamp from last_alignment_stamp");
+    }
+    if (!accepts_alignment(verified, alive) || accepts_alignment(alive, verified) ||
+        accepts_alignment(alive, alive)) {
+      throw std::runtime_error("Tracking observations must advance without refreshing the strong stamp");
+    }
+    const std::map<int64_t, Eigen::Vector3d> path = {
+        {100, {0, 0, 0}}, {166, {0.122, 0, 0}}, {200, {0.122, 1.496, 0}}, {300, {0.122, 0, 0}}};
+    const double travelled = alignment_path_m(path, 100, 300);
+    if (std::abs(travelled - 3.114) > 1e-9 || std::abs(alignment_path_m(path, 133, 200) - 1.557) > 1e-9) {
+      throw std::runtime_error("Lost odometry before alignment application or between heartbeat ticks");
+    }
+    const std::map<int64_t, Eigen::Vector3d> noisy = {
+        {100, {0, 0, 0}}, {110, {0.01, 0, 0.1}}, {120, {-0.01, 0, -0.1}},
+        {130, {0.06, 0, 0}}, {140, {0.06, 2.92, 0.2}}, {150, {0.03, 2.92, 0}},
+        {160, {0.06, 2.92, 0}}};
+    if (std::abs(alignment_path_m(noisy, 100, 160) - 3.01) > 1e-9) {
+      throw std::runtime_error("XY anchor integrated jitter or missed an excursion past 3 m");
+    }
+    const auto exhausted = make_heartbeat_status(
+        alive, true, true, odom_stamp, true, travelled, rclcpp::Time(13, 0, RCL_ROS_TIME));
+    if (exhausted.valid || exhausted.state != Localization::STATE_LOST ||
+        accepts_alignment(exhausted, alive)) {
+      throw std::runtime_error("Weak tracking extended the 3 m alignment lifetime");
+    }
+    auto ambiguous = verified;
+    ambiguous.valid = false;
+    ambiguous.state = Localization::STATE_AMBIGUOUS;
+    for (bool has_odom : {false, true}) {
+      const auto heartbeat = make_heartbeat_status(
+          ambiguous, true, has_odom, odom_stamp, false, 0, rclcpp::Time(13, 0, RCL_ROS_TIME));
+      if (heartbeat.valid || heartbeat.state != Localization::STATE_AMBIGUOUS ||
+          heartbeat.header.stamp.sec != (has_odom ? 13 : 10) ||
+          heartbeat.last_alignment_stamp.sec != 10) {
+        throw std::runtime_error("Ambiguous heartbeat must only refresh from odometry");
+      }
+    }
+    odom_stamp.sec = 16;
+    const auto expired = make_heartbeat_status(
+        verified, true, true, odom_stamp, true, 1.2, rclcpp::Time(16, 0, RCL_ROS_TIME));
+    if (expired.valid || expired.state != Localization::STATE_LOST) {
+      throw std::runtime_error("Alignment older than 5.0 s did not expire");
+    }
+  }
+
   TrajectoryPgo straight;
   std::pair<double, double> last_s{0, 0};
   for (int i = 0; i <= 32; ++i) append(straight, last_s, 0.3 * i, 0, i - 30);
@@ -162,6 +239,61 @@ int main() {
     throw std::runtime_error("High-confidence turning revisit was delayed past first frame");
   }
 
+  // A small sideways wobble on the 20 cm leg of a straight walk makes
+  // consecutive chord directions differ by > 2 degrees (long-1, 32.47 s).
+  TrajectoryPgo straight_wobble;
+  std::pair<double, double> prev{0, 0};
+  append(straight_wobble, prev, 0, 0);
+  append(straight_wobble, prev, 0.20, -0.030);
+  append(straight_wobble, prev, 0.56, -0.064);
+  for (int i = 1; i <= 30; ++i) append(straight_wobble, prev, 0.56 + i * 0.30, -0.064);
+  append(straight_wobble, prev, 10, 0, 0);
+  append(straight_wobble, prev, 10.20, -0.030, 1);
+  append(straight_wobble, prev, 10.56, -0.064, 2);
+  if (loops(straight_wobble)) throw std::runtime_error("Straight gait oscillation authorized a periodic triple");
+
+  // Fixed pitch and body roll can produce a nonzero Z rotation vector
+  // even though the robot never changes heading.
+  TrajectoryPgo body_roll;
+  gtsam::Pose3 previous;
+  for (int j = 0; j <= 8; ++j) {
+    Graph graph;
+    Info info;
+    auto& node = graph.nodes.emplace_back();
+    node.key = j;
+    const double roll = (j - 7) * 7.5 * M_PI / 180;
+    const auto R = gtsam::Rot3::Ypr(0, 10 * M_PI / 180, j < 6 ? 0.0 : roll);
+    const gtsam::Pose3 current_pose(R, gtsam::Point3(0.01 * j, 0, 0));
+    auto encode = [](const gtsam::Pose3& p, auto& pose) {
+      const auto q = p.rotation().toQuaternion();
+      pose.orientation.w = q.w(); pose.orientation.x = q.x();
+      pose.orientation.y = q.y(); pose.orientation.z = q.z();
+      pose.position.x = p.x(); pose.position.y = p.y(); pose.position.z = p.z();
+    };
+    encode(current_pose, node.pose);
+    if (j) {
+      auto& e = graph.edges.emplace_back();
+      e.type = Edge::ODOM;
+      e.key_from = j - 1;
+      e.key_to = j;
+      encode(previous.between(current_pose), e.pose);
+      for (int d = 0; d < 6; ++d) e.covariance[7 * d] = 0.0004;
+    }
+    if (j == 8) {
+      auto& e = graph.edges.emplace_back();
+      e.type = Edge::LOOPCLOSE;
+      e.key_from = 0;
+      e.key_to = j;
+      encode(gtsam::Pose3(gtsam::Rot3::Ypr(0, 10 * M_PI / 180, 0), gtsam::Point3::Zero())
+                 .between(current_pose), e.pose);
+      for (int d = 0; d < 6; ++d) e.covariance[7 * d] = 0.0004;
+      info.loop_overlaps.push_back(0.98);
+    }
+    body_roll.append(graph, info);
+    previous = current_pose;
+  }
+  if (loops(body_roll)) throw std::runtime_error("Body roll misclassified as a turn");
+
   TrajectoryPgo jumped_alias;
   std::pair<double, double> last_j{0, 0};
   for (int i = 0; i < 7; ++i) append(jumped_alias, last_j, 0.25 * i, 0.0);
@@ -170,6 +302,11 @@ int main() {
   append(jumped_alias, last_j, 0.50, 0.02, 0, false, 0.02);
   if (loops(jumped_alias) != 0) {
     throw std::runtime_error("Jump-inflated ellipsoid accepted single-frame alias");
+  }
+
+  append(jumped_alias, last_j, 0.75, 0.02, 1, false, 0.02);
+  if (loops(jumped_alias) != 0) {
+    throw std::runtime_error("Soft disconnection admitted two mutually consistent periodic aliases");
   }
 
   std::cout << "Rejected periodic aliases, refined paired/immediate-turn/post-reloc/4m-drift loops, and validated jump hysteresis\n";

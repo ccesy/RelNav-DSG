@@ -16,6 +16,7 @@ endif()
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rclcpp_action REQUIRED)
+find_package(action_msgs REQUIRED)
 find_package(rclcpp_components REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
@@ -28,6 +29,7 @@ find_package(hydra_msgs REQUIRED)
 find_package(relnav_msgs REQUIRED)
 find_package(spark_dsg REQUIRED)
 find_package(Eigen3 REQUIRED)
+find_package(nlohmann_json REQUIRED)
 
 # Pure Algorithm Core Library (strictly decoupled from rclcpp::Node)
 add_library(places_astar_core SHARED
@@ -53,10 +55,12 @@ target_include_directories(topo_planner_components PUBLIC
 )
 target_link_libraries(topo_planner_components PUBLIC
   places_astar_core
+  nlohmann_json::nlohmann_json
 )
 ament_target_dependencies(topo_planner_components PUBLIC
   rclcpp
   rclcpp_action
+  action_msgs
   rclcpp_components
   geometry_msgs
   nav_msgs
@@ -94,4 +98,6 @@ if(BUILD_TESTING)
   add_test(NAME place_anchor COMMAND place_anchor_test)
 endif()
 
+ament_export_include_directories(include)
+ament_export_libraries(places_astar_core)
 ament_package()

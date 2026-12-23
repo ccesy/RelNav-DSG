@@ -11,7 +11,7 @@ controller_server:
     failure_tolerance: 0.3
     progress_checker_plugin: "progress_checker"
     goal_checker_plugins: ["general_goal_checker"]
-    controller_plugins: ["FollowPath"]
+    controller_plugins: ["FollowPath", "DisambigFollowPath"]
 
     progress_checker:
       plugin: "nav2_controller::SimpleProgressChecker"
@@ -86,6 +86,68 @@ controller_server:
         offset_from_furthest: 5
         threshold_to_consider: 1.2
 
+    DisambigFollowPath:
+      plugin: "nav2_mppi_controller::MPPIController"
+      time_steps: 40
+      model_dt: 0.05
+      batch_size: 800
+      vx_std: 0.08
+      vy_std: 0.0
+      wz_std: 0.20
+      vx_max: 0.20
+      vx_min: -0.15
+      vy_max: 0.0
+      wz_max: 0.60
+      iteration_count: 1
+      prune_distance: 1.2
+      transform_tolerance: 0.1
+      temperature: 0.3
+      gamma: 0.015
+      motion_model: "DiffDrive"
+      critics: ["ConstraintCritic", "ObstaclesCritic", "GoalCritic", "GoalAngleCritic", "PathAlignCritic", "PathFollowCritic", "PreferForwardCritic"]
+      ConstraintCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 4.0
+      GoalCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        threshold_to_consider: 1.0
+      GoalAngleCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 3.0
+        threshold_to_consider: 0.5
+      PreferForwardCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 4.0
+        threshold_to_consider: 0.5
+      ObstaclesCritic:
+        enabled: true
+        cost_power: 1
+        repulsion_weight: 2.0
+        critical_weight: 25.0
+        consider_footprint: false
+        collision_cost: 10000.0
+        collision_margin_distance: 0.10
+        near_goal_distance: 0.3
+      PathAlignCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 10.0
+        max_path_occupancy_ratio: 0.07
+        trajectory_point_step: 3
+        threshold_to_consider: 0.5
+        offset_from_furthest: 10
+      PathFollowCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        offset_from_furthest: 5
+        threshold_to_consider: 1.0
+
 local_costmap:
   local_costmap:
     ros__parameters:
@@ -103,9 +165,9 @@ local_costmap:
       obstacle_layer:
         plugin: "nav2_costmap_2d::ObstacleLayer"
         enabled: true
-        observation_sources: depth_points
+        observation_sources: "depth_points free_rays"
         depth_points:
-          topic: /camera/depth/color/points
+          topic: /relnav/local_obstacle_points
           max_obstacle_height: 1.6
           min_obstacle_height: 0.08
           clearing: true
@@ -113,6 +175,14 @@ local_costmap:
           data_type: "PointCloud2"
           raytrace_max_range: 4.0
           obstacle_max_range: 3.5
+        free_rays:
+          topic: /relnav/local_obstacle_points
+          min_obstacle_height: -1.6
+          max_obstacle_height: 1.6
+          marking: false
+          clearing: true
+          data_type: "PointCloud2"
+          raytrace_max_range: 4.0
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
         cost_scaling_factor: 3.0
