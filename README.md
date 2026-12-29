@@ -9,27 +9,28 @@
 | x86_64 主机 | [加载 Gazebo 室内场景与 Go2 仿真，构建并运行导航栈](RelNav-DSG/README.md#主机部署) |
 | Jetson Orin | [从空白板卡安装 JetPack 和 ROS 2，原生编译、接入实机并运行整套项目](RelNav-DSG/README.md#端侧部署) |
 
-Orin 无需构建或加载仿真环境。可直接查看[各功能的独立启动命令](RelNav-DSG/README.md#orin-nodes)或[建图、只读巡检与地图维护](RelNav-DSG/README.md#orin-full)。下文的历史快照与仿真复核步骤仅供主机参考。
+Orin 无需构建或加载仿真环境。可直接查看[各功能的独立启动命令](RelNav-DSG/README.md#orin-nodes)或[建图、只读巡检与地图维护](RelNav-DSG/README.md#orin-full)。下文的仿真复核步骤仅供主机参考。
 
-## 先看结果
+## 仿真与评测入口
 
-- [Go2 七类工况对比结论](benchmark/results/Go2对比实验.md) · [下载后离线打开交互图](benchmark/results/Go2对比实验.html)
-- [45 组里程计指标](benchmark/results/odometry.csv) · [9 组独立示教匹配](benchmark/results/guidenav.csv) · [自主复走](benchmark/results/live.csv) · [输入质量](benchmark/results/inputs.csv)
-- [既有 OpenVINS 29 次试验](RelNav-DSG/experiments/vio_go2/README.md) · [试验明细](RelNav-DSG/experiments/vio_go2/trials.csv)
-- [研发总文档](docs/纯视觉导航研发总文档.md) · [PDF](docs/纯视觉导航研发总文档.pdf) · [GPU 启动](docs/GPU启动.md)
+- [Go2 仿真](environments/go2/README.md) 和 [RI4438 仿真](environments/ri/README.md)
+- [多前端评测与数据采集](benchmark/README.md) 和 [RI4438 建图质量评测](benchmark/ri_quality/README.md)
+- [OpenVINS 历史试验](RelNav-DSG/experiments/vio_go2/README.md)、[研发总文档](docs/纯视觉导航研发总文档.md) 和 [GPU 启动](docs/GPU启动.md)
 
 ## 获取源码
 
-从新目录克隆，保留分支目录结构。四个独立开源项目和 ReLNav 的 16 个上游依赖均以固定提交的 Git 子模块保存。GitHub 的源码压缩包不展开子模块。
+首次克隆前，设置 `RELNAV_REF` 指向包含所需功能的远端分支或标签。四个独立开源项目和 ReLNav 的 16 个上游依赖均以固定提交的 Git 子模块保存。GitHub 的源码压缩包不展开子模块。
 
 ```bash
-git clone --branch snapshot/relnav-workstation-20261213 --single-branch https://github.com/ccesy/RelNav-DSG.git indoor
+git clone --branch "${RELNAV_REF:?请先设置远端已有的分支或标签}" --single-branch https://github.com/ccesy/RelNav-DSG.git indoor
 cd indoor
 git submodule update --init --jobs 4
 python3 RelNav-DSG/src/third_party/apply_local_patches.py
 ```
 
 ReLNav 的上游版本同时见 [relnav.repos](RelNav-DSG/src/third_party/relnav.repos)。工作站补丁与校验和保存在同一目录，`RelNav-DSG/relnav.sh build` 会另行应用 Ianvs 的 Humble 兼容补丁。Go2 模型、速度策略、网格及相关许可随 [environments](environments/README.md) 保留。各第三方代码及资源按各自许可证使用。
+
+应用补丁后，`git status` 可能将 OpenVINS 等子模块标为已修改。主仓库记录上游提交、[补丁](RelNav-DSG/src/third_party/patches/)和[文件校验值](RelNav-DSG/src/third_party/local_modifications.json)。在已初始化依赖的工作区中，再次运行上述补丁脚本会校验已应用的文件。
 
 ## 仿真与复核
 
@@ -40,9 +41,8 @@ ReLNav 的上游版本同时见 [relnav.repos](RelNav-DSG/src/third_party/relnav
 ./environments/run.sh check
 ./environments/run.sh check-go2
 python3 benchmark/test_score.py
-python3 benchmark/dashboard.py
 ```
 
-[实验说明](benchmark/README.md) 记录采集与复跑过程。Git 版只保留小型结果、误差曲线、轨迹、运行参数和结论。缺少本地原始数据时可直接阅读结果并重新生成图表。要重跑算法和原始数据校验，须先按说明采集，或在本机还原对应输入。不要将新采集与历史结果混用。
+[实验说明](benchmark/README.md) 记录采集与复跑过程。仓库保留评测源码和构建配置。录包、原始图像、IMU 流、轨迹与实验输出需在本地采集或恢复。准备好指标数据后，可执行 `python3 benchmark/dashboard.py` 生成报告。
 
 [RTAB-Map](benchmark/rtab/README.md)、[cuVSLAM](benchmark/cuv/README.md) 和 [GuideNav](benchmark/guide/README.md) 的适配程序和运行说明保存在各自的实验目录。cuVSLAM 测试运行官方 v17.0.1 wheel，源码子模块保留工作站检出的 main 提交。GuideNav 需单独获取模型与上游依赖。本分支不包含录包、原始图像和 IMU 流、虚拟环境、下载的模型权重、编译安装目录或运行日志。

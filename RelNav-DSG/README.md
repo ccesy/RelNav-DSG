@@ -1,6 +1,8 @@
 # RelNav-DSG
 
-RelNav-DSG 在 ROS 2 Humble 上把双目惯性里程计、RGB-D 建图、跨日重定位、Places 拓扑规划和 Nav2 局部控制串在一起。建图时可以接入本地语言模型，已建图区域可直接按五点路线巡检。
+默认采用 cuVSLAM 双目、对齐 RGB-D、可通行栅格和 PCT 三维规划。建图默认手动，定位默认巡检，无图默认跟随。
+
+跟随任务默认速度上限为 0.80 m/s，其他任务为 0.35 m/s。新配置尚未完成运行验收。实机运控、17 cm 楼梯和完整人员跟随尚未通过验收。
 
 | 部署目标 | 从这里开始 | 传感器与时钟 | 启动入口 |
 |---|---|---|---|
@@ -9,11 +11,11 @@ RelNav-DSG 在 ROS 2 Humble 上把双目惯性里程计、RGB-D 建图、跨日�
 
 **只部署 Orin 时直接从第二部分开始。** 板端可独立编译和运行，不需要主机工作区、Gazebo、仿真资产或仿真时钟。两端示例都使用 Bash 和系统 Python，执行前退出 Conda。
 
-当前已完成 [x86 离线回归](../docs/p2/README.md) 和 [v2 视觉索引复测](../docs/p2/v2-index/README.md)。Orin 编译、真实传感器同步、底盘制动和现场多日巡检仍待实机验收。仓库提供 ROS 节点及接口，实体相机驱动、厂家底盘适配和实测标定由部署方提供。
+已完成 x86 离线回归和 v2 视觉索引复测。Orin 编译、真实传感器同步、底盘制动和现场多日巡检仍待实机验收。仓库提供 ROS 节点及接口，实体相机驱动、厂家底盘适配和实测标定由部署方提供。
 
 ## 主机部署
 
-**目标为 Ubuntu 22.04 x86_64 工作站，加载 Gazebo 室内环境与 Go2。** 建议先用 OpenVINS 跑通仿真，再按需切换 cuVSLAM 或接入语言服务。
+**目标为 Ubuntu 22.04 x86_64 工作站，加载 Gazebo 室内环境与 Go2。** 默认使用 cuVSLAM，显式指定 `frontend:=openvins` 可运行原有对照前端。
 
 ### 1. 准备系统和代码
 
@@ -64,10 +66,10 @@ ros2 pkg prefix indoor_bringup
 ```bash
 export ROS_LOCALHOST_ONLY=1 ROS_DOMAIN_ID=42
 "$RELNAV_ENV_ROOT/run.sh" headless robot:=go2 locomotion:=true \
-  ground_truth_topics:=true camera_width:=640 camera_height:=480 camera_rate:=30 imu_rate:=500
+  ground_truth_topics:=true camera_width:=848 camera_height:=480 camera_rate:=30 imu_rate:=500
 ```
 
-另开同域终端查看 `/clock`、`/go2/camera/color/image_raw` 和 `/go2/imu/data` 的频率。完成后按 Ctrl+C 停止独立仿真。有桌面时可以把 `headless` 换成 `run`。资源、桥接话题和 EGL 要求见 [SIMULATION.md](SIMULATION.md)。
+另开同域终端查看 `/clock`、`/go2/camera/color/image_raw` 和 `/go2/camera/imu` 的频率。完成后按 Ctrl+C 停止独立仿真。有桌面时可以把 `headless` 换成 `run`。资源、桥接话题和 EGL 要求见 [SIMULATION.md](SIMULATION.md)。
 
 ### 3. 构建导航栈
 
@@ -82,7 +84,7 @@ nvcc --list-gpu-code | grep -x "sm_$SM"
 rosdep update
 mapfile -t deps < <(colcon list --base-paths src/third_party \
   --packages-up-to hydra_ros dbow2 ov_msckf --paths-only)
-apps=(src/relnav_msgs src/relnav_pgo src/topo_planner_exec src/dsg_reasoner_bridge src/trt_semseg_ros src/relnav_bringup)
+apps=(src/relnav_msgs src/relnav_pgo src/topo_planner_exec src/dsg_reasoner_bridge src/trt_semseg_ros src/relnav_trackwam src/relnav_bringup)
 rosdep install --from-paths "${deps[@]}" "${apps[@]}" --ignore-src -y --rosdistro humble \
   --skip-keys "indoor_bringup nlohmann_json isaac_ros_nitros isaac_ros_nitros_image_type isaac_ros_managed_nitros"
 export CMAKE_BUILD_PARALLEL_LEVEL=2 MAKEFLAGS=-j2
@@ -112,16 +114,16 @@ export ROS_LOCALHOST_ONLY=1 ROS_DOMAIN_ID=42
 M="$PWD/.runtime/models"
 test -s "$M/ORBvoc.yml.gz" && test -s "$M/yolov8n-seg-fp16.engine" &&
 ros2 launch relnav_bringup relnav_go2.launch.py \
-  start_simulation:=true gui:=false world_profile:=fast frontend:=openvins \
+  start_simulation:=true gui:=false world_profile:=fast frontend:=cuvslam \
   use_taskset:=false mode:=mapping map_package_root:="$PWD/.runtime/sim-maps" \
   map_version:=sim_v1 floor_id:=F1 hydra_log_path:="$PWD/.runtime/sim-logs" \
   bow_vocabulary_path:="$M/ORBvoc.yml.gz" yolo_engine_path:="$M/yolov8n-seg-fp16.engine"
 ```
 
 - 已单独启动仿真时改成 `start_simulation:=false`。图形界面用 `gui:=true`。默认前端为 cuVSLAM，依赖见 [cuVSLAM 环境](../benchmark/cuv/README.md)。
-- 另开终端，加载相同的三个 setup 文件及域变量，执行 `ros2 topic hz /ov_msckf/odom_base`、`ros2 topic hz /semantic/label_image` 和 `ros2 topic info /hydra/backend/dsg -v`。仿真真值仅用于评测。
+- 另开终端，加载相同的三个 setup 文件及域变量，执行 `ros2 topic hz /relnav/odom_base`、`ros2 topic hz /semantic/label_image` 和 `ros2 topic info /hydra/backend/dsg -v`。仿真真值仅用于评测。
 - 只读仿真巡检时切到 `mode:=localization`，传入仿真地图根目录、同一词典和匹配的 `patrol_route_path`。实机应使用本机标定生成的地图。
-- 现有 [relnav.sh](relnav.sh) 和 [full_nav.sh](tools/full_nav.sh) 提供工作站快捷入口。脚本的 GPU 安装分支使用 x86_64 路径、CUDA 12.2 和 SM 89，其他架构请用上面的原生构建。脚本有自己的 `.runtime/trt` 等目录，不能假定它已识别原生构建的所有产物。
+- 现有 [relnav.sh](relnav.sh) 和 [full_nav.sh](tools/full_nav.sh) 提供工作站快捷入口。已有 Hydra 等下层依赖时，`./relnav.sh build-r5` 会将七个业务包编译到 `.runtime/r5/install`。使用系统 CUDA、TensorRT 和 OpenCV，按本机计算能力或环境变量 `SM` 选择架构。
 
 ### 5. 工作站脚本与调试
 
@@ -136,31 +138,36 @@ ros2 launch relnav_bringup relnav_go2.launch.py \
 | --- | --- |
 | `./relnav.sh build` | 完整构建导航工作空间（默认 `RELNAV_SEGMENTATION=trt`，`cpu` 仅切换分割与语言模型后端，稠密配准仍需 CUDA）。 |
 | `./relnav.sh build-vio` | 仅编译 OpenVINS 并运行 `stationary` 回归测试。 |
-| `./relnav.sh setup-gpu` | 准备本地 CUDA/TensorRT 依赖、编译 `trt_semseg_ros`、生成 FP16 引擎与 CUDA 版 `llama-server`。 |
+| `./relnav.sh setup-gpu` | 构建业务包，使用已安装的 TensorRT 将 YOLO ONNX 转成 FP16 引擎。 |
 | `./relnav.sh build-cpu` | 编译 `tools/cpu_semseg` CPU 语义分割节点。 |
 | `./relnav.sh prepare [参数...]` | 检查或下载默认 Qwen GGUF 模型后，自动启动完整导航系统。 |
-| `./relnav.sh full [参数...]` | 启动完整导航栈（Gazebo Go2 + cuVSLAM 或 OpenVINS + 语义分割 + BoW/PGO + Hydra + LLM 推理 + 拓扑规划 + Nav2）。 |
-| `./relnav.sh check-gpu` | 健康检查（最多等待 90s）：核对显存占用、`llama-server` 状态、语义标签、里程计与 DSG 消息。 |
+| `./relnav.sh full [参数...]` | 默认手动建图。通过 `mode` 和 `task_mode` 分别选择地图模式和任务。 |
+| `./relnav.sh hw-map`、`./relnav.sh hw-patrol` | 实机入口，等价于同名仿真命令附加 `target:=hw`。首次静态检查传 `enable_control:=false`。 |
+| `./relnav.sh map` | 纯手动建图，显式传 `task_mode:=reasoner` 启动语义任务。 |
+| `./relnav.sh semantic` | 只读静态图语义导航，需已发布地图和本地模型服务。 |
+| `./relnav.sh patrol` | 只读巡检，指定 `patrol_route_path`。 |
+| `./relnav.sh follow` | 已知地图跟随，加 `mode:=odom_only` 进入无图跟随。 |
+| `./relnav.sh check-gpu` | 检查当前启动的同步、里程计、通行栅格、分割与可选语言服务。 |
 | `./relnav.sh rviz` | 打开完整语义导航 RViz 配置（`tools/go2.rviz`）。 |
 | `./relnav.sh feedback` | 只读终端监听器：实时打印当前分割类别、LLM 决策与导航执行状态。 |
 | `./relnav.sh test-vio [参数...]` | 启动无 LLM 的 VIO + 回环 + Hydra + Nav2 RViz 点击导航测试模式。 |
 | `./relnav.sh rviz-vio` | 打开 VIO 与回环调试 RViz 配置（`tools/vio.rviz`）。 |
 | `./relnav.sh cancel` | 取消当前点击导航任务并清空待发目标（调用 `/relnav/cancel_click`）。 |
 | `./relnav.sh vio [参数...]` | 仅启动 Go2 仿真与 OpenVINS（`tools/go2_vio.launch.py`）。 |
-| `./relnav.sh eval-vio [参数...]` | 在线只读评估 `/ov_msckf/odom_base` 与 `/simulation/odom` 轨迹误差并生成图表。 |
+| `./relnav.sh eval-vio [参数...]` | 在线只读评估 `/relnav/odom_base` 与 `/simulation/odom` 轨迹误差并生成图表。 |
 | `./relnav.sh rtf` | 基于 `/clock` 测量 8 秒真实时间内的 Gazebo 实时倍率（RTF）。 |
 
 #### 场景一：完整语义导航（GPU 默认）
 
 1. **启动导航系统**
    ```bash
-   ./relnav.sh full
+   ./relnav.sh map task_mode:=reasoner
    ```
    常用附加参数
-   - 无界面模式：`./relnav.sh full gui:=false`
-   - 复用已运行的独立仿真：`./relnav.sh full start_simulation:=false`
-   - 切换仿真场景配置：`./relnav.sh full world_profile:=standard`（默认为性能版 `fast`，另支持 `near_texture_fast` / `near_texture`）
-   - 切换 CPU 后端：`RELNAV_SEGMENTATION=cpu ./relnav.sh full`
+   - 无界面模式：`./relnav.sh map task_mode:=reasoner gui:=false`
+   - 复用已运行的独立仿真：`./relnav.sh map task_mode:=reasoner start_simulation:=false`
+   - 切换仿真场景配置：`./relnav.sh map task_mode:=reasoner world_profile:=standard`（默认为性能版 `fast`，另支持 `near_texture_fast` / `near_texture`）
+   - 切换 CPU 后端：`RELNAV_SEGMENTATION=cpu ./relnav.sh map task_mode:=reasoner`
 
 2. **健康检查与可视化**（使用相同 ROS 域的新终端）
    ```bash
@@ -355,7 +362,7 @@ cd "$HOME/relnav"
 source /opt/ros/humble/setup.bash
 export PATH=/usr/local/cuda/bin:$PATH
 export CMAKE_BUILD_PARALLEL_LEVEL=2 MAKEFLAGS=-j2
-apps=(src/relnav_msgs src/relnav_pgo src/topo_planner_exec src/dsg_reasoner_bridge src/trt_semseg_ros src/relnav_bringup)
+apps=(src/relnav_msgs src/relnav_pgo src/topo_planner_exec src/dsg_reasoner_bridge src/trt_semseg_ros src/relnav_trackwam src/relnav_bringup)
 mapfile -t deps < <(colcon list --base-paths src/third_party \
   --packages-up-to hydra_ros dbow2 ov_msckf --paths-only)
 printf '%s\n' "${deps[@]}"
@@ -439,7 +446,7 @@ test -x "$TRTEXEC" && test -s "$RN/models/yolov8n-seg.onnx" &&
 mv "$ENGINE.tmp" "$ENGINE"
 ```
 
-**可选语言导航。** 在板端编译固定版本的 `llama-server`，另行准备兼容的 GGUF，按可用内存评估是否与建图并行。当前通用 launch 使用本地 8080 端口，传入 `llama_server_bin` 和 `llama_model_path` 才会在建图模式启动服务。纯建图可省略两个参数。
+**可选语言导航。** 在板端编译固定版本的 `llama-server`，另行准备兼容的 GGUF，按可用内存评估是否与建图并行。当前通用 launch 使用本地 8080 端口，传入 `llama_server_bin` 和 `llama_model_path` 并显式指定 `task_mode:=reasoner` 才会启动服务。也可使用外部启动的本地服务。
 
 ```bash
 cmake -S src/third_party/llama.cpp -B build/llama -G Ninja \
@@ -461,19 +468,15 @@ build/llama/bin/llama-server --list-devices
 | IMU | `/camera/imu`，`sensor_msgs/msg/Imu`。若驱动分开发陀螺仪和加速度计，先提供合并且时间对齐的输出。在 `kalibr_imu_noise.yaml` 填频率、噪声与话题，检查 `openvins_estimator.yaml` 的两个相对路径。 |
 | 彩色和内参 | `/camera/color/image_raw` 为 `rgb8` 或 `bgr8`，`/camera/color/camera_info` 为同一光学帧的真实内参。 |
 | 对齐深度 | `/camera/aligned_depth_to_color/image_raw`，与彩色同尺寸、同像素坐标。支持 `16UC1` 毫米或 `32FC1` 米。代码配对窗口为 8 ms，需另外检查实际采集时间戳差和运动边缘对齐。 |
-| TF | OpenVINS 发布 `odom → base_link`，PGO 发布 `map → odom`。在 `relnav_sensor_rig.urdf` 写实测静态外参。相机驱动和 robot_state_publisher 之间为每条静态变换选一个发布者。核对 Hydra 的 `sensor_frame`。 |
+| TF | cuVSLAM 或显式选择的 OpenVINS 发布 `odom → base_link`，PGO 发布 `map → odom`。在 `relnav_sensor_rig.urdf` 写实测静态外参。相机驱动和 robot_state_publisher 之间为每条静态变换选一个发布者。核对 Hydra 的 `sensor_frame`。 |
 | 机身外参 | 在通用 launch 中同步修改 OpenVINS 与 BoW 的 `T_base_imu_xyz_m`，并设置 OpenVINS 的 `T_base_imu_quat_xyzw` 及 BoW 的 `color_offset_from_left_m`。BoW 的平移偏移检查是简化模型，实际光学姿态以标定和 TF 为准。 |
 | 机体与制动 | 量测带载时 `base_link` 离地高度、转身包络和制动距离。同步修改 `nav2_local_odom_only.yaml` 的 `robot_radius`、控制速度上限和 launch 的 `robot_radius_m`。通用默认半径 0.25 m，离线维护工具使用 0.36 m，两者目前未自动联动。实测半径更大时还要同步修改维护工具并重新验图。 |
 
 **首次部署要检查三处启动配置。** 以下是板端现场配置步骤，仓库模板中没有预填现场参数。
 
-1. **分割话题。** 通用 launch 的深度默认值含 `/image_raw`，分割组件自身默认值缺少该后缀。在 `relnav_full.launch.py` 的 `TrtSegComponent` 参数字典中，紧挨 `"engine_path": engine_path,` 加入以下两行，使分割和关键帧共享输入。使用其他内参话题时，同时调整 Hydra 的 `/camera/color/camera_info` 重映射。
-   ```python
-   "rgb_topic": raw_image_topic,
-   "depth_topic": raw_depth_topic,
-   ```
-2. **CPU 绑核。** 查看 `cat /sys/devices/system/cpu/online` 和 `taskset -pc $$`。通用 launch 的 `prefix_io` 使用核 6、7，其他前缀也有固定核号。`enable_realtime_affinity:=false` 仍保留 taskset。首次调试建议在定义这些前缀之后、创建节点之前加上 `prefix_vio = prefix_mapping = prefix_ctrl = prefix_io = ""`。启用语言服务时还要修改其单独的 `taskset` 命令。
-3. **速度出口。** 通用 launch 会启动并自动激活 Nav2，未提供 `enable_control` 参数。先在 `controller_server` 和 `behavior_server` 的 remappings 中分别增加 `("/cmd_vel", "/relnav/controller_cmd_vel")` 和 `("/cmd_vel", "/relnav/behavior_cmd_vel")`，保留原有的 `/odom` 映射。由现场的命令仲裁与底盘适配器负责授权、超时清零、人工接管和唯一的实际速度出口。该适配器不随仓库交付。未接入时可以验证算法、记录和规划，不能据此验收底盘运动。
+1. **同步与分割**　统一配置 `raw_image_topic`、`raw_depth_topic`、`bow_camera_info_topic` 和 `imu_topic`，中继独立发布 `/perception/synced_rgb` 及 `/perception/synced_depth`。请按设备实测修订标定。
+2. **CPU 绑核**　首次调试可用 `use_taskset:=false enable_realtime_affinity:=false`。启用前检查现场可用核号和调度权限。
+3. **速度出口**　`enable_control:=false` 可关闭自动控制及任务。自动模式下控制器使用 `/relnav/controller_cmd_vel`，桥检查时效、速度和地形后输出 `/cmd_vel`。实机须由底盘适配器执行授权、超时停机、人工接管和最终仲裁。
 
 修改源目录的 launch 或配置后重新安装，再在新终端加载第 4 步环境。
 
@@ -518,23 +521,27 @@ ros2 run robot_state_publisher robot_state_publisher --ros-args \
 
 ```bash
 ros2 run ov_msckf run_subscribe_msckf --ros-args \
-  -r __ns:=/ov_msckf -r __node:=ov_msckf -p use_sim_time:=false \
+  -r __ns:=/ov_msckf -r __node:=ov_msckf -r /ov_msckf/odom_base:=/relnav/odom_base -p use_sim_time:=false \
   -p config_path:="$CFG/openvins_estimator.yaml" \
   -p odom_frame_id:=odom -p base_frame_id:=base_link \
   -p T_base_imu_xyz_m:="$IMU_XYZ" -p T_base_imu_quat_xyzw:="$IMU_QUAT" \
   -p publish_global_to_imu_tf:=true -p publish_calibration_tf:=false
 ```
 
-检查 `ros2 topic hz /ov_msckf/odom_base` 和 `ros2 run tf2_ros tf2_echo odom base_link`。独立命令读取源码目录中的标定。整栈启动读取安装目录，修改后应重新安装 `relnav_bringup`。
+检查 `ros2 topic hz /relnav/odom_base` 和 `ros2 run tf2_ros tf2_echo odom base_link`。独立命令读取源码目录中的标定。整栈启动读取安装目录，修改后应重新安装 `relnav_bringup`。
 
 <a id="orin-seg"></a>
 
 **语义分割。** 只需 RGB-D 驱动、标签配置和引擎。检查 `ros2 topic hz /semantic/label_image` 及同步 RGB、深度输出。
 
 ```bash
+# 独立终端先启动中继
+ros2 run trt_semseg_ros rgbd_sync_relay_node --ros-args -p rgb_topic:="$RGB" -p depth_topic:="$DEPTH"
+
+# 另一个终端启动分割
 ros2 run trt_semseg_ros trt_seg_node --ros-args \
   -p engine_path:="$ENGINE" -p label_space_yaml:="$LABELS" \
-  -p rgb_topic:="$RGB" -p depth_topic:="$DEPTH" -p use_sim_time:=false
+  -p rgb_topic:=/perception/synced_rgb -p use_sim_time:=false
 ```
 
 <a id="orin-elevation"></a>
@@ -608,7 +615,7 @@ ros2 run topo_planner_exec topo_planner_node --ros-args \
 ros2 action info /follow_path
 ros2 topic info /cmd_vel -v
 ros2 run topo_planner_exec nav2_goal_bridge_node --ros-args \
-  -p odom_topic:=/ov_msckf/odom_base -p use_sim_time:=false
+  -p odom_topic:=/relnav/odom_base -p use_sim_time:=false
 ```
 
 <a id="orin-patrol"></a>
@@ -617,7 +624,7 @@ ros2 run topo_planner_exec nav2_goal_bridge_node --ros-args \
 
 ```bash
 ros2 run relnav_bringup patrol.py --ros-args \
-  -p route_path:="$ROUTE" -p image_topic:="$RGB" -p odom_topic:=/ov_msckf/odom_base \
+  -p route_path:="$ROUTE" -p image_topic:="$RGB" -p odom_topic:=/relnav/odom_base \
   -p ledger_db_path:="$RN/ledger/patrol.sqlite3" -p evidence_dir:="$RN/evidence" \
   -p run_immediately:=false -p use_sim_time:=false
 ```
@@ -626,7 +633,7 @@ ros2 run relnav_bringup patrol.py --ros-args \
 
 ### 7. 运行完整项目
 
-先退出上面的独立算法节点，仅保留现场传感器驱动和已验收的硬件适配。加载第 4 步环境和 `$RN/site.bash`。**整栈启动前先隔离运动输出**，通用入口会自动启动控制器。只想静止检查定位时使用第 6 步的独立节点。
+先退出上面的独立算法节点，仅保留现场传感器驱动和已验收的硬件适配。加载第 4 步环境和 `$RN/site.bash`。**整栈启动前先隔离运动输出**，自动任务会启动控制器，手动模式跳过控制器。只想静止检查定位时使用第 6 步的独立节点。
 
 #### 首次建图和发布
 
@@ -646,7 +653,7 @@ ros2 launch relnav_bringup relnav_full.launch.py \
   braking_distance_m:="$BRAKE"
 ```
 
-若要同时启用本地语义指令，在上面的启动命令末尾加上 `llama_server_bin:="$PWD/build/llama/bin/llama-server"` 和 `llama_model_path:="$RN/models/qwen2.5-3b-instruct-q4_k_m.gguf"`。检查 [推理配置](src/dsg_reasoner_bridge/config/schema_and_prompt.yaml) 的端口和标签。单独启动推理桥时，先提供本地推理服务、DSG、定位状态和 TF。
+若要同时启用本地语义指令，在上面的启动命令末尾加上 `task_mode:=reasoner`、 `llama_server_bin:="$PWD/build/llama/bin/llama-server"` 和 `llama_model_path:="$RN/models/qwen2.5-3b-instruct-q4_k_m.gguf"`。检查 [推理配置](src/dsg_reasoner_bridge/config/schema_and_prompt.yaml) 的端口和标签。单独启动推理桥时，先提供本地推理服务、DSG、定位状态和 TF。
 
 ```bash
 ros2 run dsg_reasoner_bridge reasoner_bridge_node --ros-args \
@@ -754,7 +761,7 @@ ros2 action info /follow_path
 
 ```bash
 ros2 bag record -o "$RN/bags/check-$(date +%Y%m%d-%H%M%S)" \
-  /cmd_vel /odom /ov_msckf/odom_base /tf /tf_static /relnav/execution_status \
+  /cmd_vel /odom /relnav/odom_base /tf /tf_static /relnav/execution_status \
   /relnav/localization_status /relnav/terrain_status /relnav/goal_constraint /relnav/topo_route
 ```
 
@@ -765,7 +772,7 @@ ros2 bag record -o "$RN/bags/check-$(date +%Y%m%d-%H%M%S)" \
 | 找不到 CLI11、GTSAM 或 OpenCV | 检查 `libcli11-dev`、`ros-humble-gtsam`、系统 OpenCV 和 cv_bridge 的版本。排除来自 x86 或 Conda 的缓存路径。 |
 | 找不到 `NvInfer.h` 或引擎反序列化失败 | 核对 JetPack 开发包、`CMAKE_CUDA_ARCHITECTURES=87`、TensorRT 版本和 FP16 输入格式，在板上重新生成引擎。 |
 | 有 RGB-D 但无分割或高程输出 | 查看节点实际订阅、传感器 QoS、时间差、深度单位及对应采集时刻的 TF。 |
-| 定位长期无效 | 先核对视觉词典、相机内外参和地图绑定，再查 `/relnav/map_alignment`、`/ov_msckf/odom_base` 的时间戳与会话号。 |
+| 定位长期无效 | 先核对视觉词典、相机内外参和地图绑定，再查 `/relnav/map_alignment`、`/relnav/odom_base` 的时间戳与会话号。 |
 | 已到点但没有照片 | 核实已收到到点回报、里程计连续停稳、到点后的新图像和拍摄时刻位姿，同时检查目录权限、磁盘空间与 SQLite。 |
 | 有规划结果但无实际运动 | 检查 FollowPath 服务、控制器生命周期、定位和地形状态、厂家仲裁授权。不得绕过急停或超时保护。 |
 
@@ -803,7 +810,7 @@ flowchart LR
     BoW -->|地图对齐| PGO
     BoW -->|静态或重融 DSG| Topo
     Patrol["五点巡检与 SQLite"] --> Topo
-    VIO -->|"/ov_msckf/odom_base"| BoW
+    VIO -->|"/relnav/odom_base"| BoW
     Seg -->|建图标签| BoW
     Seg --> Hydra
     BoW -->|"/relnav/pgo/keyframe_info, pose_graph"| PGO
@@ -861,9 +868,14 @@ RelNav-DSG/
 
 | 名称 | 类型 | 方向 / 说明 |
 | --- | --- | --- |
-| `/go2/camera/color/image_raw` | `sensor_msgs/msg/Image` | 仿真 Go2 彩色相机输入（640×480 @ 30 Hz） |
+| `/go2/camera/color/image_raw` | `sensor_msgs/msg/Image` | 仿真 Go2 彩色相机输入（848×480 @ 30 Hz） |
 | `/go2/camera/depth/image_rect_raw` | `sensor_msgs/msg/Image` | 对齐深度图像输入 |
-| `/ov_msckf/odom_base` | `nav_msgs/msg/Odometry` | OpenVINS 机身里程计（500 Hz IMU 传播） |
+| `/relnav/odom_base` | `nav_msgs/msg/Odometry` | cuVSLAM 或显式选择的 OpenVINS 机身里程计 |
+| `/perception/synced_rgb`、`/perception/synced_depth` | `sensor_msgs/msg/Image` | 8 ms 容差，同曝光时间戳 |
+| `/perception/dynamic_mask` | `sensor_msgs/msg/Image` | mono8 动态物体并集，用于 TSDF 和地形占用 |
+| `/perception/dynamic_person_mask` | `sensor_msgs/msg/Image` | mono8 行人掩膜 |
+| `/relnav/traversability_grid` | `relnav_msgs/msg/TraversabilityGrid` | odom 网格、视距和断崖状态 |
+| `/relnav/follow_trajectory` | `relnav_msgs/msg/FollowTrajectory` | 七步跟随参考或停机 |
 | `/semantic/label_image` | `sensor_msgs/msg/Image` | 语义分割输出的标签图（`16UC1` / `mono16`） |
 | `/hydra/backend/dsg` | `hydra_msgs/msg/DsgUpdate` | 经位姿优化校正后的 3D 动态场景图 |
 | `/hydra/backend/pose_graph` | `pose_graph_tools_msgs/msg/PoseGraph` | 优化后的关键帧位姿图与回环边 |
@@ -893,8 +905,7 @@ RelNav-DSG/
 
 ## 相关文档
 
-- [P1 地图变化与 Places 连通性](../docs/p1/README.md) · [P2 离线验证](../docs/p2/README.md) · [v2 索引回归](../docs/p2/v2-index/README.md)
-
+- [评测工具与数据采集](../benchmark/README.md) · [RI4438 建图质量评测](../benchmark/ri_quality/README.md)
 - [SIMULATION.md](SIMULATION.md) — 仿真环境构建、检查、传感器频率与接口说明
 - [experiments/vio_go2/README.md](experiments/vio_go2/README.md) — Go2 视觉惯性里程计 29 次仿真评测报告与复现脚本
 - [../README.md](../README.md) — 上层 `indoor` 导航工作区总览（含 RTAB-Map、cuVSLAM、GuideNav 对比实验）

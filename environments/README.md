@@ -1,5 +1,7 @@
 # 大型室内场景与传感器小车
 
+[RI4438 四足仿真](ri/README.md) 支持 SuperMimic 50k 和 trot 25k 的 Gazebo 测试，以及 MuJoCo 的盲走和视觉策略对照。在仓库根目录执行 `./environments/run.sh check-ri` 可复测平地运动。
+
 使用本机已有的 **Gazebo Fortress 6.18 / ROS 2 Humble**。场景、模型、桥接、启动及构建产物都收纳在 `environments/`。目录名统一使用 `environments`。
 
 ## 场景与车辆
@@ -52,6 +54,8 @@
 
 Go2 已接入头部 D435i 近似模型、12 关节、TF 与站立仿真。默认只站立；`robot:=go2 locomotion:=true` 启动仿真行走策略，通过 `/cmd_vel` 控制。详细接口、关节角偏移和实测图片见 [go2/README.md](go2/README.md)。`robot:=car` 仍为默认配置。下文的雷达和小车运动命令针对 car。
 
+在仓库根目录执行 `./environments/run.sh run robot:=go2 world_profile:=campus`，可在启动时选择带楼梯、两层走廊和室外区域的测试场景。
+
 在第二个终端控制小车：
 
 ```bash
@@ -72,7 +76,7 @@ Go2 已接入头部 D435i 近似模型、12 关节、TF 与站立仿真。默认
 ./environments/run.sh run camera_width:=320 camera_height:=180 camera_rate:=10 lidar_samples:=360 lidar_channels:=32 lidar_rate:=5
 ```
 
-默认图像 640 × 480 @ 30 Hz，雷达 720 × 64 @ 10 Hz，IMU 100 Hz。频率均基于仿真时间，实际吞吐取决于实时系数。可选 `x/y/z/yaw` 调整出生位置、`paused:=true` 暂停启动。默认出生点 `(0,0,0.05)` 位于中央十字路口；自定义位置需自行避开家具和墙体。
+统一启动器默认图像为 848 × 480 @ 30 Hz，IMU 为 500 Hz，小车雷达为 720 × 64 @ 10 Hz。频率均基于仿真时间，实际吞吐取决于实时系数。可选 `x/y/z/yaw` 调整出生位置、`paused:=true` 暂停启动。默认出生点 `(0,0,0.05)` 位于中央十字路口；自定义位置需自行避开家具和墙体。
 
 ## ROS 2 接口
 

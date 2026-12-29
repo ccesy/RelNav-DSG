@@ -17,7 +17,11 @@
 
 服务端模式：`./environments/run.sh headless robot:=go2`。仍可用 `robot:=car` 启动原来的差速小车。一次总启动选择一种机器人，因为 `/robot_description`、`/odom`、`/joint_states` 与公共 TF 帧没有多机器人命名空间隔离。
 
-`x/y/yaw` 设置出生位置和朝向；`z` 是足底额外离地间隙，默认 0.05 m，Go2 启动器自动加上 0.3188 m 站立躯干高度。机器人落地后的躯干高度约 0.315 m。相机可用 `camera_width:=640 camera_height:=480 camera_rate:=30` 调整。
+`x/y/yaw` 设置出生位置和朝向；`z` 是足底额外离地间隙，默认 0.05 m，Go2 启动器自动加上 0.3188 m 站立躯干高度。机器人落地后的躯干高度约 0.315 m。相机可用 `camera_width:=848 camera_height:=480 camera_rate:=30` 调整。
+
+## 当前策略与已知限制
+
+`locomotion:=true` 默认使用 [rl_sar Go2 HIMLoco](https://github.com/fan-ziqi/rl_sar/tree/376d42c9b128f963ab08579762d5a216a976ce39/policy/go2/himloco)。按原始 URDF 中髋、大腿各 23.7 N·m 和小腿 45.43 N·m 的力矩上限仿真。Fortress 物理测试中平地和 18 级台阶下行通过，15 cm 和 17 cm 上行均在首阶附近停滞。此策略尚未通过楼梯准出。如已在本地保留旧模型，可在 `go2.launch.py` 指定 `velocity_policy:=/绝对路径/go2_robot_lab.onnx` 复测旧策略。模型来源和校验值见[策略清单](assets/velocity_policy_provenance.json)。
 
 ## 当前能力
 
@@ -29,7 +33,7 @@
 
 ## 头部相机
 
-银色外壳中心相对 `base_link` 为 `(0.327, 0, 0.055)` m，两侧镜头形成 0.05 m 基线；渲染视点 X=0.343 m，位于头部前缘之外。相机朝机体 +X，光学坐标 +Z 向前、+X 向右、+Y 向下。
+银色外壳中心相对 `base_link` 为 `(0.327, 0, 0.055)` m，两侧镜头形成 0.05 m 基线；渲染视点 X≈0.34246 m。相机和 IMU 一起绕机体 +Y 下倾 15°，光学坐标 +Z 向前、+X 向右、+Y 向下。
 
 这是功能近似的 D435i：RGB-D 深度由渲染器生成，左右灰度图来自两个独立视点；未模拟真实固件、主动红外投影和双目匹配算法。
 
@@ -42,14 +46,14 @@
 | `/go2/camera/depth/points` | RGB-D PointCloud2，XYZ 为前/左/上，frame 为 `camera_color_frame` |
 | `/go2/camera/infra1/image_raw`、`infra2/image_raw` | 左右双目灰度图 |
 | `/go2/camera/{color,depth,infra1,infra2}/camera_info` | 内参与投影矩阵 |
-| `/go2/camera/imu` | sensor_msgs/Imu，100 Hz |
+| `/go2/camera/imu` | sensor_msgs/Imu，500 Hz |
 | `/joint_states` | 12 个活动关节位置 |
 | `/odom`、`/tf`、`/tf_static`、`/clock` | 仿真状态和坐标树 |
 | `/go2/joints/<joint>/cmd_pos` | std_msgs/Float64 关节目标，弧度 |
 
-可用 `imu_rate:=500` 将 IMU 与世界的 0.002 秒物理步进同步；本地行走 VIO 验证使用此参数，避免 100 Hz 抽样遗漏足端接触的加速度脉冲。
+默认 `imu_rate:=500` 将 IMU 与世界的 0.002 秒物理步进同步；本地行走 VIO 验证使用此参数，避免 100 Hz 抽样遗漏足端接触的加速度脉冲。
 
-默认四路图像 640×480、30 Hz。深度与 RGB 对齐，使用 `camera_color_optical_frame`；左右相机分别使用 `camera_infra1_optical_frame` 和 `camera_infra2_optical_frame`。
+默认四路图像 848×480、30 Hz。深度与 RGB 对齐，使用 `camera_color_optical_frame`；左右相机分别使用 `camera_infra1_optical_frame` 和 `camera_infra2_optical_frame`。
 
 ## 关节坐标与控制
 
@@ -83,7 +87,7 @@ ros2 topic pub --once /go2/joints/FL_thigh_joint/cmd_pos std_msgs/msg/Float64 '{
 ./environments/run.sh smoke-go2 --timeout 120 --output environments/.runtime/go2/smoke.json
 ```
 
-已在完整室内世界实测：12 个关节、RGB-D、双目、IMU 和 TF 数据有效，50 mm 基线与右目内参一致；连续 5 秒仿真时间站立，机身高度约 0.31463 m，最大 roll/pitch 约 0.0005 rad。关节命令桥另行验证了小幅大腿关节动作和恢复。
+旧版水平相机曾在完整室内世界实测：12 个关节、RGB-D、双目、IMU 和 TF 数据有效，50 mm 基线与右目内参一致；连续 5 秒仿真时间站立，机身高度约 0.31463 m，最大 roll/pitch 约 0.0005 rad。关节命令桥另行验证了小幅大腿关节动作和恢复。
 
 实测数据见 [validation.json](docs/validation.json)。静态检查也确认机器人没有固定到世界、没有替代行走的轮子；原差速小车和场景检查仍通过。
 
@@ -101,4 +105,4 @@ Go2 网格使用 `file://` URI，满足 RViz 资源加载要求；不要改成�
 
 ## RelNav 全局验证状态
 
-已提供 `relnav_go2.launch.py`，连接仿真传感器、OpenVINS、RGB-D 回环、Hydra、Nav2 和关节力矩策略。当前短程导航与回环链路已有运行证据，但长转向路线出现 VIO 漂移，全局验收仍未通过。启动方法、失败现象、根因核查和每次完整路线对照见 [全局导航验证](../../RelNav-DSG/docs/GLOBAL_NAVIGATION_VALIDATION.md)。不要将此模型的动态站立/行走通过等同于全局定位导航通过。
+已提供 `relnav_go2.launch.py`，连接仿真传感器、cuVSLAM 或 OpenVINS、RGB-D 回环、Hydra、Nav2 和关节力矩策略。当前短程导航与回环链路已有运行证据，但长转向路线出现 VIO 漂移，全局验收仍未通过。启动方法见 [ReLNav 主机部署](../../RelNav-DSG/README.md#主机部署)。不要将此模型的动态站立/行走通过等同于全局定位导航通过。
