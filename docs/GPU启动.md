@@ -1,5 +1,7 @@
 # Go2 GPU 导航
 
+本文记录早期 OpenVINS 工作站配置。当前版本默认使用 cuVSLAM，启动参数、依赖和构建步骤见 [ReLNav 主机部署](../RelNav-DSG/README.md#主机部署)。
+
 在本机 Ubuntu 22.04 和 ROS 2 Humble 终端运行。若激活了 Conda，先退出该环境。以下命令从 RelNav-DSG 根目录执行。
 
 ## 日常启动
@@ -84,7 +86,7 @@ ros2 run relnav_bringup gazebo_view.py --ros-args -p use_sim_time:=true
 
 性能版合并固定建筑和家具，保留几何、材质及碰撞位置。9 个 YCB 动态道具保留视觉网格、质量、惯性与摩擦，用包围盒近似碰撞。杯柄、曲面接触和滚动行为会有差异，静态部件的模型名称也会改变。测试精确道具交互或依赖原始模型名时，请用 `./relnav.sh test-vio world_profile:=standard`。近纹理版本可选 `near_texture_fast` 或 `near_texture`。
 
-等待初始化完成，在相同 ROS 域的新终端执行 `./relnav.sh rtf`。脚本用 8 秒真实时间内的 /clock 增量计算倍率，1.0 表示实时。测量时保持仿真播放。物理步长仍为 0.002 秒，IMU 500 Hz，图像 424×240、15 Hz，均以仿真时间计。需要进一步减轻渲染负担时可使用 `./relnav.sh test-vio gui:=false` 并单独启动 RViz。
+等待初始化完成，在相同 ROS 域的新终端执行 `./relnav.sh rtf`。脚本用 8 秒真实时间内的 /clock 增量计算倍率，1.0 表示实时。测量时保持仿真播放。物理步长仍为 0.002 秒，IMU 500 Hz，旧版图像为 640×480、30 Hz。当前 Go2 默认图像为 848×480、30 Hz，频率均以仿真时间计。需要进一步减轻渲染负担时可使用 `./relnav.sh test-vio gui:=false` 并单独启动 RViz。
 
 修改场景源文件或道具参数后执行 `../environments/run.sh build` 重新生成性能版。
 
