@@ -42,6 +42,7 @@ git submodule update --init --jobs 4 -- RelNav-DSG/src/third_party
 cd RelNav-DSG
 test -f src/dsg_reasoner_bridge/src/relnav_map_maintain.cpp
 test -f src/relnav_bringup/scripts/patrol.py
+test -f src/third_party/open_vins/ov_msckf/src/update/StationaryDetector.cpp
 python3 src/third_party/apply_local_patches.py
 patchfile="$PWD/tools/ianvs-humble.patch"
 if ! git -C src/third_party/ianvs apply --reverse --check "$patchfile" 2>/dev/null; then
@@ -297,13 +298,15 @@ rosdep update
 
 ```bash
 tar --exclude='__pycache__' -czf "$HOME/relnav-orin.tar.gz" \
+  --exclude='open_vins/ov_data/*/*.csv' --exclude='open_vins/ov_data/*/*.txt' \
+  --exclude='open_vins/ov_data/kaist/raw/stereoParams.mat' --exclude='open_vins/ov_eval/example/stamped_*.txt' \
   src/{relnav_msgs,relnav_pgo,topo_planner_exec,dsg_reasoner_bridge,trt_semseg_ros,relnav_bringup} \
-  src/third_party/{relnav.repos,local_modifications.json,apply_local_patches.py,patches} \
+  src/third_party/{open_vins,relnav.repos,local_modifications.json,apply_local_patches.py,patches} \
   tools/{ianvs-humble.patch,convert_orbvoc.cpp,test_patrol.py,p2_recovery.py,map_change.py} README.md
 sha256sum "$HOME/relnav-orin.tar.gz"
 ```
 
-将压缩包通过 U 盘或局域网传到 Orin 用户主目录，核对摘要后在空工作区解压。第三方代码按 [relnav.repos](src/third_party/relnav.repos) 的提交重新获取，清单外的本地第三方修改需另行保存。
+将压缩包通过 U 盘或局域网传到 Orin 用户主目录，核对摘要后在空工作区解压。OpenVINS 源码随压缩包提供。其余第三方代码按 [relnav.repos](src/third_party/relnav.repos) 的提交重新获取，清单外的本地第三方修改需另行保存。
 
 ```bash
 sha256sum "$HOME/relnav-orin.tar.gz"
@@ -331,6 +334,7 @@ cd "$HOME/relnav"
 cd "$HOME/relnav"
 test -f src/dsg_reasoner_bridge/src/relnav_map_maintain.cpp
 test -f src/relnav_bringup/scripts/patrol.py
+test -f src/third_party/open_vins/ov_msckf/src/update/StationaryDetector.cpp
 test -f src/relnav_msgs/msg/LocalizationStatus.msg
 python3 src/third_party/apply_local_patches.py
 patchfile="$PWD/tools/ianvs-humble.patch"
@@ -838,7 +842,7 @@ RelNav-DSG/
 │   ├── relnav_pgo/           # 基于 GTSAM / Kimera-RPGO 的纯轨迹位姿图优化与全局定位 TF
 │   ├── topo_planner_exec/    # 带净空惩罚的 Places A* 拓扑规划器与零跳变 Nav2 桥接节点
 │   ├── relnav_bringup/       # 标定参数、URDF、Nav2/Hydra/OpenVINS 配置与总启动文件
-│   └── third_party/          # 16 个固定提交的上游依赖子模块及本地补丁
+│   └── third_party/          # OpenVINS 源码、15 个依赖子模块及其补丁
 ├── tools/                    # 启动辅助、CPU 分割回退包、点击导航、VIO 批量评测与诊断脚本
 ├── experiments/              # 实验数据与报告（含 vio_go2 29 次 Go2 VIO 仿真评测）
 └── .runtime/                 # 运行期产物、本地模型与依赖（不纳入 Git 跟踪）
@@ -858,7 +862,9 @@ RelNav-DSG/
 
 ### 上游第三方依赖
 
-`src/third_party/` 通过固定提交的 Git 子模块管理 16 个上游仓库（清单见 [src/third_party/relnav.repos](src/third_party/relnav.repos)），包括 OpenVINS、Hydra / Hydra-ROS、Spark-DSG、Kimera-PGMO / Kimera-RPGO、DBoW2、TEASER++、Isaac ROS NITROS、`llama.cpp` 等。工作站补丁与文件校验和记录在 [src/third_party/local_modifications.json](src/third_party/local_modifications.json)。
+[OpenVINS](src/third_party/open_vins/) 基于 [rpng/open_vins 的 69488123 提交](https://github.com/rpng/open_vins/tree/69488123ed9362dd44b6f28e7f4680abbff1442b)，已包含 ReLNav 的本地修改和静止回归测试。源码随主仓库检出，保留[上游许可证](src/third_party/open_vins/LICENSE)和[绘图库许可证](src/third_party/open_vins/ov_core/src/plot/LICENSE)。单独构建时可在本目录执行 `./relnav.sh hw-build-vio`，无需加载 Gazebo。上游 `ov_data` 轨迹、KAIST 原始标定数据和 `ov_eval/example` 示例轨迹不随仓库分发，需要时可从上述固定版本补齐。
+
+`src/third_party/` 通过固定提交的 Git 子模块管理 15 个上游仓库（清单见 [src/third_party/relnav.repos](src/third_party/relnav.repos)），包括 Hydra / Hydra-ROS、Spark-DSG、Kimera-PGMO / Kimera-RPGO、DBoW2、TEASER++、Isaac ROS NITROS、`llama.cpp` 等。工作站补丁与文件校验和记录在 [src/third_party/local_modifications.json](src/third_party/local_modifications.json)。
 
 ---
 

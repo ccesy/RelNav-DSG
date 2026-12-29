@@ -40,10 +40,6 @@ repositories:
     type: git
     url: https://github.com/ggml-org/llama.cpp.git
     version: b03a763b5bb0d967ca55f371fc2e671c30615855
-  open_vins:
-    type: git
-    url: https://github.com/rpng/open_vins.git
-    version: 69488123ed9362dd44b6f28e7f4680abbff1442b
   pose_graph_tools:
     type: git
     url: https://github.com/MIT-SPARK/pose_graph_tools.git

@@ -31,9 +31,6 @@
 [submodule "RelNav-DSG/src/third_party/llama.cpp"]
 	path = RelNav-DSG/src/third_party/llama.cpp
 	url = https://github.com/ggml-org/llama.cpp.git
-[submodule "RelNav-DSG/src/third_party/open_vins"]
-	path = RelNav-DSG/src/third_party/open_vins
-	url = https://github.com/rpng/open_vins.git
 [submodule "RelNav-DSG/src/third_party/pose_graph_tools"]
 	path = RelNav-DSG/src/third_party/pose_graph_tools
 	url = https://github.com/MIT-SPARK/pose_graph_tools.git

@@ -81,3 +81,10 @@ venv/
 /environments/go2/assets/go2_robot_lab.onnx
 /environments/go2/assets/robot_lab_provenance.json
 /environments/go2/assets/robot_lab_source.yaml
+
+# OpenVINS reference trajectories and offline evaluation samples.
+/RelNav-DSG/src/third_party/open_vins/ov_data/**/*.csv
+/RelNav-DSG/src/third_party/open_vins/ov_data/*/*.txt
+!/RelNav-DSG/src/third_party/open_vins/ov_data/rpng_ironsides/ReadMe.txt
+/RelNav-DSG/src/third_party/open_vins/ov_data/kaist/raw/stereoParams.mat
+/RelNav-DSG/src/third_party/open_vins/ov_eval/example/stamped_*.txt

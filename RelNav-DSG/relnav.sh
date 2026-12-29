@@ -78,15 +78,11 @@ case "$action" in
         ./relnav.sh build-r5 "$@"
         exit 0
     fi
-    if ! git -C src/third_party/open_vins apply --reverse --check "$PWD/src/third_party/patches/open_vins.patch" 2>/dev/null; then
-        echo 'OpenVINS 源码与快照补丁不匹配，请先检查本地改动。' >&2
-        exit 1
-    fi
     for p in ov_core ov_init ov_msckf; do
         b="$PWD/.runtime/build/$p"
         tests=OFF
         if [[ $p == ov_msckf ]]; then tests=ON; fi
-        cmake -G Ninja -S "src/third_party/open_vins/$p" -B "$b" \
+        cmake -S "src/third_party/open_vins/$p" -B "$b" \
             -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_BUILD_TYPE=Release \
             '-DCMAKE_CXX_FLAGS_RELEASE=-O1 -g0 -DNDEBUG' -DOpenCV_DIR="$opencv" \
             -DPython3_EXECUTABLE=/usr/bin/python3 -DBUILD_TESTING="$tests"

@@ -19,7 +19,7 @@ Orin 无需构建或加载仿真环境。可直接查看[各功能的独立启�
 
 ## 获取源码
 
-首次克隆前，设置 `RELNAV_REF` 指向包含所需功能的远端分支或标签。四个独立开源项目和 ReLNav 的 16 个上游依赖均以固定提交的 Git 子模块保存。GitHub 的源码压缩包不展开子模块。
+首次克隆前，设置 `RELNAV_REF` 指向包含所需功能的远端分支或标签。OpenVINS 源码随主仓库检出。四个独立开源项目和 ReLNav 的其余 15 个上游依赖使用 Git 子模块。GitHub 的源码压缩包不展开子模块。
 
 ```bash
 git clone --branch "${RELNAV_REF:?请先设置远端已有的分支或标签}" --single-branch https://github.com/ccesy/RelNav-DSG.git indoor
@@ -28,9 +28,9 @@ git submodule update --init --jobs 4
 python3 RelNav-DSG/src/third_party/apply_local_patches.py
 ```
 
-ReLNav 的上游版本同时见 [relnav.repos](RelNav-DSG/src/third_party/relnav.repos)。工作站补丁与校验和保存在同一目录，`RelNav-DSG/relnav.sh build` 会另行应用 Ianvs 的 Humble 兼容补丁。Go2 模型、速度策略、网格及相关许可随 [environments](environments/README.md) 保留。各第三方代码及资源按各自许可证使用。
+其余 15 个导航依赖的上游版本见 [relnav.repos](RelNav-DSG/src/third_party/relnav.repos)。工作站补丁与校验和保存在同一目录，`RelNav-DSG/relnav.sh build` 会另行应用 Ianvs 的 Humble 兼容补丁。Go2 模型、速度策略、网格及相关许可随 [environments](environments/README.md) 保留。各第三方代码及资源按各自许可证使用。
 
-应用补丁后，`git status` 可能将 OpenVINS 等子模块标为已修改。主仓库记录上游提交、[补丁](RelNav-DSG/src/third_party/patches/)和[文件校验值](RelNav-DSG/src/third_party/local_modifications.json)。在已初始化依赖的工作区中，再次运行上述补丁脚本会校验已应用的文件。
+[OpenVINS](RelNav-DSG/src/third_party/open_vins/) 包含本项目的静止检测、速度约束、初始化和跟踪改动。普通克隆即可取得修改后的源码，无需为 OpenVINS 初始化子模块或应用补丁。后续改动直接在主仓库提交。完整导航栈仍需按上面的步骤准备其他依赖。
 
 ## 仿真与复核
 
