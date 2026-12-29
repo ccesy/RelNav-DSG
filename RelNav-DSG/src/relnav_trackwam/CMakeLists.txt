@@ -1,0 +1,55 @@
+cmake_minimum_required(VERSION 3.18)
+project(relnav_trackwam LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+find_package(ament_cmake REQUIRED)
+find_package(CUDAToolkit REQUIRED)
+find_package(OpenCV 4 REQUIRED)
+find_package(OpenSSL REQUIRED)
+find_package(nlohmann_json REQUIRED)
+find_package(trt_semseg_ros REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(rclcpp_components REQUIRED)
+find_package(relnav_msgs REQUIRED)
+find_package(sensor_msgs REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(std_srvs REQUIRED)
+find_package(cv_bridge REQUIRED)
+find_package(tf2_ros REQUIRED)
+find_package(tf2_geometry_msgs REQUIRED)
+find_path(TENSORRT_INCLUDE_DIR NvInfer.h HINTS ${CUDAToolkit_INCLUDE_DIRS} REQUIRED)
+find_library(TENSORRT_LIBRARY nvinfer HINTS ${CUDAToolkit_LIBRARY_DIR} REQUIRED)
+find_library(ONNX_PARSER_LIBRARY nvonnxparser HINTS ${CUDAToolkit_LIBRARY_DIR})
+find_library(TENSORRT_PLUGINS nvinfer_plugin HINTS ${CUDAToolkit_LIBRARY_DIR})
+
+# The offline builder is optional on robots with only the inference runtime.
+if(ONNX_PARSER_LIBRARY AND TENSORRT_PLUGINS AND EXISTS "${TENSORRT_INCLUDE_DIR}/NvOnnxParser.h")
+  add_executable(build_fp16_engine src/build_fp16_engine.cpp)
+  target_include_directories(build_fp16_engine SYSTEM PRIVATE ${TENSORRT_INCLUDE_DIR})
+  target_link_libraries(build_fp16_engine PRIVATE CUDA::cudart ${TENSORRT_LIBRARY} ${ONNX_PARSER_LIBRARY} ${TENSORRT_PLUGINS})
+  install(TARGETS build_fp16_engine DESTINATION lib/${PROJECT_NAME})
+endif()
+
+add_library(trackwam_core SHARED src/trackwam_trt_engine.cpp src/tracking.cpp src/reid_tracker.cpp)
+target_include_directories(trackwam_core SYSTEM PRIVATE ${TENSORRT_INCLUDE_DIR})
+target_include_directories(trackwam_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(trackwam_core PUBLIC trt_semseg_ros::relnav_dinov2_trt
+  PRIVATE ${TENSORRT_LIBRARY})
+
+add_library(trackwam_component SHARED src/trackwam_follow_node.cpp)
+target_link_libraries(trackwam_component PUBLIC trackwam_core PRIVATE OpenSSL::Crypto nlohmann_json::nlohmann_json)
+ament_target_dependencies(trackwam_component PUBLIC rclcpp rclcpp_components relnav_msgs
+  sensor_msgs geometry_msgs std_srvs cv_bridge tf2_ros tf2_geometry_msgs)
+rclcpp_components_register_node(trackwam_component
+  PLUGIN "relnav_trackwam::TrackWamFollowNode" EXECUTABLE trackwam_follow_node)
+
+install(TARGETS trackwam_core trackwam_component LIBRARY DESTINATION lib)
+install(PROGRAMS scripts/follow_scan_web.py scripts/export_trackwam.py scripts/export_dinov2.py scripts/follow_world.py DESTINATION lib/${PROJECT_NAME})
+
+if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(trackwam_trt_parity_test test/trackwam_trt_parity_test.cpp TIMEOUT 90)
+  target_link_libraries(trackwam_trt_parity_test trackwam_core)
+endif()
+ament_package()

@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>relnav_trackwam</name>
+  <version>0.1.0</version>
+  <description>Session-bound TrackWAM-v1 inference and identity gating for local MPPI references.</description>
+  <maintainer email="relnav@local.dev">sunteng</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>openssl</depend>
+  <depend>nlohmann_json</depend>
+  <depend>rclcpp</depend>
+  <exec_depend>rclpy</exec_depend>
+  <test_depend>rosbag2_py</test_depend>
+  <depend>rclcpp_components</depend>
+  <depend>relnav_msgs</depend>
+  <depend>trt_semseg_ros</depend>
+  <depend>sensor_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>std_srvs</depend>
+  <depend>cv_bridge</depend>
+  <depend>tf2_ros</depend>
+  <depend>tf2_geometry_msgs</depend>
+  <test_depend>ament_cmake_gtest</test_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>
