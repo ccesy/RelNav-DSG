@@ -1,6 +1,6 @@
 # header.stamp: latest propagated odometry timestamp (<= 0.5 s liveness).
 std_msgs/Header header
-# last_alignment_stamp: latest verified map alignment observation time (<= 5.0 s expiry).
+# last_alignment_stamp: latest verified map alignment observation time (distance budget and odometry freshness checked separately).
 builtin_interfaces/Time last_alignment_stamp
 uint64 session_id
 string map_version
@@ -16,3 +16,4 @@ float32 joint_coverage
 float32 xy_uncertainty_m
 string reason
 geometry_msgs/Transform t_map_odom
+string submap_id

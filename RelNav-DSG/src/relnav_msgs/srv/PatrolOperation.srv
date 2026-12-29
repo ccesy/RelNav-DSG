@@ -1,0 +1,7 @@
+# Prevent a delayed approval from affecting the next visit.
+string run_id
+uint32 visit_index
+string reason
+---
+bool success
+string message

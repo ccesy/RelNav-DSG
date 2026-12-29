@@ -1,0 +1,6 @@
+# Scan session and target rectangle in synced_rgb pixels, exclusive bottom right.
+uint64 session_id
+int32[4] bbox_xyxy
+---
+bool success
+string message

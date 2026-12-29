@@ -5,6 +5,7 @@ uint8 ACTION_EXPLORE_FRONTIER = 1
 uint8 ACTION_STOP = 2
 uint8 ACTION_CLARIFY = 3
 uint8 ACTION_DISAMBIGUATE_ODOM = 4
+uint8 ACTION_FOLLOW_TARGET = 5  # Dynamic references are expressed in odom.
 
 uint8 action_type
 uint64 request_id
@@ -16,3 +17,5 @@ string reason_summary
 uint64 session_id
 string map_version
 string floor_id
+string submap_id
+bool allow_stair_traversal

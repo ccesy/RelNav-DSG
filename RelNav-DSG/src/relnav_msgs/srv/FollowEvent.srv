@@ -1,0 +1,5 @@
+# Attach this operator label to the active follow session at capture time.
+string label
+---
+bool success
+string message

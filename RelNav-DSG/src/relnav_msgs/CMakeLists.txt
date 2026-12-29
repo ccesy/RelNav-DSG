@@ -13,6 +13,11 @@ find_package(geometry_msgs REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/SemanticGoalConstraint.msg"
+  "msg/TraversabilityGrid.msg"
+  "msg/FollowTrajectory.msg"
+  "srv/BindFollowTarget.srv"
+  "srv/FollowEvent.srv"
+  "srv/PatrolOperation.srv"
   "msg/TopoRoute.msg"
   "msg/ExecutionStatus.msg"
   "msg/LocalizationStatus.msg"
@@ -21,5 +26,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   DEPENDENCIES builtin_interfaces std_msgs geometry_msgs
 )
 
+# Install shared header-only sensor contracts alongside generated C++ messages.
+install(DIRECTORY include/ DESTINATION include/${PROJECT_NAME})
 ament_export_dependencies(rosidl_default_runtime std_msgs geometry_msgs)
 ament_package()

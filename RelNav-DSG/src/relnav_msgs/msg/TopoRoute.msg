@@ -11,3 +11,7 @@ string map_version
 string floor_id
 uint64[] raw_place_node_ids
 uint32[] waypoint_raw_indices
+string submap_id
+bool allow_stair_traversal
+# One flag per waypoint, empty for legacy routes.
+bool[] stair_segments
