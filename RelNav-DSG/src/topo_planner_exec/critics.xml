@@ -1,0 +1,5 @@
+<library path="relnav_mppi_critics">
+  <class type="mppi::critics::StairAnisotropicCritic" base_class_type="mppi::critics::CriticFunction">
+    <description>Score odom traversability, stair alignment and lateral visibility.</description>
+  </class>
+</library>

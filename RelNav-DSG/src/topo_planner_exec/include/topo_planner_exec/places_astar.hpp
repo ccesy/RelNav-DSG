@@ -1,6 +1,7 @@
 #pragma once
 
 #include <spark_dsg/scene_graph_layer.h>
+#include <spark_dsg/mesh.h>
 
 #include <Eigen/Core>
 #include <Eigen/Geometry>
@@ -11,6 +12,9 @@
 #include <vector>
 
 namespace topo_planner_exec {
+
+// Offline export uses the same rasterizer as live DSG replans.
+std::vector<float> pack_tomogram(const spark_dsg::Mesh& mesh, double radius);
 
 struct PlannedWaypoint {
   spark_dsg::NodeId place_id{0};
@@ -102,6 +106,10 @@ class PlacesAstar {
                                  double sphere_radius_m, double now_s, double ttl_s = 300.0);
   void prune_expired(double now_s);
   void clear_obstacle_near(const Eigen::Vector3d& cleared_point_map, double clear_radius_m = 0.60);
+  // Share permanent zones and live TTL blockages with the mesh planner.
+  bool segment_blocked(const Eigen::Vector3d& a, const Eigen::Vector3d& b) const {
+    return is_segment_blocked_by_spheres(a, b);
+  }
   size_t blocked_edge_count() const { return blocked_edges_.size(); }
 
  private:

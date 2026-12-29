@@ -1,6 +1,7 @@
 """Local FollowPath fault injection. The fake controller never produces velocity commands."""
 import argparse
 import csv
+import math
 import os
 from pathlib import Path
 import signal
@@ -12,10 +13,10 @@ import rclpy
 from rclpy.action import ActionServer, CancelResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
-from nav2_msgs.action import FollowPath
+from nav2_msgs.action import FollowPath, Spin
 from geometry_msgs.msg import TransformStamped, Point
 from nav_msgs.msg import Odometry
-from relnav_msgs.msg import ExecutionStatus as Status, LocalizationStatus, TerrainStatus, TopoRoute
+from relnav_msgs.msg import ExecutionStatus as Status, LocalizationStatus, TerrainStatus, TopoRoute, TraversabilityGrid
 from tf2_msgs.msg import TFMessage
 from std_msgs.msg import String
 
@@ -34,6 +35,18 @@ def controller(node):
             handle.canceled()
         return FollowPath.Result()
 
+    def rotate(handle):
+        starts.publish(String(data='spin'))
+        while rclpy.ok() and not handle.is_cancel_requested:
+            handle.publish_feedback(Spin.Feedback())
+            time.sleep(.025)
+        if handle.is_cancel_requested:
+            handle.canceled()
+        return Spin.Result()
+
+    spin_server = ActionServer(node, Spin, '/spin', execute_callback=rotate,
+                               cancel_callback=lambda _: CancelResponse.ACCEPT,
+                               callback_group=ReentrantCallbackGroup())
     server = ActionServer(node, FollowPath, '/follow_path', execute_callback=execute,
                           cancel_callback=lambda _: CancelResponse.ACCEPT,
                           callback_group=ReentrantCallbackGroup())
@@ -49,12 +62,14 @@ def controller(node):
     while not stopping and rclpy.ok():
         executor.spin_once(timeout_sec=.1)
     executor.shutdown()
+    spin_server.destroy()
     server.destroy()
 
 
 def run(node, bridge, output):
     loc = node.create_publisher(LocalizationStatus, '/relnav/localization_status', 1)
     terrain = node.create_publisher(TerrainStatus, '/relnav/terrain_status', 1)
+    grid = node.create_publisher(TraversabilityGrid, '/relnav/traversability_grid', 1)
     tf = node.create_publisher(TFMessage, '/tf', 10)
     route = node.create_publisher(TopoRoute, '/relnav/topo_route', 1)
     odom = node.create_publisher(Odometry, '/odom', 10)
@@ -80,6 +95,12 @@ def run(node, bridge, output):
         hazard = TerrainStatus(emergency_stop_cliff=cliff)
         hazard.header.stamp = stamp
         terrain.publish(hazard)
+        # The bridge requires recent grid observations, including in fault injection.
+        support = TraversabilityGrid(width_cells=1, height_cells=1, resolution_m=.04,
+                                     valid_forward_range_m=3., emergency_stop_cliff=cliff,
+                                     elevation_m=[0.], cost=[.1], gradient_yaw_rad=[0.], anisotropy=[0.])
+        support.header.frame_id, support.header.stamp = 'odom', stamp
+        grid.publish(support)
         motion = Odometry()
         motion.header.stamp = stamp
         motion.twist.twist.linear.x = speed
@@ -96,12 +117,14 @@ def run(node, bridge, output):
         if predicate:
             raise RuntimeError(f'Timed out, last events {events[-6:]}')
 
-    def send(req, action, x=2.):
+    def send(req, action, x=2., z=0., yaw=0.):
         msg = TopoRoute(request_id=req, session_id=session, map_version='test', floor_id='F1',
-                        action_type=action, waypoints_map=[Point(x=x)], place_node_ids=[1])
+                        action_type=action, waypoints_map=[Point(x=x,z=z)], place_node_ids=[1])
         msg.header.stamp = node.get_clock().now().to_msg()
         msg.final_goal_pose_map.position.x = x
-        msg.final_goal_pose_map.orientation.w = 1.
+        msg.final_goal_pose_map.position.z = z
+        msg.final_goal_pose_map.orientation.w = math.cos(.5*yaw)
+        msg.final_goal_pose_map.orientation.z = math.sin(.5*yaw)
         route.publish(msg)
 
     def launch_controller():
@@ -112,6 +135,15 @@ def run(node, bridge, output):
     try:
         wait(6, lambda: route.get_subscription_count() >= 1 and node.count_publishers('/p2/events') == 1)
         wait(1.2)
+        # Identical XY and heading cannot certify arrival on a different floor.
+        send(1000, 0, 0., 3.)
+        wait(2., lambda: any(e[:2] == (1000, Status.STATUS_TOPO_BLOCKED) for e in events))
+        assert not started and not any(e[:2] == (1000, Status.STATUS_GOAL_REACHED) for e in events)
+        send(1001, 0, 0., 0., 1.)
+        wait(2., lambda: started == ['spin'])
+        send(1002, 2)
+        wait(2., lambda: any(e[:2] == (1002, Status.STATUS_IDLE) for e in events))
+        print("Wrong-floor rejection and yaw-only Spin cancellation passed", file=sys.stderr)
         writer = csv.writer(output, lineterminator='\n')
         writer.writerow(['scenario', 'injected_odom_mps', 'request_id', 'response', 'response_ms'])
         cases = [(s, k) for s in (.2, .4, .6) for k in ('stop', 'invalid', 'cliff')]
