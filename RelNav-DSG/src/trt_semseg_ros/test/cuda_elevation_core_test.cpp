@@ -1,3 +1,4 @@
+#include <gtest/gtest.h>
 #include "trt_semseg_ros/cuda_elevation_core.hpp"
 
 #include <chrono>
@@ -8,7 +9,7 @@
 
 using namespace trt_semseg_ros;
 
-int main() {
+TEST(CudaElevation, MetricHazardRegression) {
   DepthProjection p{640, 480, 337.20964f, 337.20964f, 320, 240,
                     {0, 0, 1, 0, -1, 0, 0, 0, 0, -1, 0, 0.374f}, 0, 0, 0, 0, 0.36f, 0.95f};
   std::vector<float> depth(p.width * p.height);
@@ -199,4 +200,172 @@ int main() {
   for (int i = 0; i < 100; ++i) core.update(p, mm.data(), p.width * 2, true);
   std::cout << "640x480 16UC1 mean ms including transfer = "
             << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count()/100 << '\n';
+}
+
+TEST(CudaElevation, PersistentStairBandAndMask) {
+  // Orthogonal observation of a 1.28 m wide staircase with 15/28 cm geometry.
+  // The second frame looks up 28 degrees and has no returns in the blind area.
+  constexpr float f = 446.8f;
+  DepthProjection p{848, 480, f, f, 424, 240,
+                    {0,-1,0,0.84f, -1,0,0,0, 0,0,-1,1.7f}, 0,0,0,0,0.36f,0.95f};
+  for (float rise : {0.15f, -0.15f}) {
+    CudaElevationCore core;
+    std::vector<float> depth(p.width * p.height);
+    std::vector<uint8_t> mask(depth.size());
+    for (int v = 0; v < p.height; ++v) {
+      for (int u = 0; u < p.width; ++u) {
+        const int i = p.width*v + u;
+        for (int step = 0; step <= 3; ++step) {
+          const float d = 1.7f - step * rise;
+          const float x = 0.84f - (v - p.cy) * d / f, y = -(u - p.cx) * d / f;
+          if (std::abs(y) > 0.64f || (step > 0 && x < 0.28f + step*0.28f) ||
+              (step < 3 && x >= 0.56f + step*0.28f)) continue;
+          if (!depth[i] || d < depth[i]) depth[i] = d;
+          if (x > 0.64f && x < 0.76f && std::abs(y) < 0.08f) mask[i] = 255;
+        }
+      }
+    }
+    auto at = [](const ElevationScan& s, float x, float y) {
+      return int((y - s.origin_y_odom)/0.04f)*s.side + int((x - s.origin_x_odom)/0.04f);
+    };
+    auto observe = [&](const DepthProjection& pose, const uint8_t* m = nullptr) -> const ElevationScan& {
+      return core.update(pose, depth.data(), p.width*sizeof(float), false, m, p.width);
+    };
+    const auto& scan = observe(p);
+    EXPECT_NEAR(scan.stair_rise_m, rise, 0.001);
+    const int tread = at(scan, 0.70f, 0.02f);
+    EXPECT_FLOAT_EQ(scan.cost[tread], 0.35f);
+    EXPECT_FLOAT_EQ(scan.anisotropy[tread], 1.f);
+    EXPECT_NEAR(scan.elevation_m[tread], rise, 0.001);
+    EXPECT_EQ(scan.emergency_stop_cliff, 0);
+    for (int s : {-1, 1}) EXPECT_FLOAT_EQ(scan.cost[at(scan, 0.70f, s*0.66f)], 1.f);
+    // Advance until the first two lips fall behind the body. The last
+    // observed lip still has its original label, without creating new stairs.
+    auto exit = p;
+    exit.base_x = .98f;
+    const auto& last = observe(exit);
+    const int last_lip = at(last,1.14f,.02f);
+    EXPECT_FLOAT_EQ(last.cost[last_lip],.35f);
+    EXPECT_FLOAT_EQ(last.anisotropy[last_lip],1.f);
+    const auto original = depth;
+    std::fill(depth.begin(), depth.end(), NAN);
+    auto up = p;
+    const float pitch = 28 * M_PI / 180;
+    up.odom_from_camera[1] = -std::sin(pitch);
+    up.odom_from_camera[2] = std::cos(pitch);
+    up.odom_from_camera[9] = -std::cos(pitch);
+    up.odom_from_camera[10] = std::sin(pitch);
+    const auto& blind = observe(up);
+    EXPECT_FLOAT_EQ(blind.cost[tread], 0.35f);
+    EXPECT_FLOAT_EQ(blind.anisotropy[tread], 1.f);
+    EXPECT_NEAR(blind.elevation_m[tread], rise, 0.001);
+    EXPECT_EQ(blind.clearing_count, 0);
+    EXPECT_EQ(blind.valid_forward_range_m, 0);
+    up.base_x = 0.70f;
+    EXPECT_NEAR(observe(up).support_z, rise, 0.015);
+    depth = original;
+    EXPECT_FLOAT_EQ(observe(p, mask.data()).cost[tread], 1.f);
+  }
+}
+
+TEST(CudaElevation, NoReturnDoesNotClear) {
+  DepthProjection p{848,480,446.8f,446.8f,424,240,
+                    {0,0,1,0, -1,0,0,0, 0,-1,0,0.374f}, 0,0,0,0,0.36f,0.95f};
+  CudaElevationCore core;
+  std::vector<float> depth(p.width*p.height);
+  auto observe = [&](float cutoff) -> const ElevationScan& {
+    for (int v = 0; v < p.height; ++v) {
+      const float d = v > p.cy ? 0.374f*p.fy/(v - p.cy) : 0;
+      std::fill_n(depth.begin() + v*p.width, p.width, d > cutoff ? 0.f : d);
+    }
+    return core.update(p, depth.data(), p.width*sizeof(float), false);
+  };
+  EXPECT_GT(observe(6.f).valid_forward_range_m, 4.f);
+  const auto& sun = observe(2.f);
+  EXPECT_NEAR(sun.valid_forward_range_m, 2.f, 0.15f);
+  for (int i = 0; i < sun.clearing_count; ++i) EXPECT_LE(sun.clearing[i].x, 2.02f);
+  EXPECT_EQ(observe(0).clearing_count, 0);
+}
+
+
+TEST(CudaElevation, PitchedGo2SeesRisers) {
+  // Ray/plane intersections at the simulated Go2 optical pose. Unlike an
+  // overhead scan, the first vertical face and tread share one grid cell.
+  const float pitch = 15*M_PI/180, s = std::sin(pitch), c = std::cos(pitch);
+  DepthProjection p{848,480,446.8f,446.8f,424,240,
+                    {0,-s,c,0.342455f,-1,0,0,0,0,-c,-s,0.36986f},0,0,0,0,0.36f,0.95f};
+  for (float rise : {-0.15f,0.15f,0.17f,0.20f}) {
+    CudaElevationCore core;
+    std::vector<float> depth(p.width*p.height);
+    for (int v = 0; v < p.height; ++v) {
+      const float u = (v - p.cy) / p.fy, dx = c - s*u, dz = -s - c*u;
+      float best = INFINITY;
+      for (int k = 0; k <= 7; ++k) {
+        const float z = rise*k;
+        const float xmin = k == 0 ? 0 : 1.f + (k-1)*0.28f;
+        const float xmax = k == 7 ? 10 : 1.f + k*0.28f;
+        const float d = (z - p.odom_from_camera[11])/dz, x = p.odom_from_camera[3] + d*dx;
+        if (d > 0 && x >= xmin && x < xmax) best = std::min(best,d);
+        const float face = (xmin-p.odom_from_camera[3])/dx, h = p.odom_from_camera[11] + face*dz;
+        if (k && face > 0 && h < z && h > z-rise) best = std::min(best,face);
+      }
+      std::fill_n(depth.begin()+v*p.width,p.width,best);
+    }
+    const auto& scan = core.update(p,depth.data(),p.width*sizeof(float),false);
+    const int lip = 75*150 + 100;
+    if (rise < 0.f) {
+      // Only a narrow strip at the rear of each descending tread is
+      // visible. The ray to a lower landing passes above the first steps.
+      EXPECT_NEAR(scan.stair_rise_m,rise,0.003);
+      EXPECT_FALSE(scan.emergency_stop_cliff);
+      EXPECT_GE(scan.valid_forward_range_m,1.3f);
+      EXPECT_FLOAT_EQ(scan.cost[lip+6],0.35f);
+      std::fill(depth.begin(),depth.end(),0.f);
+      auto& blind = core.update(p,depth.data(),p.width*sizeof(float),false);
+      EXPECT_EQ(blind.clearing_count,0);
+      EXPECT_EQ(blind.valid_forward_range_m,0);
+    } else if (rise <= 0.17f) {
+      EXPECT_NEAR(scan.stair_rise_m,rise,0.003);
+      EXPECT_FLOAT_EQ(scan.cost[lip],0.35f);
+      EXPECT_FLOAT_EQ(scan.cost[lip+3],0.35f);
+    } else {
+      EXPECT_EQ(scan.stair_rise_m,0.f);
+      EXPECT_FLOAT_EQ(scan.cost[lip],1.f);
+    }
+  }
+}
+
+
+TEST(CudaElevation, RealOccludersAndSlopesAreNotSunlight) {
+  const float pitch = 15*M_PI/180, s = std::sin(pitch), c = std::cos(pitch);
+  DepthProjection p{848,480,446.8f,446.8f,424,240,
+                    {0,-s,c,0,-1,0,0,0,0,-c,-s,0.374f},0,0,0,0,0.36f,0.95f};
+  std::vector<float> depth(p.width*p.height);
+  std::vector<uint8_t> mask(depth.size());
+  for (float slope : {0.f, .14f, -.14f}) {
+    CudaElevationCore core;
+    const bool wall = slope == 0.f;
+    for (int v = 0; v < p.height; ++v) {
+      const float u = (v - p.cy) / p.fy;
+      const float dx = c-s*u, dz = -s-c*u;
+      const float d = slope*dx > dz ? .374f/(slope*dx-dz) : INFINITY;
+      const float measured = wall ? std::min(d,.55f/dx) : d;
+      std::fill_n(depth.begin()+v*p.width,p.width,measured);
+      std::fill_n(mask.begin()+v*p.width,p.width,measured < d ? 255 : 0);
+    }
+    const auto& scan = core.update(p,depth.data(),p.width*sizeof(float),false);
+    EXPECT_GE(scan.valid_forward_range_m,4.f) << "slope=" << slope;
+    if (wall) {
+      EXPECT_GT(scan.count,0);
+      const auto& occupied = core.update(p,depth.data(),p.width*sizeof(float),false,mask.data(),p.width);
+      EXPECT_GT(occupied.count,0);
+      EXPECT_GE(occupied.valid_forward_range_m,4.f);
+      for (int i = 0; i < occupied.clearing_count; ++i)
+        EXPECT_LT(occupied.clearing[i].x,.56f);
+    }
+    std::fill(depth.begin(), depth.end(), NAN);
+    const auto& blind = core.update(p,depth.data(),p.width*sizeof(float),false);
+    EXPECT_FLOAT_EQ(blind.valid_forward_range_m,0.f);
+    EXPECT_EQ(blind.clearing_count,0);
+  }
 }

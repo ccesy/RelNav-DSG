@@ -35,7 +35,7 @@ class Segmenter {
       labels_.at(entry["class_index"].as<int>()) = entry["semantic_label_id"].as<uint16_t>();
   }
 
-  cv::Mat infer(const cv::Mat& image, bool rgb) {
+  cv::Mat infer(const cv::Mat& image, bool rgb, cv::Mat* dynamic_out=nullptr, cv::Mat* people=nullptr) {
     constexpr int w = 640, h = 480;
     const float scale = std::min(float(w) / image.cols, float(h) / image.rows);
     const int x = (w - std::lround(image.cols * scale)) / 2;
@@ -63,13 +63,15 @@ class Segmenter {
     std::vector<float> scores;
     std::vector<int> anchors;
     std::vector<uint16_t> ids;
+    std::vector<int> classes;
     auto at = [&](int ch, int a) { return pred.ptr<float>(0, ch)[a]; };
     for (int a = 0; a < pred.size[2]; ++a) {
       int cls = 0;
       for (int c = 1; c < 80; ++c)
         if (at(4+c, a) > at(4+cls, a)) cls = c;
       const auto score = at(4+cls, a);
-      if (score <= score_ || !labels_[cls]) continue;
+      const bool moving = cls==0 || cls==1 || cls==2 || cls==3 || cls==5 || cls==7 || cls==16;
+      if (score <= score_ || (!moving && !labels_[cls])) continue;
       float cx = at(0,a) - x, cy = at(1,a) - y;
       float dx = at(2,a)/2, dy = at(3,a)/2;
       int left = std::clamp(int(std::floor((cx-dx)/scale)), 0, image.cols-1);
@@ -80,13 +82,18 @@ class Segmenter {
       boxes.emplace_back(left, top, right-left, bottom-top);
       scores.push_back(score);
       anchors.push_back(a);
-      ids.push_back(labels_[cls]);
+      classes.push_back(cls);
+      ids.push_back(moving ? 0 : labels_[cls]);
     }
     std::vector<int> keep;
-    cv::dnn::NMSBoxes(boxes, scores, score_, iou_, keep);
+    auto bands = boxes;
+    for (size_t i = 0; i < bands.size(); ++i) bands[i].x += classes[i] * image.cols;
+    cv::dnn::NMSBoxes(bands, scores, score_, iou_, keep);
     std::sort(keep.begin(), keep.end(),
               [&](int a, int b) { return boxes[a].area() > boxes[b].area(); });
     cv::Mat result(image.size(), CV_16UC1, cv::Scalar::all(0));
+    cv::Mat dynamic = cv::Mat::zeros(image.size(), CV_8UC1);
+    if (people) *people = cv::Mat::zeros(image.size(),CV_8UC1);
     for (int idx : keep) {
       const auto& b = boxes[idx];
       int x0 = std::clamp(int(std::floor((scale*b.x+x)/4)), 0, w/4-1);
@@ -101,8 +108,12 @@ class Segmenter {
       }
       cv::Mat full;
       cv::resize(logits, full, b.size());
-      result(b).setTo(cv::Scalar(ids[idx]), full > 0);
+      if (people && !classes[idx]) (*people)(b).setTo(255,full>0);
+      if (!ids[idx]) dynamic(b).setTo(255, full > 0);
+      else result(b).setTo(cv::Scalar(ids[idx]), full > 0);
     }
+    result.setTo(0, dynamic);
+    if (dynamic_out) *dynamic_out = dynamic;
     return result;
   }
 };
@@ -112,7 +123,7 @@ class SegNode : public rclcpp::Node {
   using Policy = message_filters::sync_policies::ApproximateTime<Image, Image>;
   message_filters::Subscriber<Image> rgb_, depth_;
   std::unique_ptr<message_filters::Synchronizer<Policy>> sync_;
-  rclcpp::Publisher<Image>::SharedPtr colors_, depths_, labels_;
+  rclcpp::Publisher<Image>::SharedPtr labels_, masks_, people_;
   Segmenter engine_;
   int64_t last_ = -1, interval_;
 
@@ -128,7 +139,18 @@ class SegNode : public rclcpp::Node {
     }
     cv::Mat input(rgb->height, rgb->width, CV_8UC3,
                   const_cast<uint8_t*>(rgb->data.data()), rgb->step);
-    const auto map = engine_.infer(input, rgb->encoding == "rgb8");
+    // Keep person pixels out of TSDF even with the CPU fallback.
+    cv::Mat dynamic, people;
+    const auto map = engine_.infer(input, rgb->encoding == "rgb8", &dynamic, &people);
+    Image mask;
+    mask.header = rgb->header;
+    mask.width = mask.step = rgb->width;
+    mask.height = rgb->height;
+    mask.encoding = "mono8";
+    mask.data.assign(people.datastart, people.dataend);
+    people_->publish(mask);
+    mask.data.assign(dynamic.datastart, dynamic.dataend);
+    masks_->publish(mask);
     Image label;
     label.header = rgb->header;
     label.width = rgb->width;
@@ -137,12 +159,7 @@ class SegNode : public rclcpp::Node {
     label.step = label.width * 2;
     label.data.assign(map.datastart, map.dataend);
     last_ = t;
-    colors_->publish(*rgb);
-    // Match the TRT tuple contract without modifying the sensor message.
-    auto paired = std::make_unique<Image>(*depth);
-    paired->header.stamp = rgb->header.stamp;
-    depths_->publish(std::move(paired));
-    labels_->publish(label);
+    if (labels_) labels_->publish(label);
   }
 
  public:
@@ -156,9 +173,10 @@ class SegNode : public rclcpp::Node {
     if (!(rate > 0) || tolerance < 0) throw std::invalid_argument("Invalid rate or sync tolerance");
     interval_ = std::llround(1e9 / rate);
     auto input = rclcpp::SensorDataQoS().keep_last(2).get_rmw_qos_profile();
-    colors_ = create_publisher<Image>("/semantic/synced_rgb", 5);
-    depths_ = create_publisher<Image>("/semantic/synced_depth", 5);
-    labels_ = create_publisher<Image>("/semantic/label_image", 5);
+    masks_ = create_publisher<Image>("/perception/dynamic_mask", 5);
+    people_ = create_publisher<Image>("/perception/dynamic_person_mask", 5);
+    if (declare_parameter("publish_static_labels",true))
+      labels_ = create_publisher<Image>("/semantic/label_image", 5);
     rgb_.subscribe(this, declare_parameter<std::string>("rgb_topic", "/go2/camera/color/image_raw"), input);
     depth_.subscribe(this, declare_parameter<std::string>("depth_topic", "/go2/camera/depth/image_rect_raw"), input);
     Policy policy(2);

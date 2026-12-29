@@ -1,5 +1,6 @@
 #include "trt_semseg_ros/trt_yolo_seg_engine.hpp"
 
+#include "trt_semseg_ros/trt_logger.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -12,15 +13,6 @@
 
 namespace trt_semseg_ros {
 namespace {
-
-class TrtStderrLogger final : public nvinfer1::ILogger {
- public:
-  void log(Severity severity, const char* msg) noexcept override {
-    if (severity <= Severity::kWARNING) {
-      std::cerr << "[TrtYoloSegEngine] " << msg << "\n";
-    }
-  }
-};
 
 void check_cuda(cudaError_t err, const char* context_msg) {
   if (err != cudaSuccess) {
@@ -63,8 +55,7 @@ TrtYoloSegEngine::TrtYoloSegEngine(
     const std::unordered_map<int, uint16_t>& class_to_semantic_id)
     : score_thresh_(score_thresh),
       nms_iou_thresh_(nms_iou_thresh),
-      class_to_semantic_id_(class_to_semantic_id),
-      logger_(std::make_unique<TrtStderrLogger>()) {
+      class_to_semantic_id_(class_to_semantic_id) {
   std::ifstream engine_file(engine_path, std::ios::binary | std::ios::ate);
   if (!engine_file.is_open()) {
     throw std::runtime_error("Failed to open TensorRT engine file: " + engine_path);
@@ -87,7 +78,7 @@ TrtYoloSegEngine::TrtYoloSegEngine(
     check_cuda(cudaStreamCreateWithPriority(&high_prio_stream_, cudaStreamNonBlocking, greatest_prio),
                "cudaStreamCreateWithPriority");
 
-    runtime_.reset(nvinfer1::createInferRuntime(*logger_));
+    runtime_.reset(nvinfer1::createInferRuntime(relnav_vision::trt_logger()));
     if (!runtime_) {
       throw std::runtime_error("createInferRuntime returned nullptr.");
     }
@@ -389,7 +380,8 @@ std::vector<DetectionMask> TrtYoloSegEngine::decode_slot_outputs(
     }
 
     const auto label_it = class_to_semantic_id_.find(best_cls);
-    if (label_it == class_to_semantic_id_.end() || label_it->second == 0U) {
+    // COCO person is dynamic even when the static class map excludes it.
+    if (!dynamic_class(best_cls) && (label_it == class_to_semantic_id_.end() || label_it->second == 0U)) {
       continue;
     }
 
@@ -429,7 +421,11 @@ std::vector<DetectionMask> TrtYoloSegEngine::decode_slot_outputs(
   }
 
   std::vector<int> keep_indices;
-  cv::dnn::NMSBoxes(raw_boxes, raw_scores, score_thresh_, nms_iou_thresh_, keep_indices);
+  // Separate class bands during NMS so furniture cannot suppress an overlapping person.
+  auto bands = raw_boxes;
+  for (size_t i = 0; i < bands.size(); ++i)
+    bands[i].x += raw_classes[i] * kMaxSourceWidthPx;
+  cv::dnn::NMSBoxes(bands, raw_scores, score_thresh_, nms_iou_thresh_, keep_indices);
   if (keep_indices.empty()) {
     return {};
   }
@@ -494,7 +490,7 @@ std::vector<DetectionMask> TrtYoloSegEngine::decode_slot_outputs(
 
     DetectionMask det;
     det.class_index = raw_classes[idx];
-    det.semantic_label_id = class_to_semantic_id_.at(det.class_index);
+    det.semantic_label_id = dynamic_class(det.class_index) ? 0 : class_to_semantic_id_.at(det.class_index);
     det.score = raw_scores[idx];
     det.bbox_px = box;
     det.binary_mask = std::move(bin_mask);

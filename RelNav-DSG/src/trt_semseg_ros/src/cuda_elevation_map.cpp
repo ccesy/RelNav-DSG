@@ -4,6 +4,7 @@
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp_components/register_node_macro.hpp>
 #include <relnav_msgs/msg/terrain_status.hpp>
+#include <relnav_msgs/msg/traversability_grid.hpp>
 #include <sensor_msgs/msg/camera_info.hpp>
 #include <sensor_msgs/msg/image.hpp>
 #include <sensor_msgs/msg/imu.hpp>
@@ -20,6 +21,7 @@ class CudaElevationMap final : public rclcpp::Node {
   using Imu = sensor_msgs::msg::Imu;
   using Camera = sensor_msgs::msg::CameraInfo;
   using Cloud = sensor_msgs::msg::PointCloud2;
+  using Grid = relnav_msgs::msg::TraversabilityGrid;
   using Terrain = relnav_msgs::msg::TerrainStatus;
 
  public:
@@ -28,6 +30,9 @@ class CudaElevationMap final : public rclcpp::Node {
     base_height_ = declare_parameter<double>("base_height_m", 0.319);
     projection_.half_width_m = declare_parameter<double>("half_width_m", 0.36);
     projection_.braking_distance_m = declare_parameter<double>("braking_distance_m", 0.95);
+    grid_ = create_publisher<Grid>("/relnav/traversability_grid", rclcpp::QoS(1).reliable());
+    mask_ = create_subscription<Image>("/perception/dynamic_mask", rclcpp::SensorDataQoS(),
+        [this](Image::ConstSharedPtr msg) { dynamic_mask_ = msg; });
     obstacles_ = create_publisher<Cloud>("/relnav/local_obstacle_points", rclcpp::SensorDataQoS());
     terrain_ = create_publisher<Terrain>("/relnav/terrain_status", rclcpp::QoS(1).reliable());
     info_ = create_subscription<Camera>("camera_info", rclcpp::SensorDataQoS(),
@@ -110,9 +115,34 @@ class CudaElevationMap final : public rclcpp::Node {
     }
     p.base_x = base.translation().x();
     p.base_y = base.translation().y();
+    // Bootstrap only. Once the rolling window has footprint coverage, the
+    // CUDA median follows the measured support through changes of floor.
     p.ground_z = base.translation().z() - base_height_;
     p.yaw = yaw;
-    const auto& scan = core_.update(p, image.data.data(), image.step, mm);
+    // The 5 Hz localization mask includes people, cars and dogs. Never reuse masks
+    // indefinitely or mix frames across a simulator clock reset.
+    const double mask_age = dynamic_mask_ ? (stamp - dynamic_mask_->header.stamp).seconds() : -1.;
+    const bool use_dynamic_mask = dynamic_mask_ && dynamic_mask_->encoding == "mono8" &&
+        dynamic_mask_->width == image.width && dynamic_mask_->height == image.height &&
+        dynamic_mask_->step >= image.width && dynamic_mask_->data.size() == size_t(dynamic_mask_->step) * image.height &&
+        mask_age >= 0. && mask_age <= 0.30;
+    const auto& scan = core_.update(p, image.data.data(), image.step, mm,
+        use_dynamic_mask ? dynamic_mask_->data.data() : nullptr, use_dynamic_mask ? dynamic_mask_->step : 0);
+
+    auto grid = std::make_unique<Grid>();
+    grid->header.stamp = stamp;
+    grid->header.frame_id = "odom";
+    grid->resolution_m = ElevationScan::resolution_m;
+    grid->width_cells = grid->height_cells = ElevationScan::side;
+    grid->origin_x_odom = scan.origin_x_odom;
+    grid->origin_y_odom = scan.origin_y_odom;
+    grid->valid_forward_range_m = scan.valid_forward_range_m;
+    grid->emergency_stop_cliff = scan.emergency_stop_cliff;
+    grid->elevation_m.assign(scan.elevation_m, scan.elevation_m + ElevationScan::cells);
+    grid->cost.assign(scan.cost, scan.cost + ElevationScan::cells);
+    grid->anisotropy.assign(scan.anisotropy, scan.anisotropy + ElevationScan::cells);
+    grid->gradient_yaw_rad.assign(scan.gradient_yaw_rad, scan.gradient_yaw_rad + ElevationScan::cells);
+    grid_->publish(std::move(grid));
 
     // Project onto the odom XY plane only after classifying metric heights.
     // Nav2 filters transformed points in odom, so its marking heights must not
@@ -174,7 +204,9 @@ class CudaElevationMap final : public rclcpp::Node {
   rclcpp::Time imu_stamp_{0, 0, RCL_ROS_TIME};
   rclcpp::Subscription<Camera>::SharedPtr info_;
   rclcpp::Subscription<Imu>::SharedPtr imu_;
-  rclcpp::Subscription<Image>::SharedPtr depth_;
+  Image::ConstSharedPtr dynamic_mask_;
+  rclcpp::Subscription<Image>::SharedPtr mask_, depth_;
+  rclcpp::Publisher<Grid>::SharedPtr grid_;
   rclcpp::Publisher<Cloud>::SharedPtr obstacles_;
   rclcpp::Publisher<Terrain>::SharedPtr terrain_;
 };

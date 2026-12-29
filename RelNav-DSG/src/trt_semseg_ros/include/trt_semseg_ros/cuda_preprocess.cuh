@@ -27,3 +27,7 @@ void launch_preprocess_letterbox_fp16(const uint8_t* src_bgr_dev,
                                       cudaStream_t stream);
 
 }  // namespace trt_semseg_ros
+
+namespace relnav_vision {
+void preprocess_dino(const uint8_t* rgb, int w, int h, void* dst, bool half, cudaStream_t stream);
+}

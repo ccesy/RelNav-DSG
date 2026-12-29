@@ -16,6 +16,11 @@
 
 namespace trt_semseg_ros {
 
+// Keep dynamic COCO classes outside the 19-class Hydra label space.
+inline bool dynamic_class(int c) {
+  return c == 0 || c == 1 || c == 2 || c == 3 || c == 5 || c == 7 || c == 16;
+}
+
 struct DetectionMask {
   int class_index{0};
   uint16_t semantic_label_id{0};
@@ -97,7 +102,6 @@ class TrtYoloSegEngine {
   std::string proto_tensor_name_;
 
   cudaStream_t high_prio_stream_{nullptr};
-  std::unique_ptr<nvinfer1::ILogger> logger_;
   std::unique_ptr<nvinfer1::IRuntime> runtime_;
   std::unique_ptr<nvinfer1::ICudaEngine> engine_;
 

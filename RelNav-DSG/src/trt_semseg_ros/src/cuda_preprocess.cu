@@ -82,3 +82,31 @@ void launch_preprocess_letterbox_fp16(const uint8_t* src_bgr_dev,
 }
 
 }  // namespace trt_semseg_ros
+
+namespace relnav_vision {
+// Resize the entire frame (including non-contiguous ROIs copied via cudaMemcpy2D)
+// to the patch grid used by TrackWAM, with DINOv2's RGB ImageNet normalization.
+template<class T>
+__global__ void dino_rgb(const uint8_t* rgb, int w, int h, T* dst) {
+  const int x = blockIdx.x * blockDim.x + threadIdx.x;
+  const int y = blockIdx.y * blockDim.y + threadIdx.y;
+  const float u = fmaxf(0.f, (x + .5f) * w / 224.f - .5f);
+  const float v = fmaxf(0.f, (y + .5f) * h / 224.f - .5f);
+  const int i = static_cast<int>(u), j = static_cast<int>(v);
+  const int ii = min(i+1, w-1), jj = min(j+1, h-1);
+  const float a = u-i, b = v-j;
+  const float mean[] = {.485f, .456f, .406f}, sigma[] = {.229f, .224f, .225f};
+  #pragma unroll
+  for (int c = 0; c < 3; ++c) {
+    const float top = (1-a)*rgb[3*(j*w+i)+c] + a*rgb[3*(j*w+ii)+c];
+    const float bot = (1-a)*rgb[3*(jj*w+i)+c] + a*rgb[3*(jj*w+ii)+c];
+    dst[(c*224+y)*224+x] = (((1-b)*top+b*bot)/255.f-mean[c])/sigma[c];
+  }
+}
+
+void preprocess_dino(const uint8_t* rgb, int w, int h, void* dst, bool half, cudaStream_t stream) {
+  const dim3 grid(14,14), block(16,16);
+  if (half) dino_rgb<<<grid,block,0,stream>>>(rgb,w,h,static_cast<__half*>(dst));
+  else dino_rgb<<<grid,block,0,stream>>>(rgb,w,h,static_cast<float*>(dst));
+}
+}  // namespace relnav_vision

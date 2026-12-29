@@ -6,8 +6,8 @@
 #include <cstring>
 #include <memory>
 #include <message_filters/subscriber.h>
-#include <message_filters/sync_policies/approximate_time.h>
-#include <message_filters/synchronizer.h>
+#include <sensor_msgs/msg/point_cloud.hpp>
+
 #include <opencv2/core.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp_components/register_node_macro.hpp>
@@ -40,8 +40,6 @@ class TrtSegComponent final : public rclcpp::Node {
   using RgbImage = Image;
   using RgbSubscriber = message_filters::Subscriber<Image>;
 #endif
-  using SyncPolicy = message_filters::sync_policies::ApproximateTime<RgbImage, Image>;
-
  public:
   explicit TrtSegComponent(const rclcpp::NodeOptions& options)
       : rclcpp::Node("trt_seg_node",
@@ -57,73 +55,107 @@ class TrtSegComponent final : public rclcpp::Node {
         this->declare_parameter<double>("nms_iou_thresh", 0.45);
     target_rate_hz_ =
         this->declare_parameter<double>("target_rate_hz", 10.0);
-    const int64_t max_sync_error_ns =
-        this->declare_parameter<int64_t>("max_sync_error_ns", 8000000LL);
-    if (max_sync_error_ns < 0) {
-      throw std::invalid_argument("max_sync_error_ns must be nonnegative.");
-    }
-
-    const std::string rgb_topic =
-        this->declare_parameter<std::string>("rgb_topic", "/camera/color/image_raw");
-    const std::string depth_topic =
-        this->declare_parameter<std::string>("depth_topic", "/camera/aligned_depth_to_color");
-
-    if (target_rate_hz_ <= 0.0) {
+    const auto rgb_topic = declare_parameter("rgb_topic", "/perception/synced_rgb");
+    publish_static_ = declare_parameter("publish_static_labels", true);
+    if (!std::isfinite(target_rate_hz_) || target_rate_hz_ <= 0.0 || target_rate_hz_ > 1000.0) {
       throw std::invalid_argument("target_rate_hz must be positive.");
     }
     min_frame_interval_ns_ =
         static_cast<int64_t>(std::llround(1.0e9 / target_rate_hz_));
 
-    const auto class_map = load_label_space(label_space_yaml);
-    if (!engine_path.empty()) {
-      engine_ = std::make_unique<TrtYoloSegEngine>(
-          engine_path,
-          static_cast<float>(score_thresh),
-          static_cast<float>(nms_iou_thresh),
-          class_map);
-    } else {
-      RCLCPP_WARN(this->get_logger(),
-                  "engine_path is empty; TrtSegComponent started in standby (Fail-Fast on incoming frames until engine_path is configured).");
+    if (engine_path.empty()) {
+      RCLCPP_WARN(get_logger(), "Segmentation disabled: engine_path is empty");
+      return;
     }
-
-    pub_synced_rgb_ = this->create_publisher<sensor_msgs::msg::Image>(
-        "/semantic/synced_rgb", rclcpp::QoS(5).reliable());
-    pub_synced_depth_ = this->create_publisher<sensor_msgs::msg::Image>(
-        "/semantic/synced_depth", rclcpp::QoS(5).reliable());
-    pub_label_image_ = this->create_publisher<sensor_msgs::msg::Image>(
-        "/semantic/label_image", rclcpp::QoS(5).reliable());
-
-    const auto image_qos = rclcpp::SensorDataQoS().keep_last(2).get_rmw_qos_profile();
-    sub_depth_.subscribe(this, depth_topic, image_qos);
+    try {
+      engine_ = std::make_unique<TrtYoloSegEngine>(engine_path, score_thresh, nms_iou_thresh,
+                                                   load_label_space(label_space_yaml));
+    } catch (const std::exception& e) {
+      RCLCPP_ERROR(get_logger(), "Segmentation unavailable: %s", e.what());
+      return;
+    }
+    if (publish_static_) pub_label_image_ = create_publisher<Image>("/semantic/label_image", 5);
+    dynamic_ = create_publisher<Image>("/perception/dynamic_mask", 5);
+    person_ = create_publisher<Image>("/perception/dynamic_person_mask", 5);
+    boxes_ = create_publisher<sensor_msgs::msg::PointCloud>("/perception/person_boxes", 5);
+    const auto qos = rclcpp::SensorDataQoS().keep_last(2).get_rmw_qos_profile();
 #if RELNAV_HAS_NITROS
-    sub_rgb_.subscribe(this, rgb_topic, image_qos, rclcpp::SubscriptionOptions(),
+    sub_rgb_.subscribe(this, rgb_topic, qos, rclcpp::SubscriptionOptions(),
                        nvidia::isaac_ros::nitros::nitros_image_rgb8_t::supported_type_name);
 #else
-    sub_rgb_.subscribe(this, rgb_topic, image_qos);
+    sub_rgb_.subscribe(this, rgb_topic, qos);
 #endif
-    SyncPolicy policy(2);
-    policy.setMaxIntervalDuration(rclcpp::Duration::from_nanoseconds(max_sync_error_ns));
-    sync_ = std::make_unique<message_filters::Synchronizer<SyncPolicy>>(policy);
-    sync_->connectInput(sub_rgb_, sub_depth_);
-    sync_->registerCallback(&TrtSegComponent::on_image_pair, this);
+    sub_rgb_.registerCallback(&TrtSegComponent::on_image, this);
   }
 
  private:
-  void on_image_pair(const RgbImage::ConstSharedPtr& rgb,
-                     const Image::ConstSharedPtr& depth) {
+  void on_image(const RgbImage::ConstSharedPtr& rgb) {
+    try {
 #if RELNAV_HAS_NITROS
-    const nvidia::isaac_ros::nitros::NitrosImageView view(*rgb);
-    on_nitros_rgb_view(view, depth);
+      const nvidia::isaac_ros::nitros::NitrosImageView view(*rgb);
+      std_msgs::msg::Header header;
+      header.stamp.sec = view.GetTimestampSeconds();
+      header.stamp.nanosec = view.GetTimestampNanoseconds();
+      header.frame_id = view.GetFrameId();
+      infer(header, view.GetEncoding(), view.GetWidth(), view.GetHeight(), view.GetStride(),
+            view.GetGpuData(), true);
 #else
-    on_rgb_pair(rgb, depth);
+      if (rgb->data.size() < size_t(rgb->height) * rgb->step) return;
+      infer(rgb->header, rgb->encoding, rgb->width, rgb->height, rgb->step, rgb->data.data(), false);
 #endif
+    } catch (const std::exception& e) {
+      // Failed inference is unknown occupancy. Never publish a synthetic clear mask.
+      RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), 2000, "Segmentation failed: %s", e.what());
+    }
   }
 
-  void publish_synced_depth(const Image& depth, const builtin_interfaces::msg::Time& rgb_stamp) {
-    // Only the synchronized output uses the RGB exposure as the tuple stamp.
-    auto paired = std::make_unique<Image>(depth);
-    paired->header.stamp = rgb_stamp;
-    pub_synced_depth_->publish(std::move(paired));
+  void infer(const std_msgs::msg::Header& header, const std::string& encoding, int w, int h,
+             int stride, const uint8_t* data, bool device) {
+    const int64_t stamp = rclcpp::Time(header.stamp).nanoseconds();
+    // Keep the sampling phase across 32/34 ms simulation steps. Measuring from
+    // the last sampled frame would routinely skip every fourth frame at 30 Hz.
+    if (last_processed_ns_ < 0 || stamp < last_processed_ns_) next_sample_ns_ = stamp;
+    if (stamp + 2000000 < next_sample_ns_) return;
+    next_sample_ns_ += (1 + std::max<int64_t>(0, stamp-next_sample_ns_)/min_frame_interval_ns_)
+                       * min_frame_interval_ns_;
+    if (encoding != "rgb8" && encoding != "bgr8") throw std::invalid_argument("Expected RGB8/BGR8");
+    last_processed_ns_ = stamp;
+    auto detections = engine_->infer_masks(data, w, h, stride, encoding=="rgb8", device);
+    auto mask = std::make_unique<Image>();
+    mask->header = header;
+    mask->height = h;
+    mask->width = mask->step = w;
+    mask->encoding = "mono8";
+    mask->data.assign(size_t(w)*h, 0);
+    auto dynamic = std::make_unique<Image>(*mask);
+    cv::Mat excluded(h,w,CV_8UC1,dynamic->data.data());
+    cv::Mat people(h,w,CV_8UC1,mask->data.data());
+    sensor_msgs::msg::PointCloud boxes;
+    boxes.header = header;
+    boxes.channels.resize(3);
+    boxes.channels[2].name = "score";
+    boxes.channels[0].name = "width";
+    boxes.channels[1].name = "height";
+    for (const auto& d : detections) {
+      if (d.binary_mask.empty() || !dynamic_class(d.class_index)) continue;
+      excluded(d.bbox_px).setTo(255, d.binary_mask);
+      if (d.class_index != 0) continue;
+      boxes.channels[2].values.push_back(d.score);
+      people(d.bbox_px).setTo(255, d.binary_mask);
+      auto& p = boxes.points.emplace_back();
+      p.x = d.bbox_px.x;
+      p.y = d.bbox_px.y;
+      boxes.channels[0].values.push_back(d.bbox_px.width);
+      boxes.channels[1].values.push_back(d.bbox_px.height);
+    }
+    if (publish_static_) {
+      auto labels = rasterize_label_image(header,w,h,detections);
+      cv::Mat(h,w,CV_16UC1,labels->data.data()).setTo(0,excluded);
+      pub_label_image_->publish(std::move(labels));
+    }
+    dynamic_->publish(std::move(dynamic));
+    boxes_->publish(boxes);
+    person_->publish(std::move(mask));
   }
 
   static std::unordered_map<int, uint16_t> load_label_space(const std::string& yaml_path) {
@@ -141,11 +173,6 @@ class TrtSegComponent final : public rclcpp::Node {
       mapping[cls_idx] = sem_id;
     }
     return mapping;
-  }
-
-  static int64_t stamp_to_ns(const builtin_interfaces::msg::Time& stamp) {
-    return static_cast<int64_t>(stamp.sec) * 1000000000LL +
-           static_cast<int64_t>(stamp.nanosec);
   }
 
   sensor_msgs::msg::Image::UniquePtr rasterize_label_image(
@@ -179,115 +206,16 @@ class TrtSegComponent final : public rclcpp::Node {
     return label_msg;
   }
 
-#if RELNAV_HAS_NITROS
-  void on_nitros_rgb_view(const nvidia::isaac_ros::nitros::NitrosImageView& view,
-                          const Image::ConstSharedPtr& matched_depth) {
-    if (!engine_) {
-      RCLCPP_ERROR_THROTTLE(this->get_logger(), *this->get_clock(), 2000,
-                            "TrtSegComponent received image without loaded TensorRT engine (Fail-Fast).");
-      return;
-    }
-    builtin_interfaces::msg::Time stamp;
-    stamp.sec = view.GetTimestampSeconds();
-    stamp.nanosec = view.GetTimestampNanoseconds();
-    const int64_t timestamp_ns = stamp_to_ns(stamp);
-    if (last_processed_ns_ > 0 && (timestamp_ns - last_processed_ns_) < min_frame_interval_ns_) {
-      return;
-    }
-
-    last_processed_ns_ = timestamp_ns;
-
-    const bool is_rgb = (view.GetEncoding() == sensor_msgs::image_encodings::RGB8);
-    const int w = static_cast<int>(view.GetWidth());
-    const int h = static_cast<int>(view.GetHeight());
-    const int stride = static_cast<int>(view.GetStride());
-
-    auto detections = engine_->infer_masks(
-        view.GetGpuData(), w, h, stride, is_rgb, true);
-
-    std_msgs::msg::Header sensor_header;
-    sensor_header.stamp = stamp;
-    sensor_header.frame_id = view.GetFrameId();
-
-    auto label_msg = rasterize_label_image(sensor_header, w, h, detections);
-    if (pub_synced_rgb_->get_subscription_count() > 0) {
-      auto rgb_out = std::make_unique<sensor_msgs::msg::Image>();
-      rgb_out->header = sensor_header;
-      rgb_out->height = static_cast<uint32_t>(h);
-      rgb_out->width = static_cast<uint32_t>(w);
-      rgb_out->encoding = view.GetEncoding();
-      rgb_out->is_bigendian = 0U;
-      rgb_out->step = static_cast<uint32_t>(w * 3);
-      rgb_out->data.resize(static_cast<size_t>(h) * rgb_out->step);
-      const cudaError_t copy_status = cudaMemcpy2D(rgb_out->data.data(),
-                       rgb_out->step,
-                       view.GetGpuData(),
-                       static_cast<size_t>(stride),
-                       rgb_out->step,
-                       static_cast<size_t>(h),
-                       cudaMemcpyDeviceToHost);
-      if (copy_status != cudaSuccess) {
-        throw std::runtime_error(std::string("NITROS RGB download failed: ") +
-                                 cudaGetErrorString(copy_status));
-      }
-      pub_synced_rgb_->publish(std::move(rgb_out));
-    }
-    publish_synced_depth(*matched_depth, sensor_header.stamp);
-    pub_label_image_->publish(std::move(label_msg));
-  }
-#else
-  void on_rgb_pair(const Image::ConstSharedPtr& rgb_msg,
-                    const Image::ConstSharedPtr& matched_depth) {
-    if (!engine_) {
-      RCLCPP_ERROR_THROTTLE(this->get_logger(), *this->get_clock(), 2000,
-                            "TrtSegComponent received image without loaded TensorRT engine (Fail-Fast).");
-      return;
-    }
-
-    const int64_t timestamp_ns = stamp_to_ns(rgb_msg->header.stamp);
-    if (last_processed_ns_ > 0 && (timestamp_ns - last_processed_ns_) < min_frame_interval_ns_) {
-      return;
-    }
-
-    const bool is_rgb = (rgb_msg->encoding == sensor_msgs::image_encodings::RGB8);
-    const bool is_bgr = (rgb_msg->encoding == sensor_msgs::image_encodings::BGR8);
-    if (!is_rgb && !is_bgr) {
-      RCLCPP_ERROR_THROTTLE(this->get_logger(), *this->get_clock(), 2000,
-                            "Unsupported RGB image encoding '%s'; expected rgb8 or bgr8.",
-                            rgb_msg->encoding.c_str());
-      return;
-    }
-
-    last_processed_ns_ = timestamp_ns;
-
-    const int w = static_cast<int>(rgb_msg->width);
-    const int h = static_cast<int>(rgb_msg->height);
-    const int step = static_cast<int>(rgb_msg->step);
-
-    auto detections = engine_->infer_masks(
-        rgb_msg->data.data(), w, h, step, is_rgb, false);
-
-    const std_msgs::msg::Header exact_header = rgb_msg->header;
-    auto label_msg = rasterize_label_image(exact_header, w, h, detections);
-
-    pub_synced_rgb_->publish(*rgb_msg);
-    publish_synced_depth(*matched_depth, exact_header.stamp);
-    pub_label_image_->publish(std::move(label_msg));
-  }
-#endif
-
   double target_rate_hz_{10.0};
   int64_t min_frame_interval_ns_{100000000LL};
-  int64_t last_processed_ns_{0};
+  int64_t last_processed_ns_{-1}, next_sample_ns_{};
 
   std::unique_ptr<TrtYoloSegEngine> engine_;
 
-  message_filters::Subscriber<Image> sub_depth_;
+  bool publish_static_{true};
   RgbSubscriber sub_rgb_;
-  std::unique_ptr<message_filters::Synchronizer<SyncPolicy>> sync_;
-
-  rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr pub_synced_rgb_;
-  rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr pub_synced_depth_;
+  rclcpp::Publisher<Image>::SharedPtr person_, dynamic_;
+  rclcpp::Publisher<sensor_msgs::msg::PointCloud>::SharedPtr boxes_;
   rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr pub_label_image_;
 };
 

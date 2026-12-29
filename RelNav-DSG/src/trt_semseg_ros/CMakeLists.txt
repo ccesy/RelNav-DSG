@@ -70,9 +70,20 @@ if(NOT TENSORRT_INCLUDE_DIR OR NOT TENSORRT_LIBRARY)
   message(FATAL_ERROR "TensorRT (NvInfer.h / libnvinfer) is required by trt_semseg_ros.")
 endif()
 
+# One DSO for both consumers. The process-local cache is shared across plugins.
+add_library(relnav_dinov2_trt SHARED src/shared_dinov2_trt_engine.cpp src/cuda_preprocess.cu)
+target_include_directories(relnav_dinov2_trt PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include> ${OpenCV_INCLUDE_DIRS} PRIVATE ${TENSORRT_INCLUDE_DIR})
+target_link_libraries(relnav_dinov2_trt PUBLIC CUDA::cudart ${OpenCV_LIBS} PRIVATE ${TENSORRT_LIBRARY})
+install(TARGETS relnav_dinov2_trt EXPORT dino_export LIBRARY DESTINATION lib)
+ament_export_targets(dino_export HAS_LIBRARY_TARGET)
+ament_export_libraries(relnav_dinov2_trt)
+ament_export_include_directories(include)
+ament_export_dependencies(CUDAToolkit OpenCV)
+
 # Pure Algorithm Core Library (strictly decoupled from rclcpp::Node)
 add_library(trt_yolo_seg_core SHARED
-  src/cuda_preprocess.cu
   src/trt_yolo_seg_engine.cpp
 )
 target_include_directories(trt_yolo_seg_core PUBLIC
@@ -82,10 +93,17 @@ target_include_directories(trt_yolo_seg_core PUBLIC
   ${OpenCV_INCLUDE_DIRS}
 )
 target_link_libraries(trt_yolo_seg_core PUBLIC
+  relnav_dinov2_trt
   CUDA::cudart
   ${TENSORRT_LIBRARY}
   ${OpenCV_LIBS}
 )
+
+add_library(rgbd_sync_relay_component SHARED src/rgbd_sync_relay_component.cpp)
+ament_target_dependencies(rgbd_sync_relay_component PUBLIC rclcpp rclcpp_components sensor_msgs message_filters)
+rclcpp_components_register_node(rgbd_sync_relay_component
+  PLUGIN "trt_semseg_ros::RgbdSyncRelayComponent" EXECUTABLE rgbd_sync_relay_node)
+install(TARGETS rgbd_sync_relay_component LIBRARY DESTINATION lib)
 
 # ROS 2 component with managed NITROS or standard image transport.
 add_library(trt_seg_component SHARED
@@ -157,9 +175,13 @@ install(DIRECTORY config/
 )
 
 if(BUILD_TESTING)
-  add_executable(cuda_elevation_core_test test/cuda_elevation_core_test.cpp)
-  target_link_libraries(cuda_elevation_core_test PRIVATE cuda_elevation_core)
-  add_test(NAME cuda_elevation_core_test COMMAND cuda_elevation_core_test)
+  add_executable(vision_engine_test test/vision_engine_test.cpp)
+  target_link_libraries(vision_engine_test PRIVATE trt_yolo_seg_core)
+  add_test(NAME vision_engine_test COMMAND vision_engine_test)
+  set_tests_properties(vision_engine_test PROPERTIES SKIP_RETURN_CODE 77)
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(cuda_elevation_core_test test/cuda_elevation_core_test.cpp)
+  target_link_libraries(cuda_elevation_core_test cuda_elevation_core)
 endif()
 
 ament_package()
