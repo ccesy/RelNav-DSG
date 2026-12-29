@@ -3,7 +3,7 @@ project(indoor_site)
 find_package(ament_cmake REQUIRED)
 install(DIRECTORY worlds config docs launch models assets DESTINATION share/${PROJECT_NAME}
   PATTERN "__pycache__" EXCLUDE)
-install(PROGRAMS scripts/generate_site.py scripts/check_layout.py scripts/render_preview.py
+install(PROGRAMS scripts/generate_campus.py scripts/generate_site.py scripts/check_layout.py scripts/render_preview.py
   scripts/generate_landmarks.py scripts/import_maniskill_ycb.py scripts/import_maniskill_articulated.py
   DESTINATION lib/${PROJECT_NAME})
 install(FILES scripts/props_support.py DESTINATION lib/${PROJECT_NAME})
@@ -22,6 +22,9 @@ foreach(profile indoor_site indoor_site_near_texture)
   install(FILES "${output}" DESTINATION share/${PROJECT_NAME}/worlds)
 endforeach()
 if(BUILD_TESTING)
+  add_test(NAME campus_world COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate_campus.py" --check
+    "${CMAKE_CURRENT_SOURCE_DIR}/worlds/relnav_campus.sdf")
   add_test(NAME fast_world COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_fast_world.py")
 endif()

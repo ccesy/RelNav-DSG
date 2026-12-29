@@ -64,6 +64,7 @@ def launch_simulation(context):
         command.append('--headless-rendering')
     variants = {
         'standard': 'indoor_site.sdf',
+        'campus': 'relnav_campus.sdf',
         'near_texture': 'indoor_site_near_texture.sdf',
         'fast': 'indoor_site_fast.sdf',
         'near_texture_fast': 'indoor_site_near_texture_fast.sdf',
@@ -71,6 +72,7 @@ def launch_simulation(context):
     profile = value('world_profile')
     if profile not in variants:
         raise ValueError(f'world_profile must be one of {list(variants)}')
+    world_name = 'relnav_campus' if profile == 'campus' else 'indoor_site'
     world = site / 'worlds' / variants[profile]
     if not world.is_file():
         raise FileNotFoundError(f'{world} missing. Run ./environments/run.sh build')
@@ -96,11 +98,13 @@ def launch_simulation(context):
                           'use_sim_time': True}]),
         Node(package='ros_gz_bridge', executable='parameter_bridge',
              name='simulation_clock_bridge', output='screen',
-             parameters=[{'config_file': str(bringup / 'config' / 'clock.yaml')}]),
+             # Bridge only this world's clock, including the isolated campus.
+             arguments=[f'/world/{world_name}/clock@rosgraph_msgs/msg/Clock[ignition.msgs.Clock'],
+             remappings=[(f'/world/{world_name}/clock', '/clock')]),
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(str(robot_share / 'launch' / (robot + '.launch.py'))),
             launch_arguments={
-                'world': 'indoor_site', 'use_sim_time': 'true',
+                'world': world_name, 'use_sim_time': 'true',
                 'locomotion': value('locomotion'),
                 'ground_truth_topics': value('ground_truth_topics'),
                 **{name: value(name) for name in ('x', 'y', 'z', 'yaw',
@@ -133,7 +137,7 @@ def launch_simulation(context):
 def generate_launch_description():
     defaults = {
         'robot': ('car', 'Robot model: car or go2 (articulated quadruped with head D435i)'),
-        'world_profile': ('standard', 'Indoor world: standard, fast, near_texture or near_texture_fast'),
+        'world_profile': ('standard', 'Indoor world: standard, fast, near_texture, near_texture_fast or campus'),
         'locomotion': ('false', 'Enable the Go2 joint-torque velocity policy'),
         'ground_truth_topics': ('false', 'Publish Go2 simulator odometry/TF only under /simulation for estimator evaluation'),
         'gui': ('true', 'Display the Gazebo GUI'),
