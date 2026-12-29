@@ -1,4 +1,5 @@
 %YAML:1.0
+# Nominal 87 degree rectified geometry. Replace with measured device calibration before deployment.
 # Kalibr stereo + IMU calibration baseline (50mm stereo baseline, RDF optical frames relative to FLU imu_link)
 
 cam0:
@@ -11,8 +12,8 @@ cam0:
   camera_model: pinhole
   distortion_coeffs: [0.0, 0.0, 0.0, 0.0]
   distortion_model: radtan
-  intrinsics: [386.5, 386.5, 320.0, 240.0]
-  resolution: [640, 480]
+  intrinsics: [446.802773119128, 446.802773119128, 424.0, 240.0]
+  resolution: [848, 480]
   rostopic: /camera/infra1/image_rect_raw
   timeshift_cam_imu: 0.0
 
@@ -26,7 +27,7 @@ cam1:
   camera_model: pinhole
   distortion_coeffs: [0.0, 0.0, 0.0, 0.0]
   distortion_model: radtan
-  intrinsics: [386.5, 386.5, 320.0, 240.0]
-  resolution: [640, 480]
+  intrinsics: [446.802773119128, 446.802773119128, 424.0, 240.0]
+  resolution: [848, 480]
   rostopic: /camera/infra2/image_rect_raw
   timeshift_cam_imu: 0.0

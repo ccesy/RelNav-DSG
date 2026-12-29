@@ -22,18 +22,19 @@ def generate_launch_description():
             launch_arguments={
                 'robot': 'go2', 'locomotion': 'true', 'ground_truth_topics': 'true',
                 'world_profile': LaunchConfiguration('world_profile'),
-                'camera_width': '640', 'camera_height': '480', 'camera_rate': '30',
+                'camera_width': '848', 'camera_height': '480', 'camera_rate': '30',
                 'imu_rate': '500', 'gui': LaunchConfiguration('gui'),
                 'headless_rendering': LaunchConfiguration('headless_rendering'),
             }.items()),
         Node(package='ov_msckf', executable='run_subscribe_msckf',
+             remappings=[('/ov_msckf/odom_base', '/relnav/odom_base')],
              namespace='ov_msckf', name='ov_msckf', output='screen',
              on_exit=Shutdown(reason='OpenVINS exited'),
              parameters=[{
                  'use_sim_time': True, 'config_path': str(config),
                  'odom_frame_id': 'odom', 'base_frame_id': 'base_link',
                  'T_base_imu_xyz_m': [0.327, 0.0, 0.055],
-                 'T_base_imu_quat_xyzw': [0.0, 0.0, 0.0, 1.0],
+                 'T_base_imu_quat_xyzw': [0.0, 0.1305261922, 0.0, 0.9914448614],
                  'publish_global_to_imu_tf': True, 'publish_calibration_tf': False,
              }]),
     ])

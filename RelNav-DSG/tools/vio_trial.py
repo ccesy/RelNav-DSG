@@ -45,7 +45,7 @@ def image(m):
     if len(features) in [15,35,65]:cv2.imwrite(str(out/f'camera_{len(features)}.png'),gray)
 
 n.create_subscription(Odometry,'/simulation/odom',lambda m:odom(m,gt),qos)
-n.create_subscription(Odometry,'/ov_msckf/odom_base',lambda m:odom(m,vio),qos)
+n.create_subscription(Odometry,'/relnav/odom_base',lambda m:odom(m,vio),qos)
 n.create_subscription(Image,'/go2/camera/infra1/image_raw',image,qos)
 def drive(v=0.,w=0.):
     msg=Twist();msg.linear.x=float(v);msg.angular.z=float(w);pub.publish(msg)

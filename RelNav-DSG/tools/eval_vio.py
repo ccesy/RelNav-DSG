@@ -26,7 +26,7 @@ def record(seconds):
 
     rclpy.init(args=[], signal_handler_options=SignalHandlerOptions.NO)
     node = rclpy.create_node('relnav_eval_vio')
-    tracks = {'/simulation/odom': [], '/ov_msckf/odom_base': []}
+    tracks = {'/simulation/odom': [], '/relnav/odom_base': []}
     last_data = monotonic()
     next_report = 5
 

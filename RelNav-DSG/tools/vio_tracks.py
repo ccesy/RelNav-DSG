@@ -35,7 +35,7 @@ class Tracks(Node):
         self.last_stamp = {}
         self.last_publish = None
         self.loop_count = None
-        self.create_subscription(Odometry, '/ov_msckf/odom_base', self.odometry, 5)
+        self.create_subscription(Odometry, '/relnav/odom_base', self.odometry, 5)
         self.create_subscription(PoseGraph, '/hydra/backend/pose_graph', self.graph, 1)
 
     def check_stamp(self, msg, stream):
