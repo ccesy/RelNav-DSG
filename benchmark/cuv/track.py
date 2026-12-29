@@ -1,65 +1,35 @@
 """Replay Go2 stereo (+ IMU) with cuVSLAM 17.0.1 odometry or online SLAM."""
 import argparse
 import json
+import sys
 import time
 from pathlib import Path
 
 import cuvslam as cv
 import numpy as np
-import yaml
 from scipy.spatial.transform import Rotation
 
 HERE = Path(__file__).resolve().parent
 CONFIG = HERE.parents[1] / "RelNav-DSG/src/relnav_bringup/config"
 
 
-def load(name):
-    return yaml.safe_load((CONFIG / name).read_text().removeprefix("%YAML:1.0"))
-
-
-def pose(T):
-    return cv.Pose(rotation=Rotation.from_matrix(T[:3, :3]).as_quat(), translation=T[:3, 3])
-
-
-def setup(inertial, slam_config=None):
-    cameras = load("go2_camchain.yaml")
-    imu_from_left = np.array(cameras["cam0"]["T_imu_cam"])
-    left_from_imu = np.linalg.inv(imu_from_left)
-    base_from_imu = np.eye(4)
-    base_from_imu[:3, 3] = [.327, 0., .055]
-    base_from_left = base_from_imu @ imu_from_left
-    cams = []
-    for name in ("cam0", "cam1"):
-        info = cameras[name]
-        assert info["resolution"] == [640, 480] and not any(info["distortion_coeffs"])
-        T = left_from_imu @ info["T_imu_cam"]
-        cams.append(cv.Camera(size=info["resolution"], principal=info["intrinsics"][2:],
-                              focal=info["intrinsics"][:2], rig_from_camera=pose(T)))
-    np.testing.assert_allclose(T[:3, 3], [.05, 0, 0], atol=1e-9)
-    np.testing.assert_allclose(base_from_left[:3, 2], [1., 0., 0.])
-    imus = []
-    if inertial:
-        info = load("go2_imu.yaml")["imu0"]
-        noise = {k: v for k, v in info.items() if k.endswith(("_random_walk", "_noise_density"))}
-        imus.append(cv.ImuCalibration(rig_from_imu=pose(left_from_imu), frequency=info["update_rate"], **noise))
-    modes = cv.Tracker.OdometryMode
-    cfg = cv.Tracker.OdometryConfig(odometry_mode=modes.Inertial if inertial else modes.Multicamera,
-                                    use_gpu=True, async_sba=False, rectified_stereo_camera=True)
-    return cv.Tracker(cv.Rig(cams, imus), cfg, slam_config), base_from_left
+sys.path.insert(0, str(CONFIG.parent / 'scripts'))
+from go2_stereo import body_pose, setup
 
 
 def replay(path, mode, out, slam=False):
     inertial = mode == "inertial"
     cfg = cv.Tracker.SlamConfig(sync_mode=True, enable_reading_internals=True) if slam else None
-    tracker, B = setup(inertial, cfg)
+    # Historical 640 px recordings predate the 15 degree camera mount.
+    width = (path / "left.bin").stat().st_size // (480 * np.loadtxt(path / "frames.txt", ndmin=1).size)
+    if width not in (640, 848):
+        raise ValueError("Unknown stereo recording width")
+    legacy = dict(camchain="go2_camchain_legacy.yaml", pitch_rad=0.) if width == 640 else {}
+    tracker, B = setup(CONFIG, inertial, cfg, **legacy)
     left_from_base = np.linalg.inv(B)
 
     def body_row(stamp, p):
-        # Transform both world and moving frames, including the camera lever arm.
-        T = np.eye(4)
-        T[:3, :3] = Rotation.from_quat(p.rotation).as_matrix()
-        T[:3, 3] = p.translation
-        body = B @ T @ left_from_base
+        body = body_pose(p, B, left_from_base)
         return [stamp, *body[:3, 3], *Rotation.from_matrix(body[:3, :3]).as_quat()]
 
     if slam:
@@ -70,7 +40,7 @@ def replay(path, mode, out, slam=False):
     stamps = np.loadtxt(path / "frames.txt", ndmin=1)
     times = np.rint(stamps * 1e9).astype(np.int64)
     assert len(times) and np.all(np.diff(times) > 0)
-    images = [np.memmap(path / f"{side}.bin", dtype=np.uint8, mode="c").reshape(-1, 480, 640)
+    images = [np.memmap(path / f"{side}.bin", dtype=np.uint8, mode="c").reshape(-1, 480, width)
               for side in ("left", "right")]
     assert all(len(x) == len(times) for x in images)
     imu = np.loadtxt(path / "imu.txt", ndmin=2) if inertial else np.empty((0, 7))

@@ -1,0 +1,17 @@
+cmake_minimum_required(VERSION 3.16)
+project(relnav_replay LANGUAGES CXX)
+
+find_package(ament_cmake REQUIRED)
+find_package(ov_msckf REQUIRED)
+find_package(ov_init REQUIRED)
+find_package(ov_core REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(Eigen3 REQUIRED)
+find_package(OpenCV 4 REQUIRED)
+find_package(Boost REQUIRED COMPONENTS filesystem)
+
+add_executable(replay_openvins replay_openvins.cpp)
+target_compile_features(replay_openvins PRIVATE cxx_std_17)
+target_compile_definitions(replay_openvins PRIVATE ROS_AVAILABLE=2)
+ament_target_dependencies(replay_openvins ov_msckf ov_init ov_core rclcpp)
+target_link_libraries(replay_openvins Eigen3::Eigen Boost::filesystem ${OpenCV_LIBS})

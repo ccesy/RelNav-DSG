@@ -5,12 +5,64 @@ from pathlib import Path
 import re
 import json
 import numpy as np
+from scipy.spatial.transform import Rotation, Slerp
 
-from score import CASES, ROOT, SLAM, assessment, frames, load_case, quality, write_csv
+from score import CASES, ROOT, SLAM, _poses, _sample, assessment, frames, load_case, quality, write_csv
 
 OUT = SLAM
 METHODS = {'OpenVINS': 'relnav', 'RTAB': 'rtab/default', 'RTABflow': 'rtab/flow',
            'cuStereo': 'cuv/stereo', 'cuIMU': 'cuv/inertial'}
+
+
+def localization_errors(localized, keyframes, odometry, truth):
+    """Split same-route base XY errors at [time_s, x_map, y_map] observations.
+
+    Use the map builder's keyframe correction interpolation, never extrapolate
+    beyond the keyframes and anchor GT once at the first common odometry time.
+    """
+    keyframes, odometry, truth = map(_poses, (keyframes, odometry, truth))
+    times = keyframes[:, 0]
+    valid, raw = _sample(odometry, times)
+    if not valid.all():
+        raise ValueError('Missing odometry at map keyframe timestamps')
+    correction = Rotation.from_quat(keyframes[:, 4:]) * Rotation.from_quat(raw[:, 4:]).inv()
+    offset = keyframes[:, 1:4] - correction.apply(raw[:, 1:4])
+    common, gt = _sample(truth, odometry[:, 0])
+    origin = odometry[common][0]
+    rotation = correction[0] * Rotation.from_quat(origin[4:]) * Rotation.from_quat(gt[0, 4:]).inv()
+    translation = correction[0].apply(origin[1:4]) + offset[0] - rotation.apply(gt[0, 1:4])
+
+    localized = np.asarray(localized, dtype=float).reshape(-1, 3)
+    localized = localized[(localized[:, 0] >= times[0]) & (localized[:, 0] <= times[-1])]
+    valid, odom = _sample(odometry, localized[:, 0])
+    matched, gt = _sample(truth, odom[:, 0])
+    if not len(gt):
+        return []
+    t = gt[:, 0]
+    positions = odom[matched, 1:4]
+    truth_xy = (rotation.apply(gt[:, 1:4]) + translation)[:, :2]
+    unoptimized = (correction[0].apply(positions) + offset[0])[:, :2]
+    mapped = Slerp(times, correction)(t).apply(positions)
+    mapped += np.column_stack([np.interp(t, times, axis) for axis in offset.T])
+    # A second estimate transports the nearest keyframe by relative odometry alone.
+    nearest = np.abs(times[:, None] - t).argmin(axis=0)
+    propagated = correction[nearest].apply(positions) + offset[nearest]
+    rows = []
+    for stamp, xy, ref, near, anchor, target, vio in zip(
+            t, localized[valid][matched, 1:], mapped[:, :2], propagated[:, :2],
+            times[nearest], truth_xy, unoptimized):
+        loc, deformation, total = xy - ref, ref - target, xy - target
+        # Signed projections add even when the two error vectors oppose each other.
+        squared = total @ total
+        rows.append(dict(time_s=stamp, nearest_keyframe_s=anchor,
+                         loc_nearest_m=np.linalg.norm(xy - near),
+                         vio_gt_m=np.linalg.norm(vio - target), pgo_shift_m=np.linalg.norm(ref - vio),
+                         loc_map_m=np.linalg.norm(loc), map_gt_m=np.linalg.norm(deformation),
+                         loc_gt_m=np.linalg.norm(total), loc_dx_m=loc[0], loc_dy_m=loc[1],
+                         map_dx_m=deformation[0], map_dy_m=deformation[1],
+                         loc_share_pct=100 * (loc @ total) / squared if squared else None,
+                         map_share_pct=100 * (deformation @ total) / squared if squared else None))
+    return rows
 
 
 def vio_continuity(source):
@@ -33,7 +85,14 @@ def graph_stats(case, folder, rtab, output, source):
         tf = np.loadtxt(folder / f'{case}-1.tf.txt', ndmin=2)
         tf_dt = np.diff(tf[:, 0])
         assert len(tf) == stats['map_tf'] and np.all(tf_dt >= 0)
-        vio_stats = vio_continuity(source)
+        odometry = Path(stats.get('odometry', source / 'raw_vio.txt'))
+        if odometry.suffix == '.tum':
+            # cuVSLAM emits one observation per stereo pair, not at IMU frequency.
+            times = np.loadtxt(odometry, usecols=0, ndmin=1)
+            stamps = np.loadtxt(source / 'frames.txt', ndmin=1)
+            stats['vio_missing_samples'] = int(np.count_nonzero(~np.isin(stamps, times)))
+        elif 'vio_missing_samples' not in stats or 'max_vio_gap_s' not in stats:
+            stats.update(vio_continuity(source))
         backend = output / 'logs' / f'{case}-1' / 'backend'
         if 'loop_residuals_m' in stats:
             with (backend / 'dsg.json').open() as f:
@@ -68,8 +127,9 @@ def graph_stats(case, folder, rtab, output, source):
                     map_tf=len(tf), label_images=stats['labels'],
                     max_tf_stamp_gap_s=max_stamp_gap, max_tf_interval_s=max_stamp_gap,
                     repeat_tf_stamps=int(np.sum(tf_dt == 0)),
-                    vio_missing_samples=stats.get('vio_missing_samples', vio_stats['vio_missing_samples']),
-                    max_vio_gap_s=stats.get('max_vio_gap_s', vio_stats['max_vio_gap_s']),
+                    vio_missing_samples=stats['vio_missing_samples'], max_vio_gap_s=stats['max_vio_gap_s'],
+                    velocity_jump_count=len(stats.get('velocity_jump_ns', [])),
+                    tail_after_last_keyframe=stats.get('tail_after_last_keyframe'),
                     last_tf_s=tf[-1, 0],
                     max_map_translation_m=np.linalg.norm(tf[:, 1:4], axis=1).max())
     return dict(nodes=stats['graph_nodes'], loops=stats['loop_closures'],
@@ -100,8 +160,12 @@ def main():
         inputs.append(quality(source, meta, ts, gt, truth, image_size=size))
         for method, subdir in methods.items():
             folder = output / subdir
-            odom = (source / 'raw_vio.txt' if method == 'OpenVINS'
-                    else folder / f'{case}-1.odom.tum')
+            if subdir == 'relnav':
+                odom = Path(stats.get('odometry', source / 'raw_vio.txt'))
+                if odom.suffix == '.tum':
+                    method = 'ReLNav-cuStereo'
+            else:
+                odom = folder / f'{case}-1.odom.tum'
             for stage, path in [('odom', odom), ('slam', folder / f'{case}-1.tum')]:
                 poses = np.loadtxt(path, ndmin=2) if path.stat().st_size else []
                 if len(poses) and path.suffix == '.tum':

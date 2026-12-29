@@ -1,4 +1,4 @@
-"""Replay the original OpenVINS output and RGB-D into ReLNav in an isolated ROS domain."""
+"""Replay recorded or recomputed odometry and RGB-D into ReLNav in an isolated ROS domain."""
 import argparse
 from array import array
 import json
@@ -15,11 +15,11 @@ from nav_msgs.msg import Odometry
 from pose_graph_tools_msgs.msg import PoseGraph, PoseGraphEdge
 from rclpy.time import Time
 from rosgraph_msgs.msg import Clock
-from scipy.linalg import expm, logm
-from scipy.spatial.transform import Rotation
+from scipy.spatial.transform import Rotation, Slerp
 from sensor_msgs.msg import CameraInfo, Image
 from tf2_msgs.msg import TFMessage
 from std_msgs.msg import Bool
+from relnav_msgs.msg import KeyframeInfo
 from std_srvs.srv import Trigger
 from hydra_msgs.msg import DsgUpdate
 from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
@@ -87,24 +87,24 @@ def camera_trajectory(poses, raw_nodes, optimized, base_camera):
     grid = poses[(poses[:, 0] >= times[0]) & (poses[:, 0] <= times[-1])]
     if not len(grid):
         return np.empty((0, 8))
-    index = np.searchsorted(times, grid[:, 0], side='right') - 1
-    interpolated = correction[index]
-    for k in range(len(times) - 1):
-        twist = logm(np.linalg.solve(correction[k], correction[k + 1])).real
-        for i in np.flatnonzero(index == k):
-            ratio = (grid[i, 0] - times[k]) / (times[k + 1] - times[k])
-            interpolated[i] = correction[k] @ expm(ratio * twist)
+    # Match GlobalTsdfDsgRebuilder::integrate for the mapping_before frames.
+    interpolated = np.repeat(correction[:1], len(grid), axis=0)
+    if len(times) > 1:
+        for axis in range(3):
+            interpolated[:, axis, 3] = np.interp(grid[:, 0], times, correction[:, axis, 3])
+        rotation = Slerp(times, Rotation.from_matrix(correction[:, :3, :3]))
+        interpolated[:, :3, :3] = rotation(grid[:, 0]).as_matrix()
     camera = interpolated @ matrices(grid[:, 1:]) @ matrices(np.array([base_camera]))[0]
     return np.column_stack((grid[:, 0], camera[:, :3, 3], Rotation.from_matrix(camera[:, :3, :3]).as_quat()))
 
 
-def replay(source, output, process):
+def replay(source, output, process, vio_file):
     frames = np.loadtxt(source / 'frames.txt')
-    vio_file = source / 'raw_vio.txt'
     if not vio_file.is_file() or not vio_file.stat().st_size:
         raise ValueError('轨迹需至少两条有效的八列位姿数据')
     odom = _poses(np.loadtxt(vio_file, ndmin=2))
-    odom_covs = load_vio_covariances(source, odom[:, 0])
+    stereo = vio_file.suffix == '.tum'
+    odom_covs = ([[0.] * 36] * len(odom) if stereo else load_vio_covariances(vio_file.parent, odom[:, 0]))
     _, poses = _sample(odom, frames)
     calib = json.loads((source / 'run.json').read_text())['capture']['calibration']['rgb']
     # These two recorded Go2 profiles have different image sizes and the same binary layout.
@@ -135,7 +135,7 @@ def replay(source, output, process):
 
     corrections, graphs, loops, labels = [], [], [], []
     degraded, updates = [], []
-    raw_nodes, tf_arrivals = [], []
+    raw_nodes, tf_arrivals, keyframe_info = [], [], []
     last_graph = None
 
     def record_tf(msg):
@@ -159,6 +159,8 @@ def replay(source, output, process):
         raw_nodes.append(msg.nodes[-1].pose)
         loops.extend([e.key_from, e.key_to] for e in msg.edges if e.type == PoseGraphEdge.LOOPCLOSE)
 
+    node.create_subscription(KeyframeInfo, '/relnav/pgo/keyframe_info', lambda m: keyframe_info.append(
+        (Time.from_msg(m.header.stamp).nanoseconds, m.velocity_jump)), 100)
     node.create_subscription(TFMessage, '/tf', record_tf, 100)
     node.create_subscription(PoseGraph, '/hydra/backend/pose_graph', record_graph, 10)
     node.create_subscription(PoseGraph, '/relnav/pgo/pose_graph_raw', record_loops, 100)
@@ -233,15 +235,18 @@ def replay(source, output, process):
     tf_dt = np.diff(tf[:, 0])
     assert np.all(tf_dt >= 0)
     vio_dt = np.diff(odom[:, 0])
-    vio_missing = max(0, int(round((odom[-1, 0] - odom[0, 0]) / 0.002)) + 1 - len(odom))
+    vio_missing = (int(np.count_nonzero(~np.isin(frames, odom[:, 0]))) if stereo else
+                   max(0, int(round((odom[-1, 0] - odom[0, 0]) / 0.002)) + 1 - len(odom)))
     np.savetxt(output.with_suffix('.tf.txt'), corrections, fmt='%.12f')
     stats = dict(images=len(frames), labels=len(labels), verified_pairs=loops,
                  graph_updates=len(graphs), map_tf=len(corrections),
-                 odom_covariance_replayed=bool(odom_covs is not None),
                  vio_missing_samples=vio_missing,
                  max_vio_gap_s=float(vio_dt.max()),
                  max_tf_stamp_gap_s=float(tf_dt.max()),
                  repeat_tf_stamps=int(np.sum(tf_dt == 0)))
+    stats.update(odometry=str(vio_file), odom_covariance_replayed=odom_covs is not None and not stereo,
+                 velocity_jump_ns=[t for t, jump in keyframe_info if jump],
+                 info_count=len(keyframe_info))
     stats.update(degraded=any(degraded), full_updates=len(updates), width=width, height=height)
     geometry = np.array([[n.header.stamp.sec + n.header.stamp.nanosec/1e9,
                           n.pose.position.x, n.pose.position.y, n.pose.position.z,
@@ -250,6 +255,7 @@ def replay(source, output, process):
     np.savetxt(output.with_suffix('.keyframes.tum'), geometry, fmt='%.12f')
     cameras = camera_trajectory(poses, raw_nodes, geometry, base_camera)
     np.savetxt(output.with_suffix('.camera.tum'), cameras, fmt='%.12f')
+    stats['tail_after_last_keyframe'] = int(np.count_nonzero(frames > geometry[-1, 0]))
     stats['max_tf_arrival_s'] = float(np.diff(tf_arrivals).max())
     stats['keyframe_span_m'] = float(np.linalg.norm(geometry[0, 1:4] - geometry[-1, 1:4]))
     residuals = []
@@ -260,6 +266,11 @@ def replay(source, output, process):
             p = edge.pose.position
             residuals.append(float(np.linalg.norm(delta - [p.x, p.y, p.z])))
     stats['loop_residuals_m'] = residuals
+    stats['loop_edges'] = [
+        dict(start=e.key_from, end=e.key_to, accepted=e.type == PoseGraphEdge.LOOPCLOSE,
+             translation_m=[e.pose.position.x, e.pose.position.y, e.pose.position.z])
+        for e in last_graph.edges if e.type in (PoseGraphEdge.LOOPCLOSE, PoseGraphEdge.REJECTED_LOOPCLOSE)]
+    stats['full_rebuild_confirmed'] = not any(degraded) and rebuilt
     if graphs:
         stats.update(zip(('nodes', 'edges', 'loops', 'rejected'), graphs[-1]))
     print(source.name, stats, flush=True)
@@ -275,14 +286,14 @@ def replay(source, output, process):
     np.savetxt(output.with_suffix('.tum'), result, fmt='%.12f')
 
 
-def run(source, output_dir):
+def run(source, output_dir, vio_file):
     if not (source / 'DONE').is_file():
         raise ValueError('Incomplete recording: ' + str(source))
     output = output_dir / 'relnav' / source.name
     output.parent.mkdir(exist_ok=True, parents=True)
     log = output_dir / 'logs' / source.name
     log.mkdir(exist_ok=True, parents=True)
-    # No IR or IMU is published here. The recorded OpenVINS TF is the only odometry.
+    # Only the selected frontend owns odom -> base_link.
     # The default five-second launch shutdown interrupted PGMO while saving the long route.
     cmd = ['ros2', 'launch', '--noninteractive', 'relnav_bringup', 'relnav_go2.launch.py',
            'start_simulation:=false', 'enable_vio:=false', 'enable_control:=false',
@@ -292,7 +303,7 @@ def run(source, output_dir):
     with log_file.open('w') as f:
         process = subprocess.Popen(cmd, stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
         try:
-            replay(source, output, process)
+            replay(source, output, process, vio_file)
         finally:
             if process.poll() is None:
                 process.send_signal(signal.SIGINT)
@@ -311,6 +322,9 @@ def run(source, output_dir):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output-dir', type=Path, default=SLAM)
+    inputs = parser.add_mutually_exclusive_group()
+    inputs.add_argument('--openvins-dir', type=Path, help='replay_openvins output parent')
+    inputs.add_argument('--stereo-dir', type=Path, help='cuVSLAM stereo TUM directory')
     parser.add_argument('recordings', nargs='+', type=Path)
     args = parser.parse_args()
     if os.getenv('ROS_LOCALHOST_ONLY') != '1' or int(os.getenv('ROS_DOMAIN_ID', '0')) < 120:
@@ -318,6 +332,12 @@ if __name__ == '__main__':
     for source in args.recordings:
         rclpy.init(args=[])
         try:
-            run(source, args.output_dir.resolve())
+            if args.stereo_dir:
+                vio_file = args.stereo_dir / (source.name + '.tum')
+            elif args.openvins_dir:
+                vio_file = args.openvins_dir / source.name / 'raw_vio.txt'
+            else:
+                vio_file = source / 'raw_vio.txt'
+            run(source, args.output_dir.resolve(), vio_file)
         finally:
             rclpy.try_shutdown()
