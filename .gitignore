@@ -70,3 +70,14 @@ venv/
 /benchmark/guide/ros_logs/
 /benchmark/guide/mpl/
 /benchmark/rtab/local/
+
+# Local evaluation inputs, reports and archived workspaces.
+/benchmark/ri_quality/routes/
+/docs/*
+/okvis_ws/
+/RelNav-DSG/tools/legacy_click/
+
+# Optional copies of the previous Go2 policy. Keep the default policy tracked.
+/environments/go2/assets/go2_robot_lab.onnx
+/environments/go2/assets/robot_lab_provenance.json
+/environments/go2/assets/robot_lab_source.yaml

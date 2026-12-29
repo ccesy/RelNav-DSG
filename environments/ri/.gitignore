@@ -3,6 +3,6 @@
 __pycache__/
 .assets/
 
-# 示例地图由 RI 实采发布，清单校验需要包含 DSG 二进制。
-!demo/map/versions/*/dsg_with_mesh.bin
-!demo/chair_map/versions/*/dsg_with_mesh.bin
+# 本地示例地图、演示素材和试验输出
+/demo/
+/results/
