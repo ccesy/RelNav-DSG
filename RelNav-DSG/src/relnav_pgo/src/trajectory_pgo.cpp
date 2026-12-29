@@ -90,19 +90,23 @@ void TrajectoryPgo::append(const Graph& increment, const Info& info) {
       throw std::invalid_argument("Missing adjacent ODOM edge");
     }
     const double step_m = from_msg(odom_edge.pose).translation().norm();
+    const auto dt = (rclcpp::Time(increment.header.stamp) - rclcpp::Time(graph_.header.stamp)).seconds();
+    // Compare motion to the actual interval. A flagged discontinuity
+    // without increasing timestamps cannot be certified as a slow step.
     if (info.velocity_jump) {
       ++consecutive_jumps_;
-      // Single moderate EKF measurement jumps (< 2.5 m) are soft-disconnected via 1e4 covariance
-      // inflation; latch permanent degradation only on catastrophic jumps or sustained runaway.
-      if (step_m >= 2.5 || consecutive_jumps_ >= 3) degraded_ = true;
+      if (!(dt>0) || step_m / dt > 2. * max_speed_mps_ ||
+          consecutive_jumps_ >= 3) {
+        degraded_ = true;
+        healthy_frames_ = 0;
+      }
     } else {
       consecutive_jumps_ = 0;
     }
   } else if (info.velocity_jump) {
     degraded_ = true;
   }
-  if (degraded_) return;
-
+  // Retain the graph key sequence, but never optimize through a degraded frame.
   odom_.push_back(curr_odom);
   const Pose3 predicted = map_T_odom_ * odom_.back();
   poses_.insert(key(j), predicted);
@@ -129,6 +133,7 @@ void TrajectoryPgo::append(const Graph& increment, const Info& info) {
   // to verify an alias. Keep the full jump penalty in tight_prior().
   const double inflation = info.velocity_jump ? 1e4 : 1.0;
   screening_prefix_.push_back(screening_prefix_.back() + propagated / inflation);
+  if (degraded_) { pending_.clear(); return; }
   pending_.erase(std::remove_if(pending_.begin(), pending_.end(), [&](const Candidate& c) {
     return graph_.edges[c.edge_index].key_to + 2 < j;
   }), pending_.end());
@@ -193,6 +198,12 @@ bool TrajectoryPgo::confirm() {
       const auto& y = graph_.edges[b.edge_index];
       if (y.key_to == j) continue;
       const bool b_trusted = b.regular || y.type == Edge::LOOPCLOSE;
+      // A zero overlap encodes a stereo-only edge. Even on a turn it
+      // needs a second regular observation at a distinct acquisition time.
+      const bool sparse_pair = a.overlap == 0. || b.overlap == 0.;
+      if (sparse_pair && (!a.regular || !b_trusted ||
+          rclcpp::Time(graph_.nodes[x.key_to].header.stamp) <=
+          rclcpp::Time(graph_.nodes[y.key_to].header.stamp))) continue;
       if (a.regular && b_trusted && consistent(x, y, 0.15, 3 * degree)) {
         accept(a);
         if (b.regular) accept(b);

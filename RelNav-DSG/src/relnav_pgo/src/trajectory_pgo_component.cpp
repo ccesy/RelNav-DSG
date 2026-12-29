@@ -1,6 +1,8 @@
 #include "trajectory_pgo.hpp"
 
 #include <geometry_msgs/msg/pose_array.hpp>
+#include <relnav_msgs/msg/terrain_status.hpp>
+#include <relnav_msgs/odometry_health.hpp>
 #include <nav_msgs/msg/odometry.hpp>
 #include <message_filters/subscriber.h>
 #include <message_filters/sync_policies/exact_time.h>
@@ -46,8 +48,14 @@ double alignment_path_m(const std::map<int64_t, Eigen::Vector3d>& positions,
 }
 
 bool accepts_alignment(const Localization& current, const Localization& incoming) {
-  if (incoming.session_id != current.session_id || incoming.map_version != current.map_version ||
-      incoming.floor_id != current.floor_id) return false;
+  if (incoming.session_id != current.session_id || incoming.map_version != current.map_version)
+    return false;
+  // Only the atlas localizer can provide a verified new floor. Legacy alignments
+  // without a submap remain locked to the configured floor.
+  const bool change_floor = incoming.floor_id != current.floor_id;
+  if (change_floor && (incoming.floor_id.empty() || incoming.submap_id.empty() ||
+      incoming.submap_id == current.submap_id || !incoming.valid ||
+      incoming.state != Localization::STATE_TRACKING)) return false;
   const rclcpp::Time cur_align =
       (current.last_alignment_stamp.sec || current.last_alignment_stamp.nanosec)
           ? rclcpp::Time(current.last_alignment_stamp)
@@ -56,7 +64,7 @@ bool accepts_alignment(const Localization& current, const Localization& incoming
       (incoming.last_alignment_stamp.sec || incoming.last_alignment_stamp.nanosec)
           ? rclcpp::Time(incoming.last_alignment_stamp)
           : rclcpp::Time(incoming.header.stamp);
-  if (in_align < cur_align || rclcpp::Time(incoming.header.stamp) < rclcpp::Time(current.header.stamp)) {
+  if ((change_floor && in_align == cur_align && (!current.valid || current.submap_id.empty())) || in_align < cur_align || rclcpp::Time(incoming.header.stamp) < rclcpp::Time(current.header.stamp)) {
     return false;
   }
   if (current.valid && incoming.valid && in_align == cur_align) {
@@ -71,13 +79,12 @@ bool accepts_alignment(const Localization& current, const Localization& incoming
 Localization make_heartbeat_status(Localization status, bool localization_mode, bool has_odom,
                                    const builtin_interfaces::msg::Time& latest_odom_stamp,
                                    bool tf_published, double distance_since_alignment_m,
-                                   const rclcpp::Time& current_time) {
+                                   const rclcpp::Time& current_time, double budget_m) {
   if (localization_mode && status.valid) {
-    const rclcpp::Time align_time =
-        (status.last_alignment_stamp.sec || status.last_alignment_stamp.nanosec)
-            ? rclcpp::Time(status.last_alignment_stamp)
-            : rclcpp::Time(status.header.stamp);
-    if (distance_since_alignment_m > 3.0 || (current_time - align_time).seconds() > 5.0) {
+    // Alignment age is not motion. Stationary dwell is allowed indefinitely
+    // while the actual odometry heartbeat remains fresh.
+    const double age = (current_time - latest_odom_stamp).seconds();
+    if (distance_since_alignment_m > budget_m || (has_odom && (age < -.05 || age > .5))) {
       status.valid = false;
       status.state = Localization::STATE_LOST;
       status.reason = "Alignment expired";
@@ -131,21 +138,83 @@ class TrajectoryPgoComponent final : public rclcpp::Node {
     const auto qos = rclcpp::QoS(1).reliable().durability_volatile();
     heartbeat_ = create_publisher<Localization>("/relnav/localization_status", qos);
     status_pub_ = create_publisher<Status>("/relnav/localization_degraded", rclcpp::QoS(1).transient_local());
-    if (localization_) {
+    indoor_m_ = declare_parameter("alignment_indoor_m", 8.);
+    stair_m_ = declare_parameter("alignment_stair_m", 12.);
+    outdoor_m_ = declare_parameter("alignment_outdoor_m", 25.);
+    outdoor_ = declare_parameter("outdoor_tiles", false);
+    max_speed_ = declare_parameter("max_valid_speed_mps", 1.8);
+    for (double v : {indoor_m_,stair_m_,outdoor_m_,max_speed_})
+      if (!(std::isfinite(v) && v>0)) throw std::invalid_argument("Invalid propagation limits");
+    pgo_.set_max_speed(max_speed_);
+    terrain_ = create_subscription<Terrain>("/relnav/terrain_status", qos,
+        [this](Terrain::ConstSharedPtr msg) {
+          std::lock_guard<std::mutex> lock(tf_mutex_);
+          if (msg->terrain_mode == Terrain::TERRAIN_STAIR_UP ||
+              msg->terrain_mode == Terrain::TERRAIN_STAIR_DOWN) last_stair_ns_=rclcpp::Time(msg->header.stamp).nanoseconds();
+        });
+    {
       // Record the synchronized odom_base stream, including samples between
       // broadcast ticks and those received before an alignment is applied.
       odometry_ = create_subscription<nav_msgs::msg::Odometry>(
-          "/ov_msckf/odom_base", rclcpp::SensorDataQoS().keep_last(256),
+          "/relnav/odom_base", rclcpp::SensorDataQoS().keep_last(256),
           [this](nav_msgs::msg::Odometry::ConstSharedPtr msg) {
             if (msg->header.frame_id != odom_frame_id_ || msg->child_frame_id != base_frame_id_) return;
             const auto& p = msg->pose.pose.position;
             std::lock_guard<std::mutex> lock(tf_mutex_);
-            record_position(rclcpp::Time(msg->header.stamp).nanoseconds(), {p.x, p.y, p.z});
+            const Eigen::Vector3d position(p.x,p.y,p.z);
+            const auto stamp = rclcpp::Time(msg->header.stamp).nanoseconds();
+            if (stamp <= motion_.last_stamp_ns()) return;
+            const bool ok = motion_.update(stamp, p.x, p.y, p.z, msg->pose.pose.orientation,
+                                           msg->pose.covariance, max_speed_);
+            if (localization_) {
+              // Do not wait for a 2 Hz image or TF lookup to withdraw authorization.
+              if (motion_.degraded()) {
+                revoke_motion("Invalid odometry, covariance or velocity discontinuity");
+                return;
+              }
+              if (motion_.recovered()) {
+                // Neither stale alignment messages nor healthy odometry alone
+                // may restore the transform. Require a new visual observation.
+                revalidate_since_ns_ = stamp;
+                status_.state = Localization::STATE_UNINITIALIZED;
+                status_.reason = "Odometry recovered, awaiting map revalidation";
+                odom_positions_.clear();
+                carried_m_ = 0.;
+              }
+              record_position(stamp, position);
+              return;
+            }
+            if (pgo_.observe_motion(ok)) {
+              // Wait for the next consistent graph before authorizing navigation.
+              status_.state=Localization::STATE_UNINITIALIZED;
+              status_.reason="Recovered odometry, awaiting a fresh keyframe";
+              status_pub_->publish(Status{});
+            }
           });
+    }
+    if (localization_) {
       alignment_ = create_subscription<Localization>("/relnav/map_alignment", qos,
           [this](Localization::ConstSharedPtr msg) {
             std::lock_guard<std::mutex> lock(tf_mutex_);
-            if (!accepts_alignment(pending_ ? *pending_ : status_, *msg)) return;
+            if (motion_.degraded() || stream_expired()) return;
+            const auto exposure = rclcpp::Time(msg->header.stamp).nanoseconds();
+            const auto strong = rclcpp::Time(msg->last_alignment_stamp).nanoseconds();
+            if (exposure < revalidate_since_ns_ ||
+                (msg->valid && strong && strong < revalidate_since_ns_)) return;
+            const auto& previous = pending_ ? *pending_ : status_;
+            if (!accepts_alignment(previous, *msg)) {
+              // A newer failed handover revokes motion, but cannot select a floor.
+              if (!msg->valid && msg->session_id==previous.session_id &&
+                  msg->map_version==previous.map_version &&
+                  rclcpp::Time(msg->header.stamp)>rclcpp::Time(previous.header.stamp)) {
+                pending_.reset();
+                status_.valid=false;
+                status_.state=Localization::STATE_LOST;
+                status_.header.stamp=msg->header.stamp;
+                status_.reason=msg->reason;
+              }
+              return;
+            }
             if (!msg->valid || msg->state != Localization::STATE_TRACKING) {
               pending_.reset();
               status_ = *msg;
@@ -188,11 +257,44 @@ class TrajectoryPgoComponent final : public rclcpp::Node {
   }
 
  private:
+  // Called with tf_mutex_ held. Use ROS time for sensor liveness, including
+  // bag replay. The 30 Hz broadcaster checks gaps even with no RGB-D callbacks.
+  bool stream_expired() const {
+    const auto stamp = motion_.last_stamp_ns();
+    return stamp > 0 && now().nanoseconds() - stamp > 500000000LL;
+  }
+
+  void revoke_motion(const char* reason) {
+    pending_.reset();
+    status_.valid = false;
+    status_.state = Localization::STATE_VIO_DEGRADED;
+    status_.reason = reason;
+    status_.header.stamp = rclcpp::Time(motion_.last_stamp_ns());
+  }
+
   void record_position(int64_t stamp_ns, const Eigen::Vector3d& position) {
     odom_positions_[stamp_ns] = position;
-    // Keep the predecessor needed to interpolate the 5 s boundary.
-    const auto first = odom_positions_.lower_bound(odom_positions_.rbegin()->first - 5000000000LL);
+    // Keep the entire propagation path since the last strong observation.
+    // Compact stationary samples to avoid unbounded history while dwelling.
+    auto last = std::prev(odom_positions_.end());
+    if (odom_positions_.size()>2) {
+      auto mid=std::prev(last), before=std::prev(mid);
+      if ((mid->second-before->second).head<2>().norm()<.01 &&
+          (last->second-before->second).head<2>().norm()<.01) odom_positions_.erase(mid);
+    }
+    const auto strong = rclcpp::Time(status_.last_alignment_stamp).nanoseconds();
+    const auto first = odom_positions_.lower_bound(status_.valid && strong ? strong :
+                                                  odom_positions_.rbegin()->first - 5000000000LL);
     if (first != odom_positions_.begin()) odom_positions_.erase(odom_positions_.begin(), std::prev(first));
+    // Preserve accumulated motion even when a long dwell fills the buffer.
+    while (odom_positions_.size()>4096) {
+      auto a=odom_positions_.begin(), b=std::next(a);
+      if ((a->second-b->second).head<2>().norm()<.05) odom_positions_.erase(b);
+      else {
+        carried_m_ += (a->second-b->second).head<2>().norm();
+        odom_positions_.erase(a);
+      }
+    }
   }
 
   void broadcast() {
@@ -212,15 +314,20 @@ class TrajectoryPgoComponent final : public rclcpp::Node {
       {
         std::lock_guard<std::mutex> lock(tf_mutex_);
         const rclcpp::Time stamp(latest.header.stamp);
+        if (localization_ && stream_expired()) revoke_motion("Odometry stream expired");
         if (has_odom && stamp.nanoseconds() > last_odom_ns) {
           const auto& p = latest.transform.translation;
           last_odom_ns = stamp.nanoseconds();
-          if (localization_) record_position(last_odom_ns, {p.x, p.y, p.z});
-          else status_.header.stamp = latest.header.stamp;
+          // Prefer the checked stream. Do not mix a rejected TF position into
+          // the distance budget. TF-only fixtures have no odometry publisher.
+          if (!localization_) status_.header.stamp = latest.header.stamp;
+          else if (!motion_.last_stamp_ns()) record_position(last_odom_ns, {p.x, p.y, p.z});
         }
         // Only an alignment applied at an actual odometry stamp can authorize motion.
         if (pending_ && has_odom && stamp.nanoseconds() > last_stamp_ns &&
             stamp >= rclcpp::Time(pending_->header.stamp)) {
+          if (rclcpp::Time(pending_->last_alignment_stamp) != rclcpp::Time(status_.last_alignment_stamp))
+            carried_m_=0;
           status_ = std::move(*pending_);
           pending_.reset();
           correction_ = status_.t_map_odom;
@@ -229,10 +336,12 @@ class TrajectoryPgoComponent final : public rclcpp::Node {
             (status_.last_alignment_stamp.sec || status_.last_alignment_stamp.nanosec)
                 ? rclcpp::Time(status_.last_alignment_stamp)
                 : rclcpp::Time(status_.header.stamp);
+        const double budget = last_stair_ns_ >= align_stamp.nanoseconds() && last_stair_ns_ > 0 ?
+            stair_m_ : (outdoor_ ? outdoor_m_ : indoor_m_);
         const double distance = localization_ && status_.valid
-            ? alignment_path_m(odom_positions_, align_stamp.nanoseconds(), last_odom_ns) : 0.0;
+            ? carried_m_ + alignment_path_m(odom_positions_, align_stamp.nanoseconds(), last_odom_ns) : 0.0;
         if (localization_ && status_.valid &&
-            (distance > 3.0 || (now() - align_stamp).seconds() > 5.0)) {
+            (distance > budget || !std::isfinite(status_.xy_uncertainty_m) || status_.xy_uncertainty_m > .35f)) {
           status_.valid = false;
           status_.state = Localization::STATE_LOST;
           status_.reason = "Alignment expired";
@@ -250,7 +359,7 @@ class TrajectoryPgoComponent final : public rclcpp::Node {
         }
         const auto applied = make_heartbeat_status(
             status_, localization_, has_odom, latest.header.stamp, last_stamp_ns >= 0,
-            distance, now());
+            distance, now(), budget);
         heartbeat_->publish(applied);
         if (localization_) {
           Status degraded;
@@ -324,6 +433,12 @@ class TrajectoryPgoComponent final : public rclcpp::Node {
   tf2_ros::TransformBroadcaster broadcaster_;
   Eigen::Isometry3d base_T_camera_{Eigen::Isometry3d::Identity()};
   bool has_extrinsics_{false};
+  using Terrain = relnav_msgs::msg::TerrainStatus;
+  rclcpp::Subscription<Terrain>::SharedPtr terrain_;
+  double indoor_m_, stair_m_, outdoor_m_, max_speed_, carried_m_{0};
+  int64_t last_stair_ns_{}, revalidate_since_ns_{};
+  relnav_msgs::OdometryHealth motion_;
+  bool outdoor_{};
   bool localization_ = false;
   Localization status_;
   std::optional<Localization> pending_;

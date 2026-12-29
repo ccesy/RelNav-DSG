@@ -1,18 +1,22 @@
 #include "../src/trajectory_pgo.hpp"
 
 #include <algorithm>
+#include <limits>
+#include <relnav_msgs/odometry_health.hpp>
 #include <iostream>
 
 using namespace relnav_pgo;
 
 namespace {
 void append(TrajectoryPgo& pgo, std::pair<double, double>& odom_last,
-            double x, double y, int match = -1, bool jump = false, double loop_dy = 0.0) {
+            double x, double y, int match = -1, bool jump = false, double loop_dy = 0.0, double overlap = .98) {
   Graph input;
   Info info;
   info.velocity_jump = jump;
   const auto j = pgo.graph().nodes.size();
+  input.header.stamp.sec = int(j)+1;
   auto& node = input.nodes.emplace_back();
+  node.header = input.header;
   node.key = j;
   node.pose.orientation.w = 1.0;
   node.pose.position.x = x;
@@ -38,7 +42,7 @@ void append(TrajectoryPgo& pgo, std::pair<double, double>& odom_last,
     edge.pose.position.y = loop_dy;
     edge.pose.orientation.w = 1.0;
     for (int i = 0; i < 6; ++i) edge.covariance[7 * i] = i < 3 ? 0.000225 : 0.00005;
-    info.loop_overlaps.push_back(0.98);
+    info.loop_overlaps.push_back(overlap);
   }
   pgo.append(input, info);
 }
@@ -50,6 +54,43 @@ int loops(const TrajectoryPgo& pgo) {
 }  // namespace
 
 int main() {
+  {
+    relnav_msgs::OdometryHealth health;
+    geometry_msgs::msg::Quaternion q;
+    q.w = 1.;
+    std::array<double,36> cov{};
+    int64_t ns = 0;
+    auto sample = [&](double x) { health.update(ns += 100000000, x, 0., 0., q, cov, 1.8); };
+    sample(0.);
+    sample(.4);
+    if (!health.degraded()) throw std::runtime_error("High-rate jump missed");
+    for (int i=0; i<29; ++i) sample(.4);
+    if (!health.degraded()) throw std::runtime_error("29 samples cleared VIO degradation");
+    sample(.4);
+    if (!health.recovered() || health.degraded()) throw std::runtime_error("Recovery not observed");
+    for (int i=1; i<=3; ++i) {
+      sample(.4 + i*.2);
+      if (health.degraded() != (i==3)) throw std::runtime_error("Moderate jump streak");
+    }
+    for (int i=0;i<30;++i) sample(1.);
+    cov[7] = 1000.;
+    sample(1.);
+    if (!health.degraded()) throw std::runtime_error("Invalid covariance authorized motion");
+    cov[7] = 0.;
+    for (int i=0;i<31;++i) sample(1.);
+    sample(std::numeric_limits<double>::quiet_NaN());
+    if (!health.degraded()) throw std::runtime_error("NaN authorized motion");
+  }
+  {
+    TrajectoryPgo stereo;
+    std::pair<double,double> previous{0,0};
+    for (int i=0;i<8;++i) append(stereo,previous,.25*i,0.);
+    append(stereo,previous,.3,.3);
+    append(stereo,previous,.05,.02,0,false,.02,0.);
+    if (loops(stereo)) throw std::runtime_error("Single stereo loop on a turn");
+    append(stereo,previous,.30,.02,1,false,.02,0.);
+    if (loops(stereo)!=2) throw std::runtime_error("Consistent stereo pair rejected");
+  }
   Localization current;
   current.session_id = 17;
   current.map_version = "v1";
@@ -62,6 +103,11 @@ int main() {
   if (accepts_alignment(current, alignment)) throw std::runtime_error("Loss overwritten at same stamp");
   alignment.header.stamp.sec = 6;
   if (!accepts_alignment(current, alignment)) throw std::runtime_error("New observation rejected");
+  auto upstairs = alignment;
+  upstairs.floor_id = upstairs.submap_id = "F2";
+  if (!accepts_alignment(current, upstairs)) throw std::runtime_error("Atlas transition rejected");
+  upstairs.valid = false;
+  if (accepts_alignment(current, upstairs)) throw std::runtime_error("Invalid transition accepted");
   for (int i = 0; i < 4; ++i) {
     auto stale = alignment;
     if (i == 0) stale.header.stamp.sec = 4;
@@ -71,7 +117,7 @@ int main() {
     if (accepts_alignment(current, stale)) throw std::runtime_error("Stale or unbound alignment");
   }
 
-  // v1.3 contract: last_alignment_stamp governs the 5.0 s alignment expiry while
+  // Propagation is bounded by displacement. A stationary robot may dwell while
   // header.stamp is refreshed to the latest aligned odometry timestamp for 0.5 s liveness.
   {
     Localization verified = alignment;
@@ -102,10 +148,10 @@ int main() {
       throw std::runtime_error("XY anchor integrated jitter or missed an excursion past 3 m");
     }
     const auto exhausted = make_heartbeat_status(
-        alive, true, true, odom_stamp, true, travelled, rclcpp::Time(13, 0, RCL_ROS_TIME));
+        alive, true, true, odom_stamp, true, travelled+5., rclcpp::Time(13, 0, RCL_ROS_TIME));
     if (exhausted.valid || exhausted.state != Localization::STATE_LOST ||
         accepts_alignment(exhausted, alive)) {
-      throw std::runtime_error("Weak tracking extended the 3 m alignment lifetime");
+      throw std::runtime_error("Weak tracking extended the 8 m alignment lifetime");
     }
     auto ambiguous = verified;
     ambiguous.valid = false;
@@ -120,11 +166,21 @@ int main() {
       }
     }
     odom_stamp.sec = 16;
-    const auto expired = make_heartbeat_status(
-        verified, true, true, odom_stamp, true, 1.2, rclcpp::Time(16, 0, RCL_ROS_TIME));
-    if (expired.valid || expired.state != Localization::STATE_LOST) {
-      throw std::runtime_error("Alignment older than 5.0 s did not expire");
+    const auto still = make_heartbeat_status(
+        verified, true, true, odom_stamp, true, 0., rclcpp::Time(16, 0, RCL_ROS_TIME));
+    if (!still.valid) throw std::runtime_error("Stationary alignment expired");
+    for (double budget : {8., 12., 25.}) {
+      for (double offset : {-.01, .01}) {
+        auto check = make_heartbeat_status(verified,true,true,odom_stamp,true,budget+offset,
+                                          rclcpp::Time(16,0,RCL_ROS_TIME),budget);
+        if (check.valid!=(offset<0)) throw std::runtime_error("Bad propagation bound");
+      }
     }
+    auto warm = verified;
+    verified.submap_id="F1";
+    warm.floor_id=warm.submap_id="F2";
+    warm.header.stamp.sec=16;
+    if (!accepts_alignment(verified,warm)) throw std::runtime_error("Warm landing rejected");
   }
 
   TrajectoryPgo straight;
@@ -146,13 +202,13 @@ int main() {
   if (loops(revisit) != 2 || std::abs(revisit.graph().nodes.back().pose.position.x - 0.3) >= 0.02) {
     throw std::runtime_error("Confirmed revisits were not refined");
   }
-  // Transient < 2.5 m single-step jump must soft-disconnect without killing localization.
+  // A single moderate estimator outlier is downweighted.
   append(revisit, last_r, 0.96, 0, -1, true);
   append(revisit, last_r, 1.26, 0, -1, false);
   if (revisit.degraded()) {
     throw std::runtime_error("Single moderate EKF jump prematurely killed localization");
   }
-  // Catastrophic jump (>= 2.5 m) must latch degraded and freeze TF correction.
+  // Excessive speed freezes the correction until odometry recovers.
   const auto correction = revisit.correction();
   append(revisit, last_r, 20, 0, -1, true);
   if (!revisit.degraded() || !revisit.correction().equals(correction)) {
@@ -186,6 +242,11 @@ int main() {
   append(streak, last_k, 2.1, 0.0, -1, true);
   if (!streak.degraded()) throw std::runtime_error("Three consecutive velocity jumps did not latch degraded");
 
+  for (int i=0;i<29;++i) streak.observe_motion(true);
+  if (!streak.degraded() || streak.observe_motion(false)) throw std::runtime_error("Premature recovery");
+  for (int i=0;i<30;++i) streak.observe_motion(true);
+  if (streak.degraded()) throw std::runtime_error("Failed to recover after 30 frames");
+  append(streak,last_k,2.2,0.);
   // Severe localized slip (~4.0 m drift across tight 0.012 m sigma empirical odom edges):
   // Upstream GncOptimizer::initializeMu() crushed mu_init -> 0.12 from known-inlier odom residual
   // and rejected 100% of true loops. Verify 3-frame turn closure pulls endpoint error < 5 cm.
