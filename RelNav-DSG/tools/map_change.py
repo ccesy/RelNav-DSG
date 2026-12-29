@@ -71,7 +71,7 @@ def main() -> None:
         parser.error("map-switch ROOT VERSION ROUTE or map-rollback ROOT ROUTE")
     root = args.root.resolve()
     route = args.route.resolve()
-    scheduled_slot_for(load_patrol_route(route), dt.datetime.now(dt.timezone.utc))
+    scheduled_slot_for(load_patrol_route(route, expected_checkpoint_count=None), dt.datetime.now(dt.timezone.utc))
     maintain = ["ros2", "run", "dsg_reasoner_bridge", "relnav_map_maintain",
                 args.command, str(root)]
     if args.version:

@@ -49,6 +49,61 @@ def _dummy_rgb(seed_byte: int, width: int = 32, height: int = 24) -> bytes:
 
 
 class PatrolEngineTest(unittest.TestCase):
+    def test_atlas_destination_and_ambiguous_hold(self):
+        data = _make_five_point_route()
+        data["checkpoints"][0].update(floor_id="F2", submap_id="F2_main")
+        route = patrol.load_patrol_route(data)
+        self.assertFalse(route.accepts_floor("F3"))
+        self.assertTrue(route.accepts_floor("F2"))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ledger = patrol.PatrolLedger(root / "db")
+            self.addCleanup(ledger.close)
+            sent = []
+            engine = patrol.PatrolEngine(
+                route=route, ledger=ledger, evidence_dir=root,
+                run_id=ledger.ensure_mission_run(route, "2026-12-17T22:00"),
+                dispatch_fn=sent.append, pose_lookup_fn=lambda _: None,
+                settled_fn=lambda: True, frame_fn=lambda: None)
+            for i, state in enumerate([patrol.STATE_AMBIGUOUS, patrol.STATE_TRACKING]):
+                t = 100. + i
+                engine.on_localization(patrol.LocalizationSnapshot(
+                    11, route.map_version, "F1", state, bool(i), t), mono_s=t)
+                engine.step(t, int(t*1e9))
+                self.assertEqual(len(sent), i)
+            self.assertEqual((sent[0].floor_id, sent[0].submap_id), ("F1", "F2_main"))
+
+    def test_views_retry_and_z(self):
+        data = _make_five_point_route()
+        data['checkpoints'] = [dict(checkpoint_id='single', position_map=[1., 0., 0.],
+                                    observation_yaws_rad=[.5, 1.], dwell_s=0)]
+        route = patrol.load_patrol_route(data)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ledger = patrol.PatrolLedger(root/'ledger')
+            self.addCleanup(ledger.close)
+            sent = []
+            run = ledger.ensure_mission_run(route, 'slot')
+            engine = patrol.PatrolEngine(route=route, ledger=ledger, run_id=run, evidence_dir=root,
+                dispatch_fn=sent.append, pose_lookup_fn=lambda _: (1., 0., 0., sent[-1].yaw_rad),
+                settled_fn=lambda: True, frame_fn=lambda: patrol.CameraFrame(
+                    101000000000+len(sent), 32, 24, _dummy_rgb(5)))
+            self.assertFalse(engine._pose_within_checkpoint(route.checkpoints[0], (1., 0., 3., 0.)))
+            engine.on_localization(patrol.LocalizationSnapshot(11, route.map_version, 'F1',
+                patrol.STATE_TRACKING, True, 101.), mono_s=1.)
+            for i, status in enumerate([patrol.STATUS_TIMEOUT, patrol.STATUS_GOAL_REACHED,
+                                        patrol.STATUS_GOAL_REACHED]):
+                engine.step(1., 101000000000)
+                self.assertEqual(len(sent), i+1)
+                engine.on_execution_status(patrol.ExecutionEvent(sent[-1].request_id, 11,
+                    route.map_version, status), 1., 101000000000)
+                if i:
+                    engine.step(1., 101000000000)
+            self.assertEqual([g.yaw_rad for g in sent], [.5, .5, 1.])
+            self.assertTrue(engine.is_finished)
+            self.assertEqual(len(list((root/run).glob('*.png'))), 2)
+            self.assertTrue(ledger.list_evidence(run)[0]['verified'])
+
     def test_calendar_slot_and_restart_without_open_attempt(self) -> None:
         payload = _make_five_point_route()
         at = dt.datetime(2026, 12, 17, 14, tzinfo=dt.timezone.utc)
@@ -120,7 +175,7 @@ class PatrolEngineTest(unittest.TestCase):
                 pose_lookup_fn=lambda stamp_ns: tuple(current_pose),
                 settled_fn=lambda: settled,
                 frame_fn=lambda: latest_frame,
-                max_blockage_replans=3,
+                max_blockage_replans=3, max_disambig_attempts=3,
             )
 
             # 1) Cold-start STATE_AMBIGUOUS -> triggers bounded ACTION_DISAMBIGUATE_ODOM first.
@@ -532,8 +587,8 @@ class PatrolEngineTest(unittest.TestCase):
             Path(__file__).resolve().parents[1]
             / "src"
             / "relnav_bringup"
-            / "launch"
-            / "relnav_go2.launch.py"
+            / "relnav_bringup"
+            / "runtime.py"
         )
         source = launch_path.read_text(encoding="utf-8")
         # Extract _resolve_localization_binding without requiring launch_ros outside ROS env.

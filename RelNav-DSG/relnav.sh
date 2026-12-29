@@ -11,14 +11,27 @@ mkdir -p .runtime/ros
 touch .runtime/COLCON_IGNORE
 export ROS_LOG_DIR="$PWD/.runtime/ros"
 export PYTHONDONTWRITEBYTECODE=1
-action=${1:-vio}
+action=${1:-map}
 if (( $# )); then shift; fi
+if [[ $action == build-r5 ]]; then
+    exec tools/build_r5.sh "$@"
+fi
 if [[ $action == eval-vio ]]; then
     exec /usr/bin/python3 tools/eval_vio.py "$@"
 fi
 if [[ $action == rtf ]]; then
     exec /usr/bin/python3 tools/measure_rtf.py
 fi
+# Hardware must not require or implicitly build a Gazebo workspace.
+target=sim
+case "$action" in
+  hw-*) target=hw; action=${action#hw-} ;;
+esac
+for arg in "$@"; do
+    if [[ "$arg" == target:=* ]]; then target=${arg#target:=}; fi
+done
+if [[ $target != hw && $target != sim ]]; then echo "target:=sim | target:=hw" >&2; exit 2; fi
+if [[ $target == sim ]]; then
 # Prefer the shared simulator beside this checkout. Keep old nested checkouts usable.
 if [[ -z ${RELNAV_ENV_ROOT:-} ]]; then
     RELNAV_ENV_ROOT="$PWD/../environments"
@@ -32,14 +45,15 @@ if [[ ! -x "$RELNAV_ENV_ROOT/run.sh" ]]; then
 fi
 RELNAV_ENV_ROOT="$(realpath "$RELNAV_ENV_ROOT")"
 if [[ ! -f "$RELNAV_ENV_ROOT/install/setup.bash" ]] ||
-   { [[ $action == full || $action == patrol || $action == vio ]] &&
+   { [[ $action =~ ^(full|map|patrol|semantic|follow|vio)$ ]] &&
      [[ ! -f "$RELNAV_ENV_ROOT/install/indoor_site/share/indoor_site/worlds/indoor_site_fast.sdf" ]] &&
      [[ " $* " != *" start_simulation:=false "* ]]; }; then
     "$RELNAV_ENV_ROOT/run.sh" build
 fi
 source "$RELNAV_ENV_ROOT/install/setup.bash"
+fi
 prefix="$PWD/.runtime/vio"
-opencv=/usr/lib/x86_64-linux-gnu/cmake/opencv4
+opencv=/usr/lib/$(uname -m)-linux-gnu/cmake/opencv4
 case "$action" in
   build-vio|build)
     if [[ $action == build ]]; then
@@ -56,23 +70,12 @@ case "$action" in
                 set -- "-DFETCHCONTENT_SOURCE_DIR_${dep^^}=$PWD/.runtime/deps/$dep" "$@"
             fi
         done
-        colcon build --base-paths src --packages-up-to hydra_ros hydra_visualizer kimera_pgmo_rviz relnav_pgo dsg_reasoner_bridge topo_planner_exec \
+        colcon build --base-paths src --packages-up-to hydra_ros hydra_visualizer kimera_pgmo_rviz dbow2 \
             --symlink-install --parallel-workers 2 --cmake-args \
             -DOpenCV_DIR="$opencv" -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release \
             -DPython3_EXECUTABLE=/usr/bin/python3 "$@"
-        # Install the launch package separately, since its manifest requires TensorRT.
-        colcon build --base-paths src/relnav_bringup --symlink-install --cmake-args \
-            -DPython3_EXECUTABLE=/usr/bin/python3
-        ./relnav.sh build-vio
-        case "${RELNAV_SEGMENTATION:-trt}" in
-            trt) RELNAV_INCREMENTAL=1 exec ./relnav.sh setup-gpu ;;
-            cpu) ./relnav.sh build-cpu ;;
-            *) echo 'RELNAV_SEGMENTATION 只支持 cpu 或 trt' >&2; exit 1 ;;
-        esac
-        cmake -S src/third_party/llama.cpp -B build-llama -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release -DGGML_CUDA=OFF -DLLAMA_BUILD_TESTS=OFF \
-            -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_UI=OFF
-        cmake --build build-llama --target llama-server -j "${JOBS:-2}"
+        # Use the system CUDA and TensorRT across all components, including DINOv2.
+        ./relnav.sh build-r5 "$@"
         exit 0
     fi
     if ! git -C src/third_party/open_vins apply --reverse --check "$PWD/src/third_party/patches/open_vins.patch" 2>/dev/null; then
@@ -108,28 +111,38 @@ case "$action" in
     ;;
   test-vio)
     export LLAMA_SERVER_BIN=''
-    exec ./relnav.sh full "click_tools:=$PWD/tools" "$@"
+    exec ./relnav.sh full task_mode:=click "$@"
     ;;
   cancel)
     exec ros2 service call /relnav/cancel_click std_srvs/srv/Trigger '{}'
     ;;
   rviz-vio)
-    source install/local_setup.bash
+    if [[ -f install/local_setup.bash ]]; then source install/local_setup.bash; fi
     exec rviz2 -d "$PWD/tools/vio.rviz" --ros-args -p use_sim_time:=true "$@"
     ;;
   feedback)
-    source install/local_setup.bash
+    if [[ -f .runtime/r5/install/setup.bash ]]; then
+        source .runtime/r5/install/setup.bash
+    else
+        source install/local_setup.bash
+    fi
+    export FASTRTPS_DEFAULT_PROFILES_FILE="${FASTRTPS_DEFAULT_PROFILES_FILE:-$PWD/src/relnav_bringup/config/fastdds_image_transport.xml}"
     exec /usr/bin/python3 tools/nav_feedback.py
     ;;
   rviz)
     exec rviz2 -d "$PWD/tools/go2.rviz" --ros-args -p use_sim_time:=true "$@"
     ;;
   check-gpu)
-    source install/local_setup.bash
+    if [[ -f .runtime/r5/install/setup.bash ]]; then
+        source .runtime/r5/install/setup.bash
+    else
+        source install/local_setup.bash
+    fi
+    export FASTRTPS_DEFAULT_PROFILES_FILE="${FASTRTPS_DEFAULT_PROFILES_FILE:-$PWD/src/relnav_bringup/config/fastdds_image_transport.xml}"
     exec /usr/bin/python3 tools/check_nav_gpu.py
     ;;
-  full|patrol|prepare|setup-gpu|build-cpu|map-switch|map-rollback)
+  full|map|semantic|follow|patrol|prepare|setup-gpu|build-cpu|map-switch|map-rollback)
     source tools/full_nav.sh
     ;;
-  *) echo '用法: ./relnav.sh {build-vio|vio|build|build-cpu|setup-gpu|prepare|full|patrol|map-switch|map-rollback|check-gpu|feedback|rviz|test-vio|rviz-vio|cancel|rtf|eval-vio} [参数...]' >&2; exit 2 ;;
+  *) echo '用法: ./relnav.sh {build-vio|vio|build|build-cpu|setup-gpu|build-r5|prepare|full|map|semantic|follow|patrol|map-switch|map-rollback|check-gpu|feedback|rviz|test-vio|rviz-vio|cancel|rtf|eval-vio} [参数...]' >&2; exit 2 ;;
 esac

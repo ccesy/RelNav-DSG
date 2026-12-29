@@ -32,7 +32,20 @@ def gpu_processes():
 def main():
     rclpy.init()
     node = rclpy.create_node("relnav_gpu_check")
-    required = ("/semantic/label_image", "/ov_msckf/odom_base", "/hydra/backend/dsg")
+    # Probe only the producers that belong to the launched topology. Mapping
+    # normally runs without an LLM, and odom_only has no DSG publisher.
+    until = time.monotonic() + 12.
+    while time.monotonic() < until:
+        rclpy.spin_once(node, timeout_sec=.1)
+        if "cuda_elevation_map" in node.get_node_names():
+            break
+    names = set(node.get_node_names())
+    required = ["/perception/synced_rgb", "/perception/synced_depth",
+                "/relnav/odom_base", "/relnav/traversability_grid"]
+    if "hydra" in names:
+        required += ["/semantic/label_image", "/relnav/online/static_depth"]
+    if "trt_seg_node" in names:
+        required.append("/perception/dynamic_person_mask")
     counts = {}
     try:
         deadline = time.monotonic() + 90
@@ -54,6 +67,10 @@ def main():
         print(f"{key}  PID {pid}  {memory} MiB")
     for topic in required:
         print(topic, counts.get(topic, "no publisher"))
+    ok = all(counts.get(k) for k in required) and (
+        "trt_seg_node" not in names or "TensorRT" in usage)
+    if "reasoner_bridge_node" not in names:
+        return 0 if ok else 1
     try:
         direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         with direct.open("http://127.0.0.1:8080/health", timeout=4) as response:
@@ -61,7 +78,7 @@ def main():
     except (OSError, ValueError):
         healthy = False
     print("llama-server health", "OK" if healthy else "not ready")
-    return 0 if len(usage) == 2 and healthy and all(counts.get(k) for k in required) else 1
+    return 0 if ok and healthy else 1
 
 
 if __name__ == "__main__":

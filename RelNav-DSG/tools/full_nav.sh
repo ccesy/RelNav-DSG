@@ -2,13 +2,10 @@
 models="$PWD/.runtime/models"
 model="${RELNAV_GGUF:-$models/qwen2.5-3b-instruct-q4_k_m.gguf}"
 llama="$PWD/.runtime/llama-gpu/bin/llama-server"
-blas="$PWD/.runtime/cublas/nvidia/cublas/lib"
+if [[ ! -x "$llama" && -x .runtime/r5/llama/llama-server ]]; then llama="$PWD/.runtime/r5/llama/llama-server"; fi
 backend="${RELNAV_SEGMENTATION:-trt}"
 if [[ "$backend" == cpu ]]; then llama="$PWD/build-llama/bin/llama-server"; fi
 server="${LLAMA_SERVER_BIN-$llama}"
-gpu="$PWD/.runtime/gpu/usr"
-cuda="$gpu/local/cuda-12.2"
-trt="$gpu/lib/x86_64-linux-gnu"
 engine="$models/yolov8n-seg-fp16.engine"
 
 if [[ $action == build-cpu ]]; then
@@ -18,31 +15,22 @@ if [[ $action == build-cpu ]]; then
     exit 0
 fi
 
-if [[ "$backend" == trt || $action == setup-gpu ]]; then
-    export LD_LIBRARY_PATH="$trt:$cuda/lib64:$blas:${LD_LIBRARY_PATH:-}"
-fi
 if [[ $action == setup-gpu ]]; then
-    nvidia-smi -L
-    trtexec="$gpu/src/tensorrt/bin/trtexec"
-    if [[ ${RELNAV_INCREMENTAL:-0} != 1 || ! -x "$trtexec" || ! -x "$cuda/bin/nvcc" || ! -e "$trt/libnvinfer.so" ]]; then
-        /usr/bin/python3 tools/local_nav_deps.py gpu
+    # Build for the installed CUDA / TensorRT, including SM 120. Do not mix
+    # a private CUDA 12 runtime with the system CUDA used by the shared engine.
+    ./relnav.sh build-r5 "$@"
+    source .runtime/r5/install/setup.bash
+    export LD_LIBRARY_PATH="/usr/local/cuda/lib64:$LD_LIBRARY_PATH"
+    mkdir -p "$models"
+    onnx="$models/yolov8n-seg.onnx"
+    if [[ ! -s "$onnx" ]]; then onnx="$HOME/.cache/relnav-dsg/yolov8n-seg.onnx"; fi
+    if [[ ! -s "$onnx" ]]; then echo "缺少 YOLO ONNX 文件 $onnx" >&2; exit 1; fi
+    if command -v trtexec >/dev/null; then
+        trtexec --onnx="$onnx" --fp16 --inputIOFormats=fp16:chw --saveEngine="$engine.tmp"
+    else
+        ros2 run relnav_trackwam build_fp16_engine "$onnx" "$engine.tmp" --fp16-input
     fi
-    export CUDACXX="$cuda/bin/nvcc" PATH="$cuda/bin:$PATH"
-    export MAKEFLAGS="-j${JOBS:-3}" CMAKE_BUILD_PARALLEL_LEVEL="${JOBS:-3}"
-    colcon --log-base .runtime/trt-log build --build-base .runtime/trt-build \
-        --install-base .runtime/trt --base-paths src/trt_semseg_ros --symlink-install --cmake-args \
-        -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=89 \
-        -DOpenCV_DIR="$opencv" -DCUDAToolkit_ROOT="$cuda" \
-        -DTENSORRT_INCLUDE_DIR="$gpu/include/x86_64-linux-gnu" \
-        -DTENSORRT_LIBRARY="$trt/libnvinfer.so"
-    if [[ ${RELNAV_INCREMENTAL:-0} != 1 || ! -s "$engine" || "$models/yolov8n-seg.onnx" -nt "$engine" ]]; then
-        "$trtexec" --onnx="$models/yolov8n-seg.onnx" \
-            --fp16 --inputIOFormats=fp16:chw --saveEngine="$engine.tmp"
-        mv "$engine.tmp" "$engine"
-    fi
-    if [[ -z ${LLAMA_SERVER_BIN+x} ]]; then
-        bash tools/build_llama_gpu.sh
-    fi
+    mv "$engine.tmp" "$engine"
     exit 0
 fi
 
@@ -50,20 +38,23 @@ if [[ $action == prepare ]]; then
     if [[ -n "$server" && -z ${RELNAV_GGUF:-} ]]; then
         /usr/bin/python3 tools/local_nav_deps.py qwen
     fi
-    exec ./relnav.sh full "$@"
+    exec ./relnav.sh full task_mode:=reasoner "$@"
 fi
 
 if [[ -f install/local_setup.bash ]]; then
     source install/local_setup.bash
-elif [[ -f .runtime/patrol/install/setup.bash && -f .runtime/patrol/ros-install/local_setup.bash ]]; then
-    source .runtime/patrol/install/setup.bash
-    source .runtime/patrol/ros-install/local_setup.bash
-    # The workstation patrol overlay links against the existing local GTSAM build.
+elif [[ -f .runtime/patrol/install/local_setup.bash ]]; then
+    source .runtime/patrol/install/local_setup.bash
     export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$PWD/../benchmark/rtab/local/opt/ros/humble/lib/$(uname -m)-linux-gnu"
-else
-    echo '未找到已安装的 ROS 工作区，请先运行 ./relnav.sh build' >&2
+fi
+if [[ -f .runtime/r5/install/local_setup.bash ]]; then
+    source .runtime/r5/install/local_setup.bash
+fi
+if ! ros2 pkg prefix relnav_trackwam >/dev/null 2>&1; then
+    echo '缺少 v2.1 工作区，请先运行 ./relnav.sh build-r5 或完整构建。' >&2
     exit 1
 fi
+export LD_LIBRARY_PATH="/usr/local/cuda/lib64:$LD_LIBRARY_PATH"
 if [[ -x "$prefix/lib/ov_msckf/run_subscribe_msckf" ]]; then
     export AMENT_PREFIX_PATH="$prefix:$AMENT_PREFIX_PATH"
     export LD_LIBRARY_PATH="$prefix/lib:$LD_LIBRARY_PATH"
@@ -71,57 +62,47 @@ fi
 if [[ $action == map-switch || $action == map-rollback ]]; then
     exec /usr/bin/python3 tools/map_change.py "${action#map-}" "$@"
 fi
-is_patrol=0
-if [[ $action == patrol || " $* " == *" mode:=localization "* ]]; then
-    is_patrol=1
-    server=""
-    args=()
-    for arg in "$@"; do
-        if [[ $arg == --run-now ]]; then arg=run_immediately:=true; fi
-        args+=("$arg")
-    done
-    set -- "${args[@]}"
-fi
-if [[ $action == patrol && " $* " != *" mode:="* ]]; then
-    set -- "mode:=localization" "$@"
-fi
-case "$backend" in
-    cpu)
-        if (( ! is_patrol )); then
-            if [[ ! -f .runtime/cpu/local_setup.bash ]]; then
-                echo '请运行 ./relnav.sh build-cpu' >&2
-                exit 1
-            fi
-            source .runtime/cpu/local_setup.bash
-            set -- "onnx_path:=$models/yolov8n-seg.onnx" "$@"
-        fi
-        ;;
-    trt)
-        if [[ -f .runtime/trt/local_setup.bash ]]; then
-            source .runtime/trt/local_setup.bash
-        elif (( ! is_patrol )); then
-            echo 'GPU 分割尚未就绪，请运行 ./relnav.sh setup-gpu' >&2
-            exit 1
-        fi
-        if (( ! is_patrol )); then
-            if [[ ! -s "$engine" ]]; then
-                echo 'GPU 分割引擎尚未就绪，请运行 ./relnav.sh setup-gpu' >&2
-                exit 1
-            fi
-            set -- "yolo_engine_path:=$engine" "$@"
-        fi
-        ;;
-    *) echo 'RELNAV_SEGMENTATION 只支持 cpu 或 trt' >&2; exit 1 ;;
+# Shortcuts provide defaults only. Explicit launch arguments always win.
+mode=mapping
+task=''
+case "$action" in
+    patrol) mode=localization; task=patrol ;;
+    semantic) mode=localization; task=reasoner ;;
+    follow) mode=localization; task=follow ;;
 esac
-if [[ -n "$server" ]]; then
-    if [[ ! -x "$server" ]]; then echo "找不到 llama-server $server" >&2; exit 1; fi
-    if [[ ! -s "$model" && " $* " != *" --show-args "* && " $* " != *" llama_model_path:="* ]]; then
-        echo "缺少 $model，请运行 ./relnav.sh prepare 或指定 RELNAV_GGUF。" >&2
-        exit 1
+args=()
+for arg in "$@"; do
+    case "$arg" in
+        target:=*) continue ;;
+        mode:=*) mode="${arg#mode:=}" ;;
+        task_mode:=*) task="${arg#task_mode:=}" ;;
+        --run-now) args+=("run_immediately:=true") ;;
+        *) args+=("$arg") ;;
+    esac
+done
+if [[ "$backend" == cpu && $mode != odom_only ]]; then
+    source .runtime/cpu/local_setup.bash
+fi
+defaults=("mode:=$mode" "segmentation:=$backend")
+if [[ "$mode" != odom_only && " $* " != *" map_package_root:="* ]]; then
+    defaults+=("map_package_root:=${RELNAV_MAP_ROOT:-$HOME/.cache/relnav-dsg/maps}")
+fi
+if [[ -n "$task" ]]; then defaults+=("task_mode:=$task"); fi
+if [[ -s "$models/ORBvoc.yml.gz" ]]; then defaults+=("bow_vocabulary_path:=$models/ORBvoc.yml.gz"); fi
+if [[ -s "$engine" ]]; then defaults+=("yolo_engine_path:=$engine"); fi
+if [[ -s "$models/yolov8n-seg.onnx" ]]; then defaults+=("onnx_path:=$models/yolov8n-seg.onnx"); fi
+if [[ $target == sim && -d "$PWD/../benchmark/cuv/.venv/lib/python3.10/site-packages" ]]; then
+    defaults+=("cuvslam_site_packages:=$PWD/../benchmark/cuv/.venv/lib/python3.10/site-packages")
+fi
+if [[ "$task" == reasoner ]]; then
+    # An empty value selects an externally managed local llama-server.
+    if [[ -x "$server" ]]; then
+        defaults+=("llama_server_bin:=$server")
+    elif [[ -z ${LLAMA_SERVER_BIN+x} ]] && command -v llama-server >/dev/null; then
+        defaults+=("llama_server_bin:=$(command -v llama-server)")
     fi
-    set -- "llama_server_bin:=$server" "llama_model_path:=$model" "$@"
+    if [[ -s "$model" ]]; then defaults+=("llama_model_path:=$model"); fi
 fi
-if (( ! is_patrol )) || [[ -f install/local_setup.bash ]]; then
-    set -- "bow_vocabulary_path:=$models/ORBvoc.yml.gz" "$@"
-fi
-exec ros2 launch relnav_bringup relnav_go2.launch.py "segmentation:=$backend" "$@"
+launch_file=relnav_go2.launch.py
+if [[ $target == hw ]]; then launch_file=relnav_full.launch.py; fi
+exec ros2 launch relnav_bringup "$launch_file" "${defaults[@]}" "${args[@]}"

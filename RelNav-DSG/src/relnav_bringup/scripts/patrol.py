@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Offline 5-point autonomous patrol task manager with power-loss safe SQLite ledger."""
+"""Cross-floor autonomous patrol task manager with power-loss safe SQLite ledger."""
 
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import datetime as dt
 import hashlib
 import json
@@ -151,6 +151,8 @@ class CheckpointSpec:
     xy_tolerance_m: float = 0.30
     yaw_tolerance_rad: float = math.radians(15.0)
     observation_yaws_rad: tuple[float, ...] = ()
+    floor_id: str = ""
+    submap_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -165,6 +167,9 @@ class PatrolRoute:
     forbidden_zones: tuple[dict, ...] = ()
     raw_payload: dict = field(default_factory=dict)
 
+    def accepts_floor(self, floor: str) -> bool:
+        return floor == self.floor_id or (bool(floor) and any(cp.floor_id == floor for cp in self.checkpoints))
+
 
 @dataclass(frozen=True)
 class LocalizationSnapshot:
@@ -174,6 +179,7 @@ class LocalizationSnapshot:
     state: int
     valid: bool
     stamp_s: float
+    submap_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -207,11 +213,12 @@ class GoalCommand:
     z_m: float
     yaw_rad: float
     reason_summary: str
+    submap_id: str = ""
 
 
 def load_patrol_route(
     source: str | Path | dict,
-    expected_checkpoint_count: int | None = 5,
+    expected_checkpoint_count: int | None = None,
 ) -> PatrolRoute:
     if isinstance(source, dict):
         data = dict(source)
@@ -232,9 +239,16 @@ def load_patrol_route(
         pos = item["position_map"]
         if len(pos) != 3:
             raise ValueError("checkpoint position_map must be [x, y, z]")
+        name = str(item["checkpoint_id"])
+        if not name or Path(name).name != name or name in (".", ".."):
+            raise ValueError("Invalid checkpoint name")
+        if not all(math.isfinite(float(v)) for v in (*pos, item.get("yaw_rad",0.), *item.get("observation_yaws_rad",()))):
+            raise ValueError("Nonfinite checkpoint geometry")
         checkpoints.append(
             CheckpointSpec(
                 checkpoint_id=str(item["checkpoint_id"]),
+                floor_id=str(item.get("floor_id", data["floor_id"])),
+                submap_id=str(item.get("submap_id", item.get("floor_id", ""))),
                 x_m=float(pos[0]),
                 y_m=float(pos[1]),
                 z_m=float(pos[2]),
@@ -726,7 +740,7 @@ class PatrolLedger:
 
 
 class PatrolEngine:
-    """Pure state machine for 5-point offline patrol, disambiguation, replanning, and recovery."""
+    """Pure state machine for multi-floor offline patrol, disambiguation, replanning, and recovery."""
 
     def __init__(
         self,
@@ -740,7 +754,8 @@ class PatrolEngine:
         settled_fn: Callable[[], bool],
         frame_fn: Callable[[], CameraFrame | None],
         max_blockage_replans: int = 3,
-        max_disambig_attempts: int = 3,
+        max_disambig_attempts: int = 2,
+        multi_floor: bool = False,
         max_loc_age_s: float = 0.5,
         capture_timeout_s: float = 5.0,
     ) -> None:
@@ -754,7 +769,13 @@ class PatrolEngine:
         self._settled_fn = settled_fn
         self._frame_fn = frame_fn
         self._max_blockage_replans = max_blockage_replans
-        self._max_disambig_attempts = max_disambig_attempts
+        self._max_disambig_attempts = max(0, max_disambig_attempts)
+        self._multi_floor = multi_floor or any(
+            cp.floor_id and cp.floor_id != route.floor_id for cp in route.checkpoints)
+        self._locked_floor = ""
+        self._fault_retries = 0
+        self._view = 0
+        self._view_files = []
         self._max_loc_age_s = max_loc_age_s
         self._capture_timeout_s = capture_timeout_s
 
@@ -772,6 +793,29 @@ class PatrolEngine:
         self._visit_started_mono_s: dict[int, float] = {}
         self._visit_latency_s: dict[int, float] = {}
         self.current_visit_index = self._first_unfinished_visit()
+
+    def _observation(self, cp):
+        # The heading sequence is absolute in map. Use the normal controller
+        # and a distinct request ID for every turn, even at unchanged XY.
+        if not cp.observation_yaws_rad:
+            return cp
+        return replace(cp, yaw_rad=cp.observation_yaws_rad[self._view], require_photo=True)
+
+    def _complete_views(self, cp, meta):
+        if not cp.observation_yaws_rad:
+            return True
+        views = meta.get("observations", [])
+        if len(views) != len(cp.observation_yaws_rad):
+            return False
+        for yaw, view in zip(cp.observation_yaws_rad, views):
+            if Path(view["file"]).name != view["file"]:
+                return False
+            raw = (self.run_evidence_dir / view["file"]).read_bytes()
+            verify_png_bytes(raw)
+            if (hashlib.sha256(raw).hexdigest() != view["sha256"] or
+                    not self._pose_within_checkpoint(replace(cp, yaw_rad=yaw), view["pose"])):
+                return False
+        return True
 
     def _first_unfinished_visit(self) -> int:
         done = self.ledger.list_evidence(self.run_id)
@@ -808,7 +852,7 @@ class PatrolEngine:
         # 2) Verify already-committed DB evidence still has intact verified photos on disk.
         committed = self.ledger.list_evidence(self.run_id)
         for v_idx, row in committed.items():
-            if row["outcome"] != "ARRIVED_CAPTURED" or not self.route.checkpoints[v_idx].require_photo:
+            if row["outcome"] != "ARRIVED_CAPTURED" or not (self.route.checkpoints[v_idx].require_photo or self.route.checkpoints[v_idx].observation_yaws_rad):
                 continue
             photo_path = Path(str(row["photo_path"]))
             intact = False
@@ -817,6 +861,9 @@ class PatrolEngine:
                     raw = photo_path.read_bytes()
                     verify_png_bytes(raw)
                     intact = hashlib.sha256(raw).hexdigest() == str(row["photo_sha256"])
+                    cp = self.route.checkpoints[v_idx]
+                    if intact and cp.observation_yaws_rad:
+                        intact = self._complete_views(cp, json.loads(photo_path.with_suffix(".meta.json").read_text()))
                 except Exception:
                     intact = False
             if not intact:
@@ -875,7 +922,7 @@ class PatrolEngine:
                     or meta_path.name != f"v{v_idx:02d}_{cp.checkpoint_id}_req{req_id}.meta.json"
                     or str(meta.get("checkpoint_id")) != cp.checkpoint_id
                     or str(meta.get("map_version")) != self.route.map_version
-                    or str(meta.get("floor_id")) != self.route.floor_id
+                    or str(meta.get("floor_id")) != (cp.floor_id or self.route.floor_id)
                 ):
                     continue
                 png_path = meta_path.with_name(meta_path.name[: -len(".meta.json")] + ".png")
@@ -890,6 +937,10 @@ class PatrolEngine:
                 py = float(meta["pose_y_m"])
                 pz = float(meta["pose_z_m"])
                 pyaw = float(meta["pose_yaw_rad"])
+                if not self._complete_views(cp, meta):
+                    continue
+                if cp.observation_yaws_rad:
+                    cp = replace(cp, yaw_rad=cp.observation_yaws_rad[-1])
                 if not self._pose_within_checkpoint(cp, (px, py, pz, pyaw)):
                     continue
                 self.ledger.finish_nav_attempt(
@@ -901,7 +952,7 @@ class PatrolEngine:
                     checkpoint_id=cp.checkpoint_id,
                     request_id=req_id,
                     map_version=self.route.map_version,
-                    floor_id=self.route.floor_id,
+                    floor_id=cp.floor_id or self.route.floor_id,
                     outcome="ARRIVED_CAPTURED",
                     capture_stamp_ns=int(meta["capture_stamp_ns"]),
                     pose=(px, py, pz, pyaw),
@@ -953,6 +1004,15 @@ class PatrolEngine:
             self.run_id, "RELEASE_TAKEOVER", reason, mono_s, self.current_visit_index
         )
 
+    def retry(self, reason: str, mono_s: float) -> None:
+        if self.is_finished or self._taken_over:
+            raise ValueError("No current autonomous visit to retry")
+        self._issue_stop_if_active(reason, mono_s)
+        self._fault_retries = self._blockage_replans_for_visit = 0
+        self._view = 0
+        self._view_files.clear()
+        self.ledger.record_operator_event(self.run_id, "RETRY", reason, mono_s, self.current_visit_index)
+
     def approve_skip(self, visit_index: int, reason: str, mono_s: float) -> None:
         if visit_index != self.current_visit_index or self.is_finished:
             raise ValueError("Can only skip the current active visit_index")
@@ -968,7 +1028,7 @@ class PatrolEngine:
             checkpoint_id=cp.checkpoint_id,
             request_id=req_id,
             map_version=self.route.map_version,
-            floor_id=self.route.floor_id,
+            floor_id=cp.floor_id or self.route.floor_id,
             outcome="SKIPPED_APPROVED",
             capture_stamp_ns=None,
             pose=None,
@@ -993,7 +1053,7 @@ class PatrolEngine:
                     request_id=stop_req,
                     session_id=self._loc.session_id,
                     map_version=self.route.map_version,
-                    floor_id=self.route.floor_id,
+                    floor_id=self._loc.floor_id,
                     action_type=ACTION_STOP,
                     visit_index=self.current_visit_index,
                     checkpoint_id=self._active_cmd.checkpoint_id,
@@ -1023,6 +1083,12 @@ class PatrolEngine:
             self._active_cmd = None
             self._arrival_mono_s = None
             self._arrival_ros_ns = None
+            self._disambig_attempts = 0
+            self._locked_floor = ""
+            self._view = 0
+            self._view_files.clear()
+        if loc.valid and loc.state == STATE_TRACKING and loc.map_version == self.route.map_version:
+            self._locked_floor = loc.floor_id
             self._disambig_attempts = 0
         self._loc = loc
         self._loc_mono_s = mono_s
@@ -1076,7 +1142,7 @@ class PatrolEngine:
                 checkpoint_id=cp.checkpoint_id,
                 request_id=failed_req,
                 map_version=self.route.map_version,
-                floor_id=self.route.floor_id,
+                floor_id=cp.floor_id or self.route.floor_id,
                 outcome="FAILED_BLOCKED",
                 capture_stamp_ns=None,
                 pose=None,
@@ -1106,6 +1172,11 @@ class PatrolEngine:
             self.ledger.finish_nav_attempt(
                 event.request_id, f"FAULT_{event.status}", event.detail, mono_s
             )
+            self._active_cmd = None
+            self._arrival_mono_s = self._arrival_ros_ns = None
+            if self._fault_retries < 1:
+                self._fault_retries += 1
+                return
             cp = self.route.checkpoints[self.current_visit_index]
             self.ledger.commit_checkpoint_evidence(
                 run_id=self.run_id,
@@ -1113,7 +1184,7 @@ class PatrolEngine:
                 checkpoint_id=cp.checkpoint_id,
                 request_id=event.request_id,
                 map_version=self.route.map_version,
-                floor_id=self.route.floor_id,
+                floor_id=cp.floor_id or self.route.floor_id,
                 outcome="FAILED_EXECUTION",
                 capture_stamp_ns=None,
                 pose=None,
@@ -1132,7 +1203,7 @@ class PatrolEngine:
             or (mono_s - self._loc_mono_s) > self._max_loc_age_s
             or self._loc.session_id == 0
             or self._loc.map_version != self.route.map_version
-            or self._loc.floor_id != self.route.floor_id
+            or not self.route.accepts_floor(self._loc.floor_id)
         ):
             return False
         if ros_now_ns > 0 and self._loc.stamp_s > 0.0:
@@ -1144,12 +1215,14 @@ class PatrolEngine:
     def _pose_within_checkpoint(
         cp: CheckpointSpec, pose: tuple[float, float, float, float]
     ) -> bool:
-        px, py, _, pyaw = pose
+        px, py, pz, pyaw = pose
         xy_err = math.hypot(px - cp.x_m, py - cp.y_m)
         yaw_err = abs(_wrap_angle(pyaw - cp.yaw_rad))
-        return xy_err <= cp.xy_tolerance_m and yaw_err <= cp.yaw_tolerance_rad
+        return abs(pz - cp.z_m) <= .35 and xy_err <= cp.xy_tolerance_m and yaw_err <= cp.yaw_tolerance_rad
 
     def _advance_visit(self, mono_s: float) -> None:
+        self._fault_retries = self._view = 0
+        self._view_files.clear()
         if self.current_visit_index in self._visit_started_mono_s:
             self._visit_latency_s[self.current_visit_index] = (
                 mono_s - self._visit_started_mono_s[self.current_visit_index]
@@ -1178,7 +1251,8 @@ class PatrolEngine:
         # Handle post-arrival dwell + fresh evidence photo capture
         if self._active_cmd is not None and self._arrival_mono_s is not None:
             cp = self.route.checkpoints[self.current_visit_index]
-            if not self._loc.valid:
+            if (not self._loc.valid or self._loc.floor_id != (cp.floor_id or self.route.floor_id)
+                    or (cp.submap_id and self._loc.submap_id and self._loc.submap_id != cp.submap_id)):
                 self.ledger.finish_nav_attempt(
                     self._active_cmd.request_id,
                     "ARRIVAL_LOC_LOST",
@@ -1191,7 +1265,7 @@ class PatrolEngine:
                 return
             if (mono_s - self._arrival_mono_s) < cp.dwell_s or not self._settled_fn():
                 return
-            self._capture_and_commit(cp, mono_s, ros_now_ns)
+            self._capture_and_commit(self._observation(cp), mono_s, ros_now_ns)
             return
 
         if self._active_cmd is not None:
@@ -1201,6 +1275,7 @@ class PatrolEngine:
         if (
             not self._loc.valid
             and self._loc.state == STATE_AMBIGUOUS
+            and (not self._multi_floor or self._locked_floor == self._loc.floor_id)
             and self._disambig_attempts < self._max_disambig_attempts
             and self._settled_fn()
         ):
@@ -1224,7 +1299,7 @@ class PatrolEngine:
                 request_id=req_id,
                 session_id=self._loc.session_id,
                 map_version=self.route.map_version,
-                floor_id=self.route.floor_id,
+                floor_id=self._loc.floor_id,
                 action_type=ACTION_DISAMBIGUATE_ODOM,
                 visit_index=self.current_visit_index,
                 checkpoint_id=cp.checkpoint_id,
@@ -1243,6 +1318,7 @@ class PatrolEngine:
 
         # Dispatch ACTION_GOTO_PLACE for current checkpoint (ledger recorded BEFORE publish!)
         cp = self.route.checkpoints[self.current_visit_index]
+        cp = self._observation(cp)
         self._visit_started_mono_s.setdefault(self.current_visit_index, mono_s)
         req_id = self.ledger.allocate_request_id()
         attempt_no = (
@@ -1263,7 +1339,7 @@ class PatrolEngine:
             request_id=req_id,
             session_id=self._loc.session_id,
             map_version=self.route.map_version,
-            floor_id=self.route.floor_id,
+            floor_id=self._loc.floor_id,
             action_type=ACTION_GOTO_PLACE,
             visit_index=self.current_visit_index,
             checkpoint_id=cp.checkpoint_id,
@@ -1271,6 +1347,9 @@ class PatrolEngine:
             y_m=cp.y_m,
             z_m=cp.z_m,
             yaw_rad=cp.yaw_rad,
+            # Bind the request to the current floor and the destination to a submap.
+            # Only a supported route from PCT can grant stair traversal.
+            submap_id=cp.submap_id or cp.floor_id or self.route.floor_id,
             reason_summary=f"patrol_visit_{self.current_visit_index}_{cp.checkpoint_id}",
         )
         self._active_cmd = cmd
@@ -1296,7 +1375,7 @@ class PatrolEngine:
                 checkpoint_id=cp.checkpoint_id,
                 request_id=req_id,
                 map_version=self.route.map_version,
-                floor_id=self.route.floor_id,
+                floor_id=cp.floor_id or self.route.floor_id,
                 outcome="ARRIVED_CAPTURED",
                 capture_stamp_ns=ros_now_ns,
                 pose=pose,
@@ -1346,6 +1425,8 @@ class PatrolEngine:
             disk_bytes = partial_png.read_bytes()
             verify_png_bytes(disk_bytes)
             digest = hashlib.sha256(disk_bytes).hexdigest()
+            views = self._view_files + [dict(file=final_png.name, sha256=digest, pose=pose,
+                yaw_rad=cp.yaw_rad, request_id=req_id, capture_stamp_ns=frame.stamp_ns)]
             meta_payload = json.dumps(
                 {
                     "run_id": self.run_id,
@@ -1354,13 +1435,15 @@ class PatrolEngine:
                     "request_id": req_id,
                     "session_id": self._active_cmd.session_id,
                     "map_version": self.route.map_version,
-                    "floor_id": self.route.floor_id,
+                    "floor_id": cp.floor_id or self.route.floor_id,
+                    "submap_id": cp.submap_id,
                     "capture_stamp_ns": frame.stamp_ns,
                     "pose_x_m": pose[0],
                     "pose_y_m": pose[1],
                     "pose_z_m": pose[2],
                     "pose_yaw_rad": pose[3],
                     "photo_sha256": digest,
+                    "observations": views,
                 },
                 indent=2,
             ).encode("utf-8")
@@ -1375,13 +1458,20 @@ class PatrolEngine:
             return
 
         self.ledger.finish_nav_attempt(req_id, "GOAL_REACHED", "", mono_s)
+        if self._view + 1 < len(cp.observation_yaws_rad):
+            # Intermediate sidecars must never complete a visit during restart.
+            self._view += 1
+            self._view_files = views
+            self._active_cmd = None
+            self._arrival_mono_s = self._arrival_ros_ns = None
+            return
         self.ledger.commit_checkpoint_evidence(
             run_id=self.run_id,
             visit_index=self.current_visit_index,
             checkpoint_id=cp.checkpoint_id,
             request_id=req_id,
             map_version=self.route.map_version,
-            floor_id=self.route.floor_id,
+            floor_id=cp.floor_id or self.route.floor_id,
             outcome="ARRIVED_CAPTURED",
             capture_stamp_ns=frame.stamp_ns,
             pose=pose,
@@ -1408,7 +1498,7 @@ class PatrolEngine:
             checkpoint_id=cp.checkpoint_id,
             request_id=request_id,
             map_version=self.route.map_version,
-            floor_id=self.route.floor_id,
+            floor_id=cp.floor_id or self.route.floor_id,
             outcome=outcome,
             capture_stamp_ns=None,
             pose=None,
@@ -1571,7 +1661,8 @@ def run_ros_node(args: Sequence[str] | None = None, run_now: bool = False) -> No
     from nav_msgs.msg import Odometry
     from relnav_msgs.msg import ExecutionStatus, LocalizationStatus, SemanticGoalConstraint
     from sensor_msgs.msg import Image
-    from std_srvs.srv import SetBool
+    from std_srvs.srv import SetBool, Trigger
+    from relnav_msgs.srv import PatrolOperation
     import tf2_ros
 
     rclpy.init(args=args)
@@ -1579,9 +1670,21 @@ def run_ros_node(args: Sequence[str] | None = None, run_now: bool = False) -> No
     class PatrolRosNode(Node):
         def __init__(self) -> None:
             super().__init__("relnav_patrol_node")
+            self._engine = None
+            self._stop_result = None
+            self._max_disambig = int(self.declare_parameter("max_disambig_attempts", 2).value)
+            self._multi_floor = bool(self.declare_parameter("multi_floor", False).value)
+            # Default callback group serializes operator requests with the ledger and timer.
+            for op in ("pause", "resume", "takeover", "release_takeover", "retry", "status"):
+                self.create_service(Trigger, "~/" + op, self._operation(op))
+            self.create_service(PatrolOperation, "~/approve_skip", self._operation("approve_skip"))
             route_path = self.declare_parameter("route_path", "").value
             if not route_path:
-                raise RuntimeError("Parameter 'route_path' is required for relnav_patrol_node")
+                if self.declare_parameter("run_immediately", run_now).value:
+                    raise RuntimeError("run_immediately requires a patrol route")
+                self._ledger = None
+                self.get_logger().warn("No patrol_route_path supplied. Idle until relaunched with a route.")
+                return
             db_path = self.declare_parameter(
                 "ledger_db_path", ".runtime/patrol/ledger/patrol.sqlite3"
             ).value
@@ -1590,11 +1693,11 @@ def run_ros_node(args: Sequence[str] | None = None, run_now: bool = False) -> No
             ).value
             self._slot = self.declare_parameter("scheduled_slot", "").value
             self._immediate = self.declare_parameter("run_immediately", run_now).value
-            expected_count = int(self.declare_parameter("expected_checkpoint_count", 5).value)
+            expected_count = int(self.declare_parameter("expected_checkpoint_count", 0).value)
             image_topic = self.declare_parameter(
                 "image_topic", "/go2/camera/color/image_raw"
             ).value
-            odom_topic = self.declare_parameter("odom_topic", "/ov_msckf/odom_base").value
+            odom_topic = self.declare_parameter("odom_topic", "/relnav/odom_base").value
             self._map_frame = self.declare_parameter("map_frame_id", "map").value
             self._base_frame = self.declare_parameter("base_frame_id", "base_link").value
 
@@ -1660,6 +1763,27 @@ def run_ros_node(args: Sequence[str] | None = None, run_now: bool = False) -> No
                 callback_group=MutuallyExclusiveCallbackGroup(),
             )
 
+        def _operation(self, op):
+            def handle(request, response):
+                engine = self._engine
+                if engine is None or engine.is_finished or self._stop_result is not None:
+                    response.message = "No active patrol or map change pending"
+                    return response
+                try:
+                    if op == "approve_skip":
+                        if request.run_id != engine.run_id or not request.reason.strip():
+                            raise ValueError("Current run_id and review reason required")
+                        engine.approve_skip(request.visit_index, request.reason, time.monotonic())
+                    elif op != "status":
+                        getattr(engine, op)("ROS " + op, time.monotonic())
+                    response.message = json.dumps(dict(run_id=engine.run_id, visit_index=engine.current_visit_index,
+                        paused=engine._paused, taken_over=engine._taken_over))
+                    response.success = True
+                except (ValueError, sqlite3.Error) as exc:
+                    response.message = str(exc)
+                return response
+            return handle
+
         async def _stop_for_map_change(self, request, response):
             if not self._session_id or self._stop_request is not None:
                 response.message = "No bound session or stop already in progress"
@@ -1700,6 +1824,8 @@ def run_ros_node(args: Sequence[str] | None = None, run_now: bool = False) -> No
                 settled_fn=self._is_settled,
                 frame_fn=lambda: self._latest_frame,
                 max_blockage_replans=self._max_replans,
+                max_disambig_attempts=self._max_disambig,
+                multi_floor=self._multi_floor,
             )
             self.get_logger().info(
                 f"Patrol run '{run_id}' bound to map_version='{route.map_version}' floor='{route.floor_id}'"
@@ -1717,6 +1843,7 @@ def run_ros_node(args: Sequence[str] | None = None, run_now: bool = False) -> No
             msg.session_id = cmd.session_id
             msg.map_version = cmd.map_version
             msg.floor_id = cmd.floor_id
+            msg.submap_id = cmd.submap_id
             msg.goal_pose_map.position.x = cmd.x_m
             msg.goal_pose_map.position.y = cmd.y_m
             msg.goal_pose_map.position.z = cmd.z_m
@@ -1780,7 +1907,7 @@ def run_ros_node(args: Sequence[str] | None = None, run_now: bool = False) -> No
             )
 
         def _on_loc(self, msg: LocalizationStatus) -> None:
-            if msg.map_version == self._route.map_version and msg.floor_id == self._route.floor_id:
+            if msg.map_version == self._route.map_version and self._route.accepts_floor(msg.floor_id):
                 self._session_id = max(self._session_id, msg.session_id)
             if self._engine is None:
                 return
@@ -1793,6 +1920,7 @@ def run_ros_node(args: Sequence[str] | None = None, run_now: bool = False) -> No
                     state=int(msg.state),
                     valid=bool(msg.valid),
                     stamp_s=stamp_s,
+                    submap_id=str(msg.submap_id),
                 ),
                 mono_s=time.monotonic(),
             )
@@ -1856,10 +1984,11 @@ def run_ros_node(args: Sequence[str] | None = None, run_now: bool = False) -> No
     node = PatrolRosNode()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
         pass
     finally:
-        node._ledger.close()
+        if node._ledger is not None:
+            node._ledger.close()
         node.destroy_node()
         rclpy.try_shutdown()
 
