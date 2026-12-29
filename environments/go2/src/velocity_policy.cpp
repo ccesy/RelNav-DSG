@@ -19,8 +19,9 @@
 
 namespace indoor_go2 {
 
-// The policy's joint order, scales and PD law follow the pinned rl_sar
-// go2/robot_lab deployment contract. Physics remains fully articulated.
+// Both pinned rl_sar exports use 12 PD targets. HIMLoco consumes six
+// newest-first frames; the legacy robot_lab model uses one frame. Select
+// the contract once at startup, with no gait switching while traversing.
 class VelocityPolicy : public ignition::gazebo::System,
                        public ignition::gazebo::ISystemConfigure,
                        public ignition::gazebo::ISystemPreUpdate {
@@ -51,6 +52,17 @@ class VelocityPolicy : public ignition::gazebo::System,
     timeout_s_ = sdf->Get<double>("command_timeout_s");
     policy_ = cv::dnn::readNetFromONNX(sdf->Get<std::string>("policy_path"));
     cv::setNumThreads(1);
+    int dimension = 0;
+    for (const auto& name : policy_.getLayerNames()) {
+      const auto layer = policy_.getLayer(policy_.getLayerId(name));
+      if (layer->type == "InnerProduct" && !layer->blobs.empty()) {
+        dimension = layer->blobs.front().cols;
+        break;
+      }
+    }
+    if (dimension != 45 && dimension != 270)
+      throw std::runtime_error("Expected rl_sar Go2 robot_lab or HIMLoco ONNX");
+    him_ = dimension == 270;
     node_.Subscribe("/go2/cmd_vel", &VelocityPolicy::OnCommand, this);
   }
 
@@ -79,6 +91,7 @@ class VelocityPolicy : public ignition::gazebo::System,
     if (standing) {
       target_.fill(0.0);
       action_.fill(0.0f);
+      history_.fill(0.0f);
       next_policy_time_s_ = now;
     } else if (now >= next_policy_time_s_) {
       const auto rotation = base_.WorldPose(ecm).value().Rot();
@@ -86,17 +99,26 @@ class VelocityPolicy : public ignition::gazebo::System,
       const auto gravity = rotation.RotateVectorReverse(ignition::math::Vector3d(0, 0, -1));
       std::array<float, 45> observation{};
       for (size_t i = 0; i < 3; ++i) {
-        observation[i] = 0.25f * omega[i];
-        observation[3 + i] = gravity[i];
-        observation[6 + i] = command[i];
+        observation[(him_ ? 3 : 0) + i] = 0.25f * omega[i];
+        observation[(him_ ? 6 : 3) + i] = gravity[i];
+        observation[(him_ ? 0 : 6) + i] = command[i] * (him_ ? kCommandScale[i] : 1.f);
       }
       for (size_t i = 0; i < joints_.size(); ++i) {
-        observation[9 + i] = position[i] + kStandingOffsets[i % 3] - kDefaultAngles[i % 3];
-        observation[21 + i] = 0.05f * velocity[i];
+        // Policy FL/FR/RL/RR is distinct from simulator FR/FL/RR/RL.
+        const size_t joint = him_ ? kHimToSim[i] : i;
+        const double neutral = him_ ? kHimNeutral[i] : kDefaultAngles[i % 3];
+        observation[9 + i] = position[joint] + kStandingOffsets[i % 3] - neutral;
+        observation[21 + i] = 0.05f * velocity[joint];
         observation[33 + i] = action_[i];
       }
       for (auto& value : observation) value = std::clamp(value, -100.0f, 100.0f);
-      policy_.setInput(cv::Mat(1, 45, CV_32F, observation.data()));
+      if (him_) {
+        std::copy_backward(history_.begin(), history_.end() - observation.size(), history_.end());
+        std::copy(observation.begin(), observation.end(), history_.begin());
+        policy_.setInput(cv::Mat(1, 270, CV_32F, history_.data()));
+      } else {
+        policy_.setInput(cv::Mat(1, 45, CV_32F, observation.data()));
+      }
       const cv::Mat output = policy_.forward();
       if (output.total() != 12 || !cv::checkRange(output)) {
         throw std::runtime_error("Invalid Go2 policy action");
@@ -104,16 +126,21 @@ class VelocityPolicy : public ignition::gazebo::System,
       for (size_t i = 0; i < joints_.size(); ++i) {
         action_[i] = std::clamp(output.ptr<float>()[i], -100.0f, 100.0f);
         const float scale = i % 3 == 0 ? 0.125f : 0.25f;
-        target_[i] = kDefaultAngles[i % 3] + scale * action_[i] - kStandingOffsets[i % 3];
+        const size_t joint = him_ ? kHimToSim[i] : i;
+        const double neutral = him_ ? kHimNeutral[i] : kDefaultAngles[i % 3];
+        target_[joint] = neutral + scale * action_[i] - kStandingOffsets[i % 3];
       }
       next_policy_time_s_ += 0.02;
     }
     for (size_t i = 0; i < joints_.size(); ++i) {
       // Derivative acts on measured velocity, not target error: policy steps
       // must not produce derivative kicks in a position-controller plugin.
-      const double kp = standing ? 180.0 : 20.0;
-      const double kd = standing ? 5.0 : 0.5;
-      const double torque = std::clamp(kp * (target_[i] - position[i]) - kd * velocity[i], -23.5, 23.5);
+      const double kp = standing ? 180.0 : (him_ ? 40.0 : 20.0);
+      const double kd = standing ? 5.0 : (him_ ? 1.0 : 0.5);
+      // Match the effort limits in the vendored Unitree URDF. Each leg
+      // is ordered hip, thigh, calf after the policy-to-simulator remap.
+      const double limit = (i % 3 == 2) ? 45.43 : 23.7;
+      const double torque = std::clamp(kp * (target_[i] - position[i]) - kd * velocity[i], -limit, limit);
       ecm.Component<ignition::gazebo::components::JointForceCmd>(joints_[i])->Data()[0] = torque;
     }
   }
@@ -126,6 +153,12 @@ class VelocityPolicy : public ignition::gazebo::System,
     command_time_s_ = simulation_time_s_;
   }
 
+  static constexpr std::array<size_t, 12> kHimToSim{3,4,5, 0,1,2, 9,10,11, 6,7,8};
+  static constexpr std::array<double, 12> kHimNeutral{
+      0.1,0.8,-1.5, -0.1,0.8,-1.5, 0.1,1.0,-1.5, -0.1,1.0,-1.5};
+  static constexpr std::array<float, 3> kCommandScale{2.f,2.f,0.25f};
+  bool him_{false};
+  std::array<float,270> history_{};
   static constexpr std::array<double, 3> kDefaultAngles{0.0, 0.8, -1.5};
   static constexpr std::array<double, 3> kStandingOffsets{0.0, 0.8, -1.6};
   std::array<ignition::gazebo::Entity, 12> joints_{};

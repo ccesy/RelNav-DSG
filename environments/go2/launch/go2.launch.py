@@ -18,6 +18,8 @@ def spawn_go2(context):
     def value(key):
         return LaunchConfiguration(key).perform(context)
     mappings = {key: value(key) for key in ('camera_width','camera_height','camera_rate','imu_rate')}
+    if value('velocity_policy'):
+        mappings['velocity_policy'] = str(Path(value('velocity_policy')).expanduser().resolve(strict=True))
     mappings['locomotion'] = value('locomotion')
     mappings['joint_damping'] = '0.0' if value('locomotion').lower() == 'true' else '0.15'
     description = xacro.process_file(str(share/'urdf/go2.urdf.xacro'), mappings=mappings).toxml()
@@ -66,7 +68,7 @@ def spawn_go2(context):
 def generate_launch_description():
     defaults = {'world':'indoor_site','x':'0','y':'0','z':'0.05','yaw':'0',
                 'standing_height':'0.3188','use_sim_time':'true','bridge_clock':'false',
-                'camera_width':'640','camera_height':'480','camera_rate':'30','imu_rate':'100',
+                'camera_width':'848','camera_height':'480','camera_rate':'30','imu_rate':'500','velocity_policy':'',
                 'locomotion':'false','ground_truth_topics':'false'}
     return LaunchDescription([
         *[DeclareLaunchArgument(k,default_value=v) for k,v in defaults.items()],

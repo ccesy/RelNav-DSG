@@ -2,13 +2,14 @@
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="unitree_go2">
   <xacro:arg name="camera_macro" default="$(find indoor_go2)/urdf/d435i.xacro" />
   <xacro:arg name="mesh_root" default="file://$(find indoor_go2)/meshes" />
-  <xacro:arg name="camera_width" default="640" />
+  <xacro:arg name="camera_width" default="848" />
   <xacro:arg name="camera_height" default="480" />
   <xacro:arg name="camera_rate" default="30" />
-  <xacro:arg name="imu_rate" default="100" />
+  <xacro:arg name="imu_rate" default="500" />
   <xacro:arg name="standing_p_gain" default="180" />
   <xacro:arg name="standing_d_gain" default="5" />
   <xacro:arg name="locomotion" default="false" />
+  <xacro:arg name="velocity_policy" default="$(find indoor_go2)/assets/go2_velocity.onnx" />
   <xacro:arg name="joint_damping" default="0.15" />
   <link name="base_link">
     <inertial>
@@ -941,7 +942,7 @@
   <xacro:if value="$(arg locomotion)">
     <gazebo>
       <plugin filename="$(find indoor_go2)/../../lib/libgo2_locomotion.so" name="indoor_go2::VelocityPolicy">
-        <policy_path>$(find indoor_go2)/assets/go2_velocity.onnx</policy_path>
+        <policy_path>$(arg velocity_policy)</policy_path>
         <command_timeout_s>0.5</command_timeout_s>
       </plugin>
     </gazebo>
@@ -988,5 +989,5 @@
     </plugin>
   </gazebo>
   <xacro:include filename="$(arg camera_macro)" />
-  <xacro:d435i parent="base_link" xyz="0.327 0 0.055" width="$(arg camera_width)" height="$(arg camera_height)" rate="$(arg camera_rate)" imu_rate="$(arg imu_rate)" />
+  <xacro:d435i parent="base_link" xyz="0.327 0 0.055" rpy="0 0.261799387799 0" width="$(arg camera_width)" height="$(arg camera_height)" rate="$(arg camera_rate)" imu_rate="$(arg imu_rate)" />
 </robot>

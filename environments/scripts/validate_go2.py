@@ -112,12 +112,38 @@ def validate(root, urdf_path=None):
             assert mass > 0, name
             positive_inertia(inertial.find('inertia'))
 
+    # Compare every original rigid shape, local offset and joint attachment.
+    # This prevents a false stair pass by shrinking feet, shins or the torso.
+    source = ET.parse(root / 'assets/go2_upstream.urdf').getroot()
+    collision_count = 0
+    for original in source.findall('link'):
+        name = original.get('name')
+        current = links['base_link' if name == 'base' else name]
+        old, new = original.findall('collision'), current.findall('collision')
+        assert len(old) == len(new), name
+        for a, b in zip(old, new):
+            assert a.find('origin').attrib == b.find('origin').attrib, name
+            assert a.find('geometry')[0].tag == b.find('geometry')[0].tag, name
+            assert a.find('geometry')[0].attrib == b.find('geometry')[0].attrib, name
+            collision_count += 1
+    for original in source.findall('joint'):
+        name = original.get('name')
+        old, new = original.find('origin'), joints[name].find('origin')
+        if old is not None:
+            assert old.get('xyz') == new.get('xyz'), name
+            if name not in active:
+                assert old.get('rpy') == new.get('rpy'), name
+        if name in active:
+            effort = float(active[name].find('limit').get('effort'))
+            assert effort == (45.43 if 'calf' in name else 23.7), name
     mount = joints['camera_joint']
     assert mount.find('parent').get('link') == 'base_link'
     xyz = pose(mount.find('origin').get('xyz'))
     assert .28 <= xyz[0] <= .42 and abs(xyz[1]) < .02 and 0 <= xyz[2] <= .12, \
         f'D435i should sit at front head/eyes: {xyz}'
-    assert all(abs(v) < 1e-8 for v in pose(mount.find('origin').get('rpy', '0 0 0')))
+    # Optical joints stay in RDF. The entire housing now looks down 15°.
+    rpy = pose(mount.find('origin').get('rpy', '0 0 0'))
+    assert math.dist(rpy, (0, math.radians(15), 0)) < 1e-8
     for frame in ('camera_color_optical_frame', 'camera_infra1_optical_frame',
                   'camera_infra2_optical_frame'):
         rpy = pose(joints[frame + '_joint'].find('origin').get('rpy'))
@@ -183,6 +209,11 @@ def validate(root, urdf_path=None):
         assert topic['direction'] == 'ROS_TO_GZ' and topic['ros_type_name'] == 'std_msgs/msg/Float64'
     rgbd = next(s for s in sensors if s.get('type') == 'rgbd_camera')
     imu = next(s for s in sensors if s.get('type') == 'imu')
+    for sensor in stereo + [rgbd]:
+        assert sensor.findtext('camera/image/width') == '848'
+        assert sensor.findtext('camera/image/height') == '480'
+        assert float(sensor.findtext('update_rate')) == 30
+    assert float(imu.findtext('update_rate')) == 500
     expected = {'/odom':'/go2/odom','/tf':'/go2/tf','/joint_states':'/go2/joint_states',
                 '/go2/camera/color/image_raw':rgbd.findtext('topic')+'/image',
                 '/go2/camera/color/camera_info':rgbd.findtext('topic')+'/camera_info',
@@ -196,7 +227,7 @@ def validate(root, urdf_path=None):
     for topic, gz_topic in expected.items():
         assert topics[topic]['gz_topic_name'] == gz_topic and topics[topic]['direction'] == 'GZ_TO_ROS'
     return {'ok':True, 'links':len(links), 'leg_joints':sorted(active),
-            'mesh_files':len(mesh_paths), 'camera_xyz_m':xyz, 'sensors':counts,
+            'upstream_collisions':collision_count, 'mesh_files':len(mesh_paths), 'camera_xyz_m':xyz, 'sensors':counts,
             'stereo_baseline_m':baseline, 'standing_controllers':len(controllers),
             'ros_bridges':len(bridges), 'odometry':'3D simulator ground truth'}
 
