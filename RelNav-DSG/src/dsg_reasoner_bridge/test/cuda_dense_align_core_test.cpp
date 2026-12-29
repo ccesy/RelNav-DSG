@@ -598,7 +598,7 @@ int main() {
     hall.depth_lowres_m = render_box_room_160x120(K, hall.T_map_base * E_opt, 1.4, 20, 0, 0, 0);
     hall.bow_words.clear();
     MapLocalizer tracker(route);
-    for (bool expire_by_time : {true, false}) {
+    for (bool stationary : {true, false}) {
       tracker.reset_session(44);
       LocalizerQueryFrame q;
       q.session_id = 44;
@@ -625,15 +625,18 @@ int main() {
           throw std::runtime_error("Weak corridor tracking lost or renewed its strong alignment");
         }
       }
-      if (expire_by_time) {
+      if (stationary) {
         q.stamp_ns = strong + 5000000001LL;
       } else {
         q.stamp_ns += 250000000LL;
-        // The next query is at the same pose after a 3.02 m round trip.
-        q.intermediate_odom_positions.push_back(Eigen::Vector3d(0, 1.51, 0));
+        // The next query is at the same pose after an 8.02 m round trip.
+        q.intermediate_odom_positions.push_back(Eigen::Vector3d(0, 4.01, 0));
       }
       const auto expired = tracker.observe(q);
-      if (expired.valid || expired.state != RelocState::LOST || !expired.publish_alignment) {
+      if (stationary) {
+        if (!expired.valid || expired.last_alignment_stamp_ns!=strong)
+          throw std::runtime_error("Stationary dwell lost or reset its prior");
+      } else if (expired.valid || expired.state != RelocState::LOST || !expired.publish_alignment) {
         throw std::runtime_error("Weak corridor tracking bypassed strong alignment lifetime");
       }
     }

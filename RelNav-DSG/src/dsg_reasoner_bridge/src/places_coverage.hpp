@@ -33,15 +33,16 @@ inline bool anchor_obstructed(const MapPackageData& pkg, const Eigen::Vector3d& 
     const Eigen::Vector3d target = pose.inverse() * anchor;
     if (target.z() + bound <= 0.25 || target.z() - bound >= 5.5) continue;
     int hits = 0;
-    // Use the same rays before and after serialization to the 160x120 index.
+    // Use the same rays before and after serialization to the 1/4 index.
+    const int width = cal.width == 848 ? 212 : 160;
     for (int v = 0; v < 120 && hits < 3; ++v) {
       const auto* row = depth.ptr<float>(v * depth.rows / 120);
       const double y = (v * cal.height / 120.0 - cal.K[5]) / cal.K[4];
       if (std::abs(target.y() - y * target.z()) > bound * std::hypot(1.0, y)) continue;
-      for (int u = 0; u < 160; ++u) {
-        const double z = row[u * depth.cols / 160];
+      for (int u = 0; u < width; ++u) {
+        const double z = row[u * depth.cols / width];
         if (!(z > 0.25 && z < 5.5) || std::abs(z - target.z()) > bound) continue;
-        const double x = (u * cal.width / 160.0 - cal.K[2]) / cal.K[0];
+        const double x = (u * cal.width / double(width) - cal.K[2]) / cal.K[0];
         const Eigen::Vector3d delta = pose.linear() * (Eigen::Vector3d(x * z, y * z, z) - target);
         if (std::abs(delta.z()) <= half_height_m &&
             delta.head<2>().squaredNorm() <= radius_m * radius_m && ++hits >= 3) break;

@@ -39,6 +39,9 @@ MapCorrector::MapCorrector(rclcpp::Node& node, KeyframeStore& store,
       degraded_(degraded) {
   config_path_ = node.declare_parameter("hydra_config_path", "");
   if (config_path_.empty()) return;
+  floor_ = node.get_parameter("floor_id").as_string();
+  outdoor_ = node.get_parameter("outdoor_tiles").as_bool();
+  height_ = node.get_parameter("floor_height_m").as_double();
   labels_path_ = node.declare_parameter("hydra_label_path", "");
   output_ = std::filesystem::path(node.declare_parameter("hydra_log_path", "")) / "backend";
   if (output_.has_parent_path()) {
@@ -108,15 +111,14 @@ Eigen::Vector3d MapCorrector::keyframePositionMap(size_t key,
 }
 
 bool MapCorrector::latestSnapshot(Trajectory& poses_out,
-                                  spark_dsg::DynamicSceneGraph::Ptr& dsg_out) const {
+                                  spark_dsg::DynamicSceneGraph::Ptr& dsg_out,
+                                  RegionGraphs& graphs_out) const {
   std::lock_guard<std::mutex> lock(mutex_);
-  if (poses_.empty() || !latest_dsg_) return false;
-  if (global_) {
-    if (baked_poses_.empty()) return false;
-    poses_out = baked_poses_;
-  } else {
-    poses_out = poses_;
-  }
+  // The working trajectory can advance during an unlocked regional replay.
+  // Never combine a new trajectory with the last published graph.
+  if (snapshot_poses_.empty() || !latest_dsg_) return false;
+  poses_out = snapshot_poses_;
+  graphs_out = latest_regions_;
   dsg_out = latest_dsg_->clone();
   return true;
 }
@@ -227,6 +229,8 @@ void MapCorrector::run() {
       builder = std::make_unique<GlobalTsdfDsgRebuilder>(config_path_, labels_path_, calibration_, extrinsics_);
     }
     Graph::Ptr graph;
+    RegionGraphs regions;
+    bool regional_volume = !reset && !latest_regions_.empty();
     auto msg = std::make_unique<Update>();
     msg->full_update = true;
     msg->header.frame_id = "map";
@@ -241,8 +245,25 @@ void MapCorrector::run() {
     // Commit only after catching up with frames received during both integration and extraction.
     for (;;) {
       if (global) {
-        builder->integrate(frames, poses);
-        graph = builder->extract(frames);
+        const RegionLayout layout{poses.front().translation(), floor_, outdoor_, height_};
+        const auto first = layout.owner(layout.start);
+        const bool multi = std::any_of(poses.begin(), poses.end(), [&](const auto& p) {
+          return layout.owner(p.translation()) != first;
+        });
+        if (multi) {
+          // One dense volume at a time. Only the active graph is published live.
+          graph = builder->rebuild_regions(frames, poses, layout, output_ / "regions", regions);
+        } else {
+          if (regional_volume) {
+            // A corrected trajectory may now fit in a single region.
+            builder->reset();
+            regions.clear();
+            first_integration = true;
+          }
+          builder->integrate(frames, poses);
+          graph = builder->extract(frames);
+        }
+        regional_volume = multi;
         msg->header.stamp = rclcpp::Time(frames.back()->stamp_ns);
       } else {
         graph = spark_dsg::io::binary::readGraph(online->layer_contents);
@@ -253,7 +274,7 @@ void MapCorrector::run() {
       spark_dsg::io::binary::writeGraph(*graph, msg->layer_contents, true);
       lock.lock();
       if (!global || revision != revision_) break;
-      detail::record_integrated_poses(baked_poses_, poses, first_integration);
+      detail::record_integrated_poses(baked_poses_, poses, first_integration || regional_volume);
       first_integration = false;
       // A PGO update during integration could not yet compare the newly baked suffix.
       if (detail::needs_reintegration(baked_poses_, poses_)) {
@@ -262,6 +283,9 @@ void MapCorrector::run() {
         break;
       }
       if (frames.size() == frames_.size()) break;
+      // A complete regional replay can be slower than one keyframe period.
+      // Publish the consistent prefix now. Explicit saves still need exact catch-up.
+      if (regional_volume && requests_.empty() && !stop_) break;
       frames = frames_;
       poses = poses_;
       lock.unlock();
@@ -274,7 +298,7 @@ void MapCorrector::run() {
       last_global_extract_ = std::chrono::steady_clock::now();
       online_graph_.reset();
       deform_ = false;
-      dirty_ = false;
+      dirty_ = frames.size() != frames_.size();
     }
     // Concurrent service calls can share an exact full rebuild. Catchup or a
     // sub-threshold correction to an already integrated frame still needs a reset.
@@ -283,6 +307,8 @@ void MapCorrector::run() {
       if (rebuild_) continue;
     }
     auto requests = reset ? std::move(requests_) : std::vector<Request>{};
+    snapshot_poses_ = global ? baked_poses_ : poses;
+    latest_regions_ = std::move(regions);
     latest_dsg_ = graph;
     // No trajectory callback can commit a newer keyframe between the check and publication.
     if (!stop_ && rclcpp::ok()) publisher_->publish(std::move(msg));

@@ -32,12 +32,24 @@ struct LocalizerQueryFrame {
   int64_t stamp_ns{0};
   uint64_t session_id{0};
   Eigen::Isometry3d T_odom_base{Eigen::Isometry3d::Identity()};
-  cv::Mat orb_descriptors;                // CV_8UC1 [N x 32]
+  cv::Mat orb_descriptors;                // ORB bytes or PLNet floats
   std::vector<cv::KeyPoint> keypoints;    // full-res pixel coordinates
   DBoW2::BowVector bow_words;
   std::vector<float> global_descriptor;   // optional Channel-B global descriptor
   cv::Mat depth_full_or_lowres_m;         // CV_32FC1 meters
   bool vio_degraded{false};
+  bool outdoor{false}, on_stairs{false};
+  // Separate sparse geometry. It never certifies valid RGB-D support.
+  std::vector<cv::Point3f> camera_points;
+  // Optional provenance, one byte per keypoint. The online frontend sets
+  // a bit only for rays independently triangulated by the rectified pair.
+  std::vector<uint8_t> triangulated;
+  // Atlas ambiguity overrides the single-map solver. A registered AprilTag or
+  // verified transition supplies a metric prior, never a direct motion permit.
+  bool atlas_ambiguous{false};
+  bool registered_station{false};
+  std::optional<Eigen::Isometry3d> atlas_seed;
+  std::string atlas_reason;
   // Raw VIO positions strictly between the previous and current RGB-D queries.
   std::vector<Eigen::Vector3d> intermediate_odom_positions;
 };
@@ -59,7 +71,7 @@ struct LocalizerConfig {
   double disambig_min_yaw_rad{15.0 * M_PI / 180.0};
   int min_pnp_inliers{12};
   double pnp_reproj_px{3.5};
-  int max_consecutive_track_losses{4};
+  double alignment_indoor_m{8.}, alignment_stair_m{12.}, alignment_outdoor_m{25.};
   SharedAlignOptions align_opts{};
 };
 
@@ -84,7 +96,11 @@ class MapLocalizer {
   MapLocalizer(MapPackageData map_pkg, LocalizerConfig cfg = {});
 
   void reset_session(uint64_t new_session_id);
+  // Transfer only query-side state. Reference indices belong to the old map.
+  void handover_from_tracking(MapLocalizer& previous);
 
+  // Check the previous verified pose before evicting this submap for a handover.
+  bool can_propagate(const LocalizerQueryFrame& frame) const;
   LocalizerDecision observe(const LocalizerQueryFrame& frame);
 
   const MapPackageData& map_package() const { return map_; }
@@ -101,6 +117,7 @@ class MapLocalizer {
     cv::Mat orb_descriptors;
     std::vector<cv::KeyPoint> keypoints;
     std::vector<Eigen::Vector3d> camera_points;
+    std::vector<uint8_t> triangulated;
     DBoW2::BowVector bow_words;
     std::vector<float> global_descriptor;
     cv::Mat depth_160x120;
@@ -136,8 +153,10 @@ class MapLocalizer {
   };
 
   std::vector<size_t> retrieve_candidate_clusters(const WindowEntry& latest) const;
+  double propagation_limit(const LocalizerQueryFrame& frame) const;
+  bool stereo_consensus(Eigen::Isometry3d& result, bool& ambiguous);
   bool estimate_cluster_seed(size_t cluster_center_idx, const WindowEntry& query,
-                             Eigen::Isometry3d& X_seed_out);
+                             Eigen::Isometry3d& X_seed_out, bool sparse = false);
   void match_tracking_view(const WindowEntry& frame, const MapKeyframeRecord& ref,
                            size_t slot, QueryViewInput& query) const;
   bool in_ambiguous_zone(const Eigen::Vector3d& p_map) const;
@@ -160,6 +179,8 @@ class MapLocalizer {
   RelocState state_{RelocState::UNINITIALIZED};
   Eigen::Isometry3d active_T_map_odom_{Eigen::Isometry3d::Identity()};
   int consecutive_losses_{0};
+  bool stair_since_fix_{false};
+  double last_uncertainty_m_{.20};
   int64_t last_strong_stamp_ns_{0};
   double distance_since_strong_m_{0.0};
   Eigen::Vector2d distance_anchor_xy_{Eigen::Vector2d::Zero()};

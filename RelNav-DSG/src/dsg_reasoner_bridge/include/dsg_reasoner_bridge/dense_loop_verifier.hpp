@@ -32,4 +32,10 @@ DenseLoop verify_dense_loop(const cv::Mat& previous, const cv::Mat& current,
                             const Eigen::Isometry3d& base_T_camera,
                             const std::vector<LoopCorrespondence>& inliers,
                             int min_inliers);
+// Sparse-only candidates carry overlap=0 so PGO must verify a second exposure.
+DenseLoop verify_stereo_loop(const cv::Matx33d& intrinsics,
+                             const Eigen::Isometry3d& previous_T_current_cam,
+                             const Eigen::Isometry3d& base_T_camera,
+                             const std::vector<LoopCorrespondence>& inliers,
+                             int min_inliers);
 }  // namespace dsg_reasoner_bridge

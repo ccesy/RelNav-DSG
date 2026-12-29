@@ -31,10 +31,12 @@ struct LowresCameraIntrinsics {
   double fy{84.3};
   double cx{80.0};
   double cy{60.0};
+  int width{160};  // Legacy defaults. 848x480 RGB-D uses a 212x120 grid.
 };
 
-// 输入为连续存储的 160×120 米制深度图，输出按同样的行优先顺序逐像素标记深度跳变。
+// 输入为连续存储的 160×120 或 212×120 米制深度图，输出按同样的行优先顺序逐像素标记深度跳变。
 // 深度被重新采样或遮罩后需要重新生成掩膜，否则边界位置会与投影查表错位。
+std::vector<uint8_t> depth_edge_mask(const float* depth, int width);
 std::vector<uint8_t> depth_edge_mask_160x120(const float* depth);
 
 // 参考帧和查询帧都只借用深度与边缘数组，调用方需保证它们在筛选和配准期间有效。
@@ -43,7 +45,7 @@ std::vector<uint8_t> depth_edge_mask_160x120(const float* depth);
 struct ReferenceViewInput {
   uint64_t keyframe_id{0};
   Eigen::Isometry3d T_map_cam{Eigen::Isometry3d::Identity()};  // A_i * E_i
-  const float* depth_160x120{nullptr};                          // row-major 120 x 160 meters
+  const float* depth_160x120{nullptr};                          // row-major 120 x K.width meters (legacy field name)
   const uint8_t* edges{nullptr};
 };
 
@@ -55,7 +57,7 @@ struct TrackingMatch {
 
 struct QueryViewInput {
   Eigen::Isometry3d T_odom_cam{Eigen::Isometry3d::Identity()};  // O_t * E_t
-  const float* depth_160x120{nullptr};                          // row-major 120 x 160 meters
+  const float* depth_160x120{nullptr};                          // row-major 120 x K.width meters (legacy field name)
   std::vector<size_t> reference_indices{};  // Indices in refs. Empty selects all views.
   std::vector<TrackingMatch> matches{};
   const uint8_t* edges{nullptr};

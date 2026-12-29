@@ -18,9 +18,13 @@
 namespace dsg_reasoner_bridge {
 namespace {
 
-constexpr int kWidth = 160;
 constexpr int kHeight = 120;
-constexpr int kPixels = kWidth * kHeight;
+// Reuse buffers at maximum capacity. Never read padding as a depth sample.
+constexpr int kCapacityPixels = 212 * kHeight;
+int checked_pixels(int width) {
+  if (width != 160 && width != 212) throw std::invalid_argument("Expected depth width 160 or 212");
+  return width * kHeight;
+}
 constexpr double kMinDepthM = 0.25;
 constexpr double kMaxDepthM = 5.50;
 constexpr double kOcclusionMarginM = SharedAlignOptions::occlusion_margin_m;
@@ -101,15 +105,16 @@ struct RefNormal {
 __global__ void precompute_normals_kernel(const float* __restrict__ depth,
                                           LowresCameraIntrinsics K,
                                           RefNormal* __restrict__ normals) {
+  const int kPixels = K.width * kHeight;
   const int idx = blockIdx.x * blockDim.x + threadIdx.x;
   if (idx >= kPixels) return;
-  const int u = idx % kWidth;
-  const int v = idx / kWidth;
+  const int u = idx % K.width;
+  const int v = idx / K.width;
   RefNormal out{0.0, 0.0, 0.0, 0};
-  if (u + 1 < kWidth && v + 1 < kHeight) {
+  if (u + 1 < K.width && v + 1 < kHeight) {
     const double z0 = depth[idx];
     const double zr = depth[idx + 1];
-    const double zd = depth[idx + kWidth];
+    const double zd = depth[idx + K.width];
     if (valid_surface_d(z0) && valid_surface_d(zr) && valid_surface_d(zd) &&
         fabs(zr - z0) < kSurfaceBandM && fabs(zd - z0) < kSurfaceBandM) {
       const double x0 = (u - K.cx) * z0 / K.fx, y0 = (v - K.cy) * z0 / K.fy;
@@ -130,7 +135,7 @@ __global__ void precompute_normals_kernel(const float* __restrict__ depth,
 }
 
 __global__ void query_validity_kernel(const float* __restrict__ q_depth,
-                                      int* __restrict__ valid_count_out) {
+                                      int* __restrict__ valid_count_out, int kPixels) {
   const int idx = blockIdx.x * blockDim.x + threadIdx.x;
   int v = 0;
   if (idx < kPixels && valid_surface_d(q_depth[idx])) v = 1;
@@ -142,24 +147,24 @@ __global__ void query_validity_kernel(const float* __restrict__ q_depth,
 
 // Mark both sides of a depth discontinuity. A far ray is evidence of free
 // space, whereas missing depth carries no such evidence.
-__host__ __device__ inline bool depth_edge(const float* depth, int idx) {
+__host__ __device__ inline bool depth_edge(const float* depth, int idx, int width) {
   const double z = depth[idx];
   if (!(z > kMinDepthM)) return false;
-  const int u = idx % kWidth, v = idx / kWidth;
+  const int u = idx % width, v = idx / width;
   for (int y = -1; y <= 1; ++y) {
     if (v + y < 0 || v + y >= kHeight) continue;
     for (int x = -1; x <= 1; ++x) {
-      if (u + x < 0 || u + x >= kWidth) continue;
-      const double near_z = depth[idx + y * kWidth + x];
+      if (u + x < 0 || u + x >= width) continue;
+      const double near_z = depth[idx + y * width + x];
       if (near_z > kMinDepthM && fabs(near_z - z) > 0.20) return true;
     }
   }
   return false;
 }
 
-__global__ void mark_edges_kernel(const float* depth, uint8_t* edges) {
+__global__ void mark_edges_kernel(const float* depth, uint8_t* edges, int width) {
   const int i = blockIdx.x * blockDim.x + threadIdx.x;
-  if (i < kPixels) edges[i] = depth_edge(depth, i);
+  if (i < width * kHeight) edges[i] = depth_edge(depth, i, width);
 }
 
 struct PixelMatch {
@@ -173,13 +178,13 @@ __host__ __device__ inline PixelMatch compare_pixel(
   const double z = src[idx];
   if (!valid_surface_d(z)) return {};
   double xq, yq, zq;
-  transform_point(T, (idx % kWidth - K.cx) * z / K.fx, (idx / kWidth - K.cy) * z / K.fy,
+  transform_point(T, (idx % K.width - K.cx) * z / K.fx, (idx / K.width - K.cy) * z / K.fy,
                   z, xq, yq, zq);
   if (zq <= 0.0) return {};
   const int u = round_nearest(K.fx * xq / zq + K.cx);
   const int v = round_nearest(K.fy * yq / zq + K.cy);
-  if (u < 0 || u >= kWidth || v < 0 || v >= kHeight) return {};
-  const int j = v * kWidth + u;
+  if (u < 0 || u >= K.width || v < 0 || v >= kHeight) return {};
+  const int j = v * K.width + u;
   const double obs = dst[j];
   const bool surface = valid_surface_d(obs);
   const bool open = open_far_ray_d(obs) && zq < kMaxDepthM - kOcclusionMarginM;
@@ -196,6 +201,7 @@ __global__ void pair_support_kernel(const float* ref, const float* query,
                                     LowresCameraIntrinsics K, DevicePose forward, DevicePose reverse,
                                     const RefNormal* normals, int* hits,
                                     uint8_t* conflicts, int* counts) {
+  const int kPixels = K.width * kHeight;
   const int idx = blockIdx.x * blockDim.x + threadIdx.x;
   int values[kPairCounters] = {};
   if (idx < kPixels) {
@@ -220,7 +226,7 @@ __global__ void pair_support_kernel(const float* ref, const float* query,
 
 // A surface explained by any reference can hide background in another.
 // Reverse tests protect observed query free space against intruding surfaces.
-__global__ void unexplained_kernel(const uint8_t* conflicts, const int* hits, int* counts) {
+__global__ void unexplained_kernel(const uint8_t* conflicts, const int* hits, int* counts, int kPixels) {
   const int idx = blockIdx.x * blockDim.x + threadIdx.x;
   int value = idx < kPixels && !hits[idx] && conflicts[blockIdx.y * kPixels + idx];
   for (int offset = 16; offset > 0; offset >>= 1) value += __shfl_down_sync(0xffffffff, value, offset);
@@ -228,7 +234,7 @@ __global__ void unexplained_kernel(const uint8_t* conflicts, const int* hits, in
 }
 
 __global__ void count_covered_kernel(const int* __restrict__ hit_counts,
-                                     int* __restrict__ covered_out) {
+                                     int* __restrict__ covered_out, int kPixels) {
   const int idx = blockIdx.x * blockDim.x + threadIdx.x;
   int c = (idx < kPixels && hit_counts[idx] > 0) ? 1 : 0;
   for (int offset = 16; offset > 0; offset >>= 1) {
@@ -250,6 +256,7 @@ __global__ void reduce_irls_pair_kernel(const float* __restrict__ ref_depth,
                                         DeviceAdjoint Ad_Mt,
                                         double huber_delta,
                                         double* __restrict__ block_partials) {
+  const int kPixels = K.width * kHeight;
   const int idx = blockIdx.x * blockDim.x + threadIdx.x;
   double local[kReduceDim];
   for (int d = 0; d < kReduceDim; ++d) local[d] = 0.0;
@@ -258,7 +265,7 @@ __global__ void reduce_irls_pair_kernel(const float* __restrict__ ref_depth,
     const int hits = hit_counts[idx];
     const double pz = qry_depth[idx];
     if (hits > 0 && valid_surface_d(pz)) {
-      const int x = idx % kWidth, y = idx / kWidth;
+      const int x = idx % K.width, y = idx / K.width;
       const double px = (x - K.cx) * pz / K.fx;
       const double py = (y - K.cy) * pz / K.fy;
       double qx, qy, qz;
@@ -266,8 +273,8 @@ __global__ void reduce_irls_pair_kernel(const float* __restrict__ ref_depth,
       if (qz > 0.0) {
         const int u = round_nearest(K.fx * qx / qz + K.cx);
         const int v = round_nearest(K.fy * qy / qz + K.cy);
-        if (u >= 0 && u < kWidth && v >= 0 && v < kHeight) {
-          const int ridx = v * kWidth + u;
+        if (u >= 0 && u < K.width && v >= 0 && v < kHeight) {
+          const int ridx = v * K.width + u;
           const double obs_z = ref_depth[ridx];
           const RefNormal rn = ref_normals[ridx];
           if (valid_surface_d(obs_z) && fabs(qz - obs_z) < kSurfaceBandM && rn.valid) {
@@ -571,9 +578,10 @@ bool update_pose(const CpuStepStats& st, const std::vector<QueryViewInput>& quer
   return true;
 }
 
-std::vector<uint8_t> edge_mask(const float* depth) {
+std::vector<uint8_t> edge_mask(const float* depth, int width) {
+  const int kPixels = checked_pixels(width);
   std::vector<uint8_t> edges(kPixels);
-  for (int idx = 0; idx < kPixels; ++idx) edges[idx] = depth_edge(depth, idx);
+  for (int idx = 0; idx < kPixels; ++idx) edges[idx] = depth_edge(depth, idx, width);
   return edges;
 }
 
@@ -583,6 +591,7 @@ CpuStepStats run_cpu_pass(const LowresCameraIntrinsics& K,
                           const Eigen::Isometry3d& X,
                           double huber_delta,
                           bool compute_linear_system) {
+  const int kPixels = checked_pixels(K.width);
   CpuStepStats st;
   if (refs.empty() || queries.empty()) return st;
 
@@ -591,9 +600,9 @@ CpuStepStats run_cpu_pass(const LowresCameraIntrinsics& K,
     for (size_t i = 0; i < refs.size(); ++i) {
       const float* d = refs[i].depth_160x120;
       for (int v = 0; v + 1 < kHeight; ++v) {
-        for (int u = 0; u + 1 < kWidth; ++u) {
-          const int idx = v * kWidth + u;
-          const double z0 = d[idx], zr = d[idx + 1], zd = d[idx + kWidth];
+        for (int u = 0; u + 1 < K.width; ++u) {
+          const int idx = v * K.width + u;
+          const double z0 = d[idx], zr = d[idx + 1], zd = d[idx + K.width];
           if (valid_surface_d(z0) && valid_surface_d(zr) && valid_surface_d(zd) &&
               std::abs(zr - z0) < kSurfaceBandM && std::abs(zd - z0) < kSurfaceBandM) {
             const Eigen::Vector3d p0((u - K.cx) * z0 / K.fx, (v - K.cy) * z0 / K.fy, z0);
@@ -615,12 +624,12 @@ CpuStepStats run_cpu_pass(const LowresCameraIntrinsics& K,
   std::vector<size_t> all_refs(refs.size());
   std::iota(all_refs.begin(), all_refs.end(), 0);
   std::vector<std::vector<uint8_t>> ref_edges;
-  for (const auto& ref : refs) ref_edges.push_back(edge_mask(ref.depth_160x120));
+  for (const auto& ref : refs) ref_edges.push_back(edge_mask(ref.depth_160x120, K.width));
   for (size_t t = 0; t < queries.size(); ++t) {
     const auto& selected = queries[t].reference_indices;
     const auto& indices = selected.empty() ? all_refs : selected;
     const float* qd = queries[t].depth_160x120;
-    const auto qe = edge_mask(qd);
+    const auto qe = edge_mask(qd, K.width);
     for (int idx = 0; idx < kPixels; ++idx) st.valid_pixels += valid_surface_d(qd[idx]);
     std::vector<int> hits(kPixels, 0);
     std::vector<int> counts(kPairCounters * refs.size(), 0);
@@ -663,14 +672,14 @@ CpuStepStats run_cpu_pass(const LowresCameraIntrinsics& K,
         const int h = hits[idx];
         const double pz = qd[idx];
         if (h <= 0 || !valid_surface_d(pz)) continue;
-        const int x = idx % kWidth, y = idx / kWidth;
+        const int x = idx % K.width, y = idx / K.width;
         const Eigen::Vector3d pt((x - K.cx) * pz / K.fx, (y - K.cy) * pz / K.fy, pz);
         const Eigen::Vector3d q = T_i_t * pt;
         if (q.z() <= 0.0) continue;
         const int u = round_nearest(K.fx * q.x() / q.z() + K.cx);
         const int v = round_nearest(K.fy * q.y() / q.z() + K.cy);
-        if (u < 0 || u >= kWidth || v < 0 || v >= kHeight) continue;
-        const int ridx = v * kWidth + u;
+        if (u < 0 || u >= K.width || v < 0 || v >= kHeight) continue;
+        const int ridx = v * K.width + u;
         const double obs_z = rd[ridx];
         const RefNormal& rn = normals[i][ridx];
         if (!valid_surface_d(obs_z) || std::abs(q.z() - obs_z) >= kSurfaceBandM || !rn.valid) {
@@ -801,7 +810,11 @@ SharedAlignResult solve_shared_alignment_cpu(
 }
 
 std::vector<uint8_t> depth_edge_mask_160x120(const float* depth) {
-  return edge_mask(depth);
+  return edge_mask(depth, 160);
+}
+
+std::vector<uint8_t> depth_edge_mask(const float* depth, int width) {
+  return edge_mask(depth, width);
 }
 
 std::vector<size_t> select_complementary_views(
@@ -810,18 +823,19 @@ std::vector<size_t> select_complementary_views(
     const QueryViewInput& latest_query,
     const Eigen::Isometry3d& X_seed,
     size_t max_views, double max_baseline_m, double max_conflict, bool* fully_occluded) {
+  const int kPixels = checked_pixels(K.width);
   if (fully_occluded) *fully_occluded = false;
   int visible = 0, foreground = 0;
   std::vector<size_t> chosen;
   if (candidate_refs.empty() || max_views == 0) return chosen;
   const auto* qd = latest_query.depth_160x120;
-  const auto query_edges = latest_query.edges ? std::vector<uint8_t>{} : edge_mask(qd);
+  const auto query_edges = latest_query.edges ? std::vector<uint8_t>{} : edge_mask(qd, K.width);
   const auto* qe = latest_query.edges ? latest_query.edges : query_edges.data();
-  // 粗筛在每个 2×2 区块取左上角，共 4,800 条射线。cell 是紧凑掩膜下标，ray(cell) 才是深度图下标。
-  // 投影目标、内参和法向差分仍使用原 160×120 网格，不能把内参再缩小一半。
+  // 粗筛在每个 2×2 区块取左上角，cell 是紧凑掩膜下标，ray(cell) 才是深度图下标。
+  // 投影目标、内参和法向差分仍使用原网格，不能把内参再缩小一半。
   // 最终求解和留出帧验证会重新使用完整网格。
-  constexpr int samples = kPixels / 4;
-  const auto ray = [](int i) { return 2 * (i % (kWidth / 2)) + 2 * kWidth * (i / (kWidth / 2)); };
+  const int samples = kPixels / 4;
+  const auto ray = [&K](int i) { return 2 * (i % (K.width / 2)) + 2 * K.width * (i / (K.width / 2)); };
   int valid = 0;
   for (int i = 0; i < samples; ++i) valid += valid_surface_d(qd[ray(i)]);
   const Eigen::Isometry3d query = X_seed * latest_query.T_odom_cam;
@@ -857,7 +871,7 @@ std::vector<size_t> select_complementary_views(
     const double baseline_m = T.translation().norm();
     const auto forward = pack_pose(T), reverse = pack_pose(T.inverse());
     const float* rd = ref.depth_160x120;
-    const auto ref_edges = ref.edges ? std::vector<uint8_t>{} : edge_mask(rd);
+    const auto ref_edges = ref.edges ? std::vector<uint8_t>{} : edge_mask(rd, K.width);
     const auto* re = ref.edges ? ref.edges : ref_edges.data();
     Candidate cand{i, std::vector<uint8_t>(samples), {}};
     int rv = 0, rc = 0;
@@ -876,11 +890,11 @@ std::vector<size_t> select_complementary_views(
       // 按 z/(z+b) 累积首帧得分。两个视图覆盖相同墙面时，较短基线 b 能减小近处物体的视差。
       cand.support += qd[idx] / (qd[idx] + baseline_m);
       const int j = f.target;
-      if (re[j] || j % kWidth == kWidth - 1 || j + kWidth >= kPixels) continue;
-      const double z = rd[j], zr = rd[j + 1], zd = rd[j + kWidth];
+      if (re[j] || j % K.width == K.width - 1 || j + K.width >= kPixels) continue;
+      const double z = rd[j], zr = rd[j + 1], zd = rd[j + K.width];
       if (!valid_surface_d(zr) || !valid_surface_d(zd) ||
           std::abs(zr - z) >= kSurfaceBandM || std::abs(zd - z) >= kSurfaceBandM) continue;
-      const double u = j % kWidth - K.cx, v = j / kWidth - K.cy;
+      const double u = j % K.width - K.cx, v = j / K.width - K.cy;
       Eigen::Vector3d n(K.fx * (z - zr) * zd, K.fy * (z - zd) * zr,
                         zr * zd + u * (zr - z) * zd + v * (zd - z) * zr);
       n = ref.T_map_cam.linear() * n.normalized();
@@ -941,7 +955,7 @@ std::vector<size_t> select_complementary_views(
 
 struct CudaDenseAlignCore::Impl {
   static constexpr int kThreads = 256;
-  static constexpr int kBlocks = (kPixels + kThreads - 1) / kThreads;  // 75 blocks
+  static constexpr int kBlocks = (kCapacityPixels + kThreads - 1) / kThreads;
   static constexpr size_t kMaxQueries = 8;
 
   struct Slot {
@@ -952,6 +966,7 @@ struct CudaDenseAlignCore::Impl {
     bool occupied{false};
   };
 
+  int cached_width{0};
   size_t capacity;
   size_t counter_cap;
   cudaStream_t stream{};
@@ -976,18 +991,18 @@ struct CudaDenseAlignCore::Impl {
         pool(capacity) {
     check_cuda(cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking));
     for (auto& slot : pool) {
-      check_cuda(cudaMalloc(&slot.d_depth, kPixels * sizeof(float)));
-      check_cuda(cudaMalloc(&slot.d_edges, kPixels));
-      check_cuda(cudaMalloc(&slot.d_normals, kPixels * sizeof(RefNormal)));
+      check_cuda(cudaMalloc(&slot.d_depth, kCapacityPixels * sizeof(float)));
+      check_cuda(cudaMalloc(&slot.d_edges, kCapacityPixels));
+      check_cuda(cudaMalloc(&slot.d_normals, kCapacityPixels * sizeof(RefNormal)));
     }
-    check_cuda(cudaMalloc(&d_query_depths, kMaxQueries * kPixels * sizeof(float)));
-    check_cuda(cudaMalloc(&d_conflicts, capacity * kPixels));
-    check_cuda(cudaMalloc(&d_query_edges, kMaxQueries * kPixels));
-    check_cuda(cudaMalloc(&d_hit_counts, kMaxQueries * kPixels * sizeof(int)));
+    check_cuda(cudaMalloc(&d_query_depths, kMaxQueries * kCapacityPixels * sizeof(float)));
+    check_cuda(cudaMalloc(&d_conflicts, capacity * kCapacityPixels));
+    check_cuda(cudaMalloc(&d_query_edges, kMaxQueries * kCapacityPixels));
+    check_cuda(cudaMalloc(&d_hit_counts, kMaxQueries * kCapacityPixels * sizeof(int)));
     check_cuda(cudaMalloc(&d_counters, counter_cap * sizeof(int)));
     check_cuda(cudaMalloc(&d_partials, kBlocks * kReduceDim * sizeof(double)));
-    check_cuda(cudaMallocHost(&h_pinned_refs, capacity * kPixels * sizeof(float)));
-    check_cuda(cudaMallocHost(&h_pinned_depth, kMaxQueries * kPixels * sizeof(float)));
+    check_cuda(cudaMallocHost(&h_pinned_refs, capacity * kCapacityPixels * sizeof(float)));
+    check_cuda(cudaMallocHost(&h_pinned_depth, kMaxQueries * kCapacityPixels * sizeof(float)));
     check_cuda(cudaMallocHost(&h_counters, counter_cap * sizeof(int)));
     check_cuda(cudaMallocHost(&h_partials, kBlocks * kReduceDim * sizeof(double)));
   }
@@ -1012,6 +1027,7 @@ struct CudaDenseAlignCore::Impl {
   }
 
   size_t ensure_cached(const ReferenceViewInput& ref, const LowresCameraIntrinsics& K) {
+    const int kPixels = checked_pixels(K.width);
     auto it = table.find(ref.keyframe_id);
     if (it != table.end()) {
       lru.erase(it->second.second);
@@ -1037,7 +1053,7 @@ struct CudaDenseAlignCore::Impl {
     std::memcpy(slot_host, ref.depth_160x120, kPixels * sizeof(float));
     check_cuda(cudaMemcpyAsync(slot.d_depth, slot_host, kPixels * sizeof(float),
                                cudaMemcpyHostToDevice, stream));
-    mark_edges_kernel<<<kBlocks, kThreads, 0, stream>>>(slot.d_depth, slot.d_edges);
+    mark_edges_kernel<<<kBlocks, kThreads, 0, stream>>>(slot.d_depth, slot.d_edges, K.width);
     precompute_normals_kernel<<<kBlocks, kThreads, 0, stream>>>(slot.d_depth, K, slot.d_normals);
     slot.keyframe_id = ref.keyframe_id;
     slot.occupied = true;
@@ -1053,6 +1069,7 @@ struct CudaDenseAlignCore::Impl {
                             const Eigen::Isometry3d& X,
                             double huber_delta,
                             bool compute_linear_system) {
+    const int kPixels = checked_pixels(K.width);
     CpuStepStats st;
     const size_t Q = queries.size();
     const size_t R = refs.size();
@@ -1079,7 +1096,7 @@ struct CudaDenseAlignCore::Impl {
       const size_t first_pair = pair_idx;
       float* d_q = d_query_depths + t * kPixels;
       int* d_hits = d_hit_counts + t * kPixels;
-      query_validity_kernel<<<kBlocks, kThreads, 0, stream>>>(d_q, &d_counters[0]);
+      query_validity_kernel<<<kBlocks, kThreads, 0, stream>>>(d_q, &d_counters[0], kPixels);
 
       for (size_t i : indices) {
         const auto& slot = pool[ref_slots[i]];
@@ -1091,8 +1108,8 @@ struct CudaDenseAlignCore::Impl {
         ++pair_idx;
       }
       unexplained_kernel<<<dim3(kBlocks, indices.size()), kThreads, 0, stream>>>(
-          d_conflicts, d_hits, d_counters + 2 + kPairCounters * first_pair);
-      count_covered_kernel<<<kBlocks, kThreads, 0, stream>>>(d_hits, &d_counters[1]);
+          d_conflicts, d_hits, d_counters + 2 + kPairCounters * first_pair, kPixels);
+      count_covered_kernel<<<kBlocks, kThreads, 0, stream>>>(d_hits, &d_counters[1], kPixels);
 
       if (compute_linear_system) {
         const DeviceAdjoint Ad_Mt = pack_adjoint(se3_adjoint_tr(queries[t].T_odom_cam.inverse()));
@@ -1175,8 +1192,13 @@ SharedAlignResult CudaDenseAlignCore::evaluate(
     const std::vector<QueryViewInput>& holdouts,
     const Eigen::Isometry3d& X_map_odom,
     const SharedAlignOptions& opts) {
+  const int kPixels = checked_pixels(K.width);
   if (holdouts.size() > Impl::kMaxQueries || refs.size() > impl_->capacity) {
     return evaluate_shared_alignment_cpu(K, refs, holdouts, X_map_odom, opts);
+  }
+  if (impl_->cached_width != K.width) {
+    clear_cache();
+    impl_->cached_width = K.width;
   }
   std::vector<size_t> slots;
   slots.reserve(refs.size());
@@ -1191,7 +1213,7 @@ SharedAlignResult CudaDenseAlignCore::evaluate(
                                cudaMemcpyHostToDevice, impl_->stream));
     for (size_t t = 0; t < holdouts.size(); ++t) {
       mark_edges_kernel<<<Impl::kBlocks, Impl::kThreads, 0, impl_->stream>>>(
-          impl_->d_query_depths + t * kPixels, impl_->d_query_edges + t * kPixels);
+          impl_->d_query_depths + t * kPixels, impl_->d_query_edges + t * kPixels, K.width);
     }
   }
   const auto st = impl_->run_gpu_pass(K, slots, refs, holdouts, X_map_odom,
@@ -1212,8 +1234,13 @@ SharedAlignResult CudaDenseAlignCore::solve(
     const std::vector<QueryViewInput>& queries,
     const Eigen::Isometry3d& X_init,
     const SharedAlignOptions& opts) {
+  const int kPixels = checked_pixels(K.width);
   if (queries.size() > Impl::kMaxQueries || refs.size() > impl_->capacity) {
     return solve_shared_alignment_cpu(K, refs, queries, X_init, opts);
+  }
+  if (impl_->cached_width != K.width) {
+    clear_cache();
+    impl_->cached_width = K.width;
   }
   std::vector<size_t> slots;
   slots.reserve(refs.size());
@@ -1228,7 +1255,7 @@ SharedAlignResult CudaDenseAlignCore::solve(
                                cudaMemcpyHostToDevice, impl_->stream));
     for (size_t t = 0; t < queries.size(); ++t) {
       mark_edges_kernel<<<Impl::kBlocks, Impl::kThreads, 0, impl_->stream>>>(
-          impl_->d_query_depths + t * kPixels, impl_->d_query_edges + t * kPixels);
+          impl_->d_query_depths + t * kPixels, impl_->d_query_edges + t * kPixels, K.width);
     }
   }
 

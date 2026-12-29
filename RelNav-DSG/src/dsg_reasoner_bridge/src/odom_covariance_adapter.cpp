@@ -12,8 +12,14 @@ void OdomCovarianceAdapter::discardBefore(int64_t stamp_ns) {
 }
 
 void OdomCovarianceAdapter::push(const nav_msgs::msg::Odometry& msg) {
-  samples_[rclcpp::Time(msg.header.stamp).nanoseconds()] =
-      Eigen::Map<const Matrix>(msg.pose.covariance.data());
+  // nav_msgs stores [x,y,z,roll,pitch,yaw] row-major. Reject malformed posteriors
+  // before eigendecomposition. An explicit zero sample retains the stereo floor.
+  using RosCov = Eigen::Matrix<double, 6, 6, Eigen::RowMajor>;
+  const Eigen::Map<const RosCov> cov(msg.pose.covariance.data());
+  if (!cov.allFinite() || cov.diagonal().minCoeff() < 0.0) return;
+  samples_[rclcpp::Time(msg.header.stamp).nanoseconds()] = 0.5 * (cov + cov.transpose());
+  // Bound memory even if depth, segmentation or TF is unavailable for hours.
+  while (samples_.size() > 256) samples_.erase(samples_.begin());
 }
 
 OdomCovarianceAdapter::Matrix OdomCovarianceAdapter::advance(
@@ -32,7 +38,7 @@ OdomCovarianceAdapter::Matrix OdomCovarianceAdapter::advance(
     const auto delta = previous_pose_.inverse() * pose;
     const double distance = delta.translation().norm();
     const double yaw = std::atan2(delta.linear()(1, 0), delta.linear()(0, 0));
-    // cuVSLAM explicitly publishes a zero matrix. A missing sample is not a frontend switch.
+    // An unavailable cuVSLAM posterior is encoded as zero. A missing sample is not a frontend switch.
     const bool stereo = current && current->isZero(0.0);
     // Low ORB counts also occur on accurately tracked turns in Habitat.
     // Bound their variance multiplier separately from the VIO posterior model.

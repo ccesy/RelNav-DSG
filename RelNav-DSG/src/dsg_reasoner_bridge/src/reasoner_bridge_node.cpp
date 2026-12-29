@@ -1,3 +1,4 @@
+#include <spark_dsg/node_attributes.h>
 #include <spark_dsg/dynamic_scene_graph.h>
 #include <spark_dsg/serialization/graph_binary_serialization.h>
 #include <tf2/exceptions.h>
@@ -15,7 +16,6 @@
 #include <optional>
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp_components/register_node_macro.hpp>
-#include <shared_mutex>
 #include <std_msgs/msg/string.hpp>
 #include <string>
 #include <thread>
@@ -26,6 +26,7 @@
 #include <relnav_msgs/msg/localization_status.hpp>
 #include <relnav_msgs/msg/semantic_goal_constraint.hpp>
 
+#include "semantic_handover.hpp"
 #include "dsg_reasoner_bridge/free_space_goal_projector.hpp"
 #include "dsg_reasoner_bridge/llm_http_client.hpp"
 #include "dsg_reasoner_bridge/subgraph_serializer.hpp"
@@ -92,14 +93,30 @@ class ReasonerBridgeNode final : public rclcpp::Node {
     sub_localization_ = create_subscription<Localization>(
         "/relnav/localization_status", rclcpp::QoS(1).reliable().durability_volatile(),
         [this](Localization::ConstSharedPtr msg) {
-          if (msg->session_id < localization_.session_id) return;
-          if (msg->session_id != localization_.session_id || msg->map_version != localization_.map_version ||
-              msg->floor_id != localization_.floor_id || !msg->valid) {
+          const auto change = detail::instruction_update(localization_, *msg);
+          if (change == detail::InstructionUpdate::Ignore) return;
+          std::string deferred;
+          uint64_t request_id = 0;
+          {
             std::lock_guard<std::mutex> lock(instruction_mutex_);
-            active_instruction_.clear();
-            active_request_id_ = 0;
+            if (change == detail::InstructionUpdate::Revoke) {
+              active_instruction_.clear();
+              active_request_id_ = 0;
+              last_projected_position_.reset();
+              wait_for_snapshot_ = false;
+            } else if (change == detail::InstructionUpdate::Handover) {
+              // Keep the request ID so status from an already dispatched goal
+              // still triggers its next hop. Only unpublished work is refreshed.
+              ++region_epoch_;
+            }
+            localization_ = *msg;
+            if (wait_for_snapshot_ && !active_instruction_.empty()) {
+              wait_for_snapshot_ = false;
+              deferred = active_instruction_;
+              request_id = active_request_id_;
+            }
           }
-          localization_ = *msg;
+          if (request_id) enqueue_snapshot_task(request_id, deferred);
         }, ev_opts);
     sub_instruction_ = this->create_subscription<std_msgs::msg::String>(
         "/relnav/instruction",
@@ -137,6 +154,7 @@ class ReasonerBridgeNode final : public rclcpp::Node {
   struct ReasoningTaskSnapshot {
     Localization localization;
     uint64_t request_id{0};
+    uint64_t region_epoch{0};
     std::string instruction_text;
     std::shared_ptr<const spark_dsg::DynamicSceneGraph> dsg_snapshot;
     Eigen::Isometry3d T_map_base_snap{Eigen::Isometry3d::Identity()};
@@ -198,7 +216,9 @@ class ReasonerBridgeNode final : public rclcpp::Node {
       RCLCPP_ERROR(this->get_logger(), "DsgUpdate deserialization error: %s", e.what());
       return;
     }
-    std::unique_lock<std::shared_mutex> write_lock(snapshot_mutex_);
+    // Serialize the pointer swap with dispatch. Deserialization and all
+    // expensive snapshot processing stay outside this critical section.
+    std::lock_guard<std::mutex> lock(instruction_mutex_);
     dsg_snapshot_ = std::move(immutable_snap);
   }
 
@@ -210,6 +230,7 @@ class ReasonerBridgeNode final : public rclcpp::Node {
     const uint64_t req_id = ++request_counter_;
     {
       std::lock_guard<std::mutex> lock(instruction_mutex_);
+      wait_for_snapshot_ = false;
       active_instruction_ = msg->data;
       active_request_id_ = req_id;
       last_projected_position_.reset();
@@ -233,6 +254,8 @@ class ReasonerBridgeNode final : public rclcpp::Node {
       std::lock_guard<std::mutex> lock(instruction_mutex_);
       if (msg->request_id == active_request_id_) {
         active_instruction_.clear();
+        active_request_id_ = 0;
+        wait_for_snapshot_ = false;
       }
       return;
     }
@@ -257,13 +280,30 @@ class ReasonerBridgeNode final : public rclcpp::Node {
     enqueue_snapshot_task(next_req_id, instr_copy);
   }
 
+  // Called under instruction_mutex_. Atlas updates may arrive on either
+  // side of the PGO heartbeat. Legacy single maps have no atlas metadata.
+  bool snapshot_matches_location() const {
+    if (!dsg_snapshot_) return false;
+    const auto& meta = dsg_snapshot_->metadata.get();
+    return !meta.contains("active_submap") ||
+           (meta.at("active_submap") == localization_.submap_id &&
+            meta.contains("map_version") && meta.at("map_version") == localization_.map_version);
+  }
+
   void enqueue_snapshot_task(uint64_t req_id, const std::string& instruction_text) {
-    std::shared_ptr<const spark_dsg::DynamicSceneGraph> snap;
+    ReasoningTaskSnapshot task;
     {
-      std::shared_lock<std::shared_mutex> read_lock(snapshot_mutex_);
-      snap = dsg_snapshot_;
+      std::lock_guard<std::mutex> lock(instruction_mutex_);
+      if (req_id != active_request_id_ || active_instruction_.empty()) return;
+      if (dsg_snapshot_ && !snapshot_matches_location()) {
+        wait_for_snapshot_ = true;
+        return;
+      }
+      task.localization = localization_;
+      task.region_epoch = region_epoch_;
+      task.dsg_snapshot = dsg_snapshot_;
     }
-    if (!snap) {
+    if (!task.dsg_snapshot) {
       publish_fault_status(req_id, localization_, "Cannot trigger L3 reasoning: DSG snapshot empty.");
       return;
     }
@@ -281,11 +321,8 @@ class ReasonerBridgeNode final : public rclcpp::Node {
       return;
     }
 
-    ReasoningTaskSnapshot task;
-    task.localization = localization_;
     task.request_id = req_id;
     task.instruction_text = instruction_text;
-    task.dsg_snapshot = std::move(snap);
     task.T_map_base_snap = T_map_base_snap;
 
     {
@@ -309,6 +346,16 @@ class ReasonerBridgeNode final : public rclcpp::Node {
     st.current_nearest_place_id = 0ULL;
     st.detail = detail;
     pub_status_->publish(st);
+  }
+
+  // Called under instruction_mutex_. An HTTP result must never project old
+  // region-local node IDs into the new DSG. Retry once the next heartbeat
+  // supplies a matching snapshot, keeping the same logical request ID.
+  bool current_task(const ReasoningTaskSnapshot& task) {
+    if (task.request_id != active_request_id_ || active_instruction_.empty()) return false;
+    if (task.region_epoch == region_epoch_ && snapshot_matches_location()) return true;
+    wait_for_snapshot_ = true;
+    return false;
   }
 
   void reasoning_worker_loop() {
@@ -344,30 +391,11 @@ class ReasonerBridgeNode final : public rclcpp::Node {
                 *task.dsg_snapshot, task.T_map_base_snap, decision);
 
         if (!projected.success) {
-          // Fail-Fast: refuse to emit (0,0,0) or unsafe collision goal
-          publish_fault_status(task.request_id, task.localization,
-                               "FreeSpaceGoalProjector failed: " + projected.error_message);
-          continue;
-        }
-
-        {
           std::lock_guard<std::mutex> lock(instruction_mutex_);
-          // Discard stale async LLM result if superseded by a newer instruction or stop event
-          if (task.request_id != active_request_id_) {
-            continue;
-          }
-          if (projected.action_type == SemanticActionType::kGotoPlace ||
-              projected.action_type == SemanticActionType::kExploreFrontier) {
-            if (last_projected_position_.has_value() &&
-                last_projected_position_->isApprox(projected.T_map_goal.translation())) {
-              active_instruction_.clear();
-              publish_fault_status(
-                  task.request_id, task.localization,
-                  "Target Place remains physically blocked with no alternative candidate.");
-              continue;
-            }
-            last_projected_position_ = projected.T_map_goal.translation();
-          }
+          if (current_task(task))
+            publish_fault_status(task.request_id, task.localization,
+                                 "FreeSpaceGoalProjector failed: " + projected.error_message);
+          continue;
         }
 
         relnav_msgs::msg::SemanticGoalConstraint goal_msg;
@@ -378,19 +406,45 @@ class ReasonerBridgeNode final : public rclcpp::Node {
         goal_msg.session_id = task.localization.session_id;
         goal_msg.map_version = task.localization.map_version;
         goal_msg.floor_id = task.localization.floor_id;
+        goal_msg.submap_id = task.localization.submap_id;
+        if (task.dsg_snapshot->hasNode(projected.target_place_id)) {
+          const auto& region = task.dsg_snapshot->getNode(projected.target_place_id).attributes().metadata.get();
+          if (region.contains("floor_id")) goal_msg.floor_id = region.at("floor_id").get<std::string>();
+          if (region.contains("submap_id")) goal_msg.submap_id = region.at("submap_id").get<std::string>();
+        }
+        // Only the verified PCT route may authorize its own stair segments.
+        goal_msg.allow_stair_traversal = false;
         goal_msg.target_place_id = projected.target_place_id;
         goal_msg.anchor_object_ids = projected.anchor_object_ids;
         goal_msg.goal_pose_map = tf2::toMsg(projected.T_map_goal);
         goal_msg.required_clearance_m = static_cast<float>(projected.clearance_radius_m);
         goal_msg.reason_summary = projected.reason_summary;
+
+        // Serialize the final validity check with publication. The slow HTTP
+        // request and projection above never hold the instruction lock.
+        std::lock_guard<std::mutex> lock(instruction_mutex_);
+        if (!current_task(task)) continue;
+        if (projected.action_type == SemanticActionType::kGotoPlace ||
+            projected.action_type == SemanticActionType::kExploreFrontier) {
+          if (last_projected_position_ &&
+              last_projected_position_->isApprox(projected.T_map_goal.translation())) {
+            active_instruction_.clear();
+            publish_fault_status(task.request_id, task.localization,
+                                 "Target Place remains physically blocked with no alternative candidate.");
+            continue;
+          }
+          last_projected_position_ = projected.T_map_goal.translation();
+        }
         RCLCPP_INFO(this->get_logger(), "[Request %lu] action_type=%u，%s",
                     static_cast<unsigned long>(task.request_id),
                     static_cast<unsigned int>(goal_msg.action_type),
                     goal_msg.reason_summary.c_str());
         pub_goal_->publish(goal_msg);
       } catch (const std::exception& ex) {
-        publish_fault_status(task.request_id, task.localization,
-                             std::string("L3 async reasoning failed: ") + ex.what());
+        std::lock_guard<std::mutex> lock(instruction_mutex_);
+        if (current_task(task))
+          publish_fault_status(task.request_id, task.localization,
+                               std::string("L3 async reasoning failed: ") + ex.what());
       }
     }
   }
@@ -405,7 +459,6 @@ class ReasonerBridgeNode final : public rclcpp::Node {
   std::unique_ptr<FreeSpaceGoalProjector> projector_;
   std::unique_ptr<LlmHttpClient> llm_client_;
 
-  mutable std::shared_mutex snapshot_mutex_;
   std::shared_ptr<const spark_dsg::DynamicSceneGraph> dsg_snapshot_;
 
   Localization localization_;
@@ -414,6 +467,8 @@ class ReasonerBridgeNode final : public rclcpp::Node {
   std::mutex instruction_mutex_;
   std::string active_instruction_;
   uint64_t active_request_id_{0};
+  uint64_t region_epoch_{0};
+  bool wait_for_snapshot_{false};
   std::optional<Eigen::Vector3d> last_projected_position_;
 
   std::mutex queue_mutex_;

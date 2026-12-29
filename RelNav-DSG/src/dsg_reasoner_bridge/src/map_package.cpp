@@ -1,5 +1,7 @@
 #include "dsg_reasoner_bridge/map_package.hpp"
 #include "places_coverage.hpp"
+#include "submap_manager.hpp"
+#include <topo_planner_exec/places_astar.hpp>
 
 #include <fcntl.h>
 #include <unistd.h>
@@ -111,22 +113,22 @@ std::vector<float> unpack_f32le(const std::vector<uint8_t>& bytes) {
   return out;
 }
 
-std::vector<uint8_t> encode_lowres_depth_png(const cv::Mat& depth_m) {
+std::vector<uint8_t> encode_lowres_depth_png(const cv::Mat& depth_m, int width) {
   if (depth_m.empty()) return {};
   cv::Mat resized;
-  if (depth_m.cols == 160 && depth_m.rows == 120 && depth_m.type() == CV_32FC1) {
+  if (depth_m.cols == width && depth_m.rows == 120 && depth_m.type() == CV_32FC1) {
     resized = depth_m;
   } else {
     cv::Mat float_depth;
     if (depth_m.type() == CV_32FC1) float_depth = depth_m;
     else depth_m.convertTo(float_depth, CV_32FC1);
-    cv::resize(float_depth, resized, cv::Size(160, 120), 0, 0, cv::INTER_NEAREST);
+    cv::resize(float_depth, resized, cv::Size(width, 120), 0, 0, cv::INTER_NEAREST);
   }
-  cv::Mat quantized(120, 160, CV_16UC1);
+  cv::Mat quantized(120, width, CV_16UC1);
   for (int r = 0; r < 120; ++r) {
     const float* src = resized.ptr<float>(r);
     uint16_t* dst = quantized.ptr<uint16_t>(r);
-    for (int c = 0; c < 160; ++c) {
+    for (int c = 0; c < width; ++c) {
       const float z = src[c];
       if (std::isnan(z) || z <= 0.25f) dst[c] = 0;
       else if (std::isinf(z) || z >= 5.5f) dst[c] = kFarDepthSentinel;
@@ -143,8 +145,8 @@ std::vector<uint8_t> encode_lowres_depth_png(const cv::Mat& depth_m) {
 cv::Mat decode_lowres_depth_png(const std::vector<uint8_t>& png) {
   if (png.empty()) return {};
   const cv::Mat quantized = cv::imdecode(png, cv::IMREAD_UNCHANGED);
-  if (quantized.type() != CV_16UC1 || quantized.rows != 120 || quantized.cols != 160) {
-    throw std::runtime_error("Invalid 160x120 localization depth PNG in map package");
+  if (quantized.type() != CV_16UC1 || quantized.rows != 120 || (quantized.cols != 160 && quantized.cols != 212)) {
+    throw std::runtime_error("Invalid 160x120 or 212x120 localization depth PNG in map package");
   }
   cv::Mat out;
   quantized.convertTo(out, CV_32FC1, 0.0005);
@@ -203,8 +205,9 @@ void validate_package_invariants(const MapPackageData& data, double robot_radius
       throw std::invalid_argument("Duplicate keyframe_id in MapPackage visual index");
     }
     if (!kf.orb_descriptors.empty() &&
-        (kf.orb_descriptors.type() != CV_8UC1 || kf.orb_descriptors.cols != 32)) {
-      throw std::invalid_argument("ORB descriptors must be CV_8UC1 [N x 32]");
+        (kf.orb_descriptors.type() != CV_8UC1 || kf.orb_descriptors.cols != 32) &&
+        (kf.orb_descriptors.type() != CV_32FC1 || kf.orb_descriptors.cols != 257)) {
+      throw std::invalid_argument("Expected ORB or PLNet descriptors");
     }
     if (static_cast<size_t>(kf.orb_descriptors.rows) != kf.camera_points.size()) {
       throw std::invalid_argument("ORB descriptor row count does not match camera_points size");
@@ -260,7 +263,8 @@ std::string sha256_hex(const void* data, size_t size) {
 }
 
 fs::path stage_map_package(const fs::path& root_dir, const MapPackageData& data,
-                           double robot_radius_m, const KeyframeStore::Snapshot& archive) {
+                           double robot_radius_m, const KeyframeStore::Snapshot& archive,
+                           const AtlasFiles& atlas) {
   validate_package_invariants(data, robot_radius_m);
   const auto coverage = detail::places_coverage(data, robot_radius_m);
   detail::require_connected_places(coverage);
@@ -338,7 +342,8 @@ fs::path stage_map_package(const fs::path& root_dir, const MapPackageData& data,
         const cv::Mat contig = kf.orb_descriptors.isContinuous()
                                    ? kf.orb_descriptors
                                    : kf.orb_descriptors.clone();
-        orb_bytes.assign(contig.data, contig.data + contig.total() * contig.elemSize());
+        if (contig.type() == CV_32F) orb_bytes = pack_f32le(contig.ptr<float>(), contig.total());
+        else orb_bytes.assign(contig.data, contig.data + contig.total());
       }
       std::vector<float> flat_pts;
       flat_pts.reserve(kf.camera_points.size() * 3);
@@ -354,18 +359,19 @@ fs::path stage_map_package(const fs::path& root_dir, const MapPackageData& data,
       }
       const auto pts_le = pack_f32le(flat_pts.data(), flat_pts.size());
       const auto gdesc_le = pack_f32le(kf.global_descriptor.data(), kf.global_descriptor.size());
-      const auto depth_png = encode_lowres_depth_png(kf.depth_lowres_m);
+      const auto depth_png = encode_lowres_depth_png(kf.depth_lowres_m, data.calibration.width == 848 ? 212 : 160);
       vindex["keyframes"].push_back({
           {"keyframe_id", kf.keyframe_id},
           {"stamp_ns", kf.stamp_ns},
           {"T_map_base", encode_isometry(kf.T_map_base)},
+          {"local_type", kf.orb_descriptors.type() == CV_32F ? "plnet_f32le" : "orb"},
           {"orb_rows", kf.orb_descriptors.rows},
           {"orb_bytes", Json::binary(std::move(orb_bytes))},
           {"camera_points_f32le", Json::binary(pts_le)},
           {"bow_word_ids", std::move(bow_ids)},
           {"bow_word_weights", std::move(bow_weights)},
           {"global_desc_f32le", Json::binary(gdesc_le)},
-          {"depth_160x120_png", Json::binary(depth_png)},
+          {data.calibration.width == 848 ? "depth_212x120_png" : "depth_160x120_png", Json::binary(depth_png)},
           {"is_identity_anchor", kf.is_identity_anchor},
       });
     }
@@ -404,6 +410,29 @@ fs::path stage_map_package(const fs::path& root_dir, const MapPackageData& data,
           {"visual_index.cbor",
            {{"bytes", cbor_bytes.size()},
             {"sha256", sha256_hex(cbor_bytes.data(), cbor_bytes.size())}}}}}};
+    // Package the exact same supported slices used by online planning.
+    // A combined atlas may have extra adjacent meshes at runtime, so its
+    // planner rasterizes that immutable snapshot again without disk writes.
+    if (const auto mesh = data.dsg->mesh(); mesh && mesh->numFaces()) {
+      const auto rows = topo_planner_exec::pack_tomogram(*mesh, robot_radius_m);
+      if (!rows.empty()) {
+        const auto bytes = pack_f32le(rows.data(), rows.size());
+        write_bytes_synced(staging_dir / "tomogram.f32le", bytes.data(), bytes.size());
+        manifest["files"]["tomogram.f32le"] = {
+          {"bytes", bytes.size()}, {"sha256", sha256_hex(bytes.data(), bytes.size())},
+          {"resolution_m", 0.08}, {"pre_erosion", true}, {"robot_radius_m", robot_radius_m},
+          {"columns", {"x", "y", "slice_idx", "ground_z", "ceiling_z", "trav_cost", "grad_yaw"}}};
+      }
+    }
+    // Stage both atlas files before publishing the immutable directory. In
+    // particular, a lost index must never downgrade a multi-floor atlas to F1.
+    auto stage_file = [&](const std::string& name, const auto& bytes) {
+      if (bytes.empty()) return;
+      write_bytes_synced(staging_dir / name, bytes.data(), bytes.size());
+      manifest["files"][name] = {{"bytes", bytes.size()}, {"sha256", sha256_hex(bytes.data(), bytes.size())}};
+    };
+    stage_file("retrieval.cbor", atlas.retrieval);
+    stage_file("atlas_manifest.json", atlas.index);
     const std::string manifest_str = manifest.dump(2);
     write_bytes_synced(staging_dir / "manifest.json", manifest_str.data(), manifest_str.size());
     sync_path(staging_dir);
@@ -422,12 +451,45 @@ fs::path stage_map_package(const fs::path& root_dir, const MapPackageData& data,
   }
 }
 
+static std::vector<uint8_t> read_verified_file(const fs::path& dir, const Json& files,
+                                               const std::string& name) {
+  const auto& spec = files.at(name);
+  auto bytes = read_all_bytes(dir / name);
+  if (bytes.size() != spec.at("bytes").get<size_t>() ||
+      sha256_hex(bytes.data(), bytes.size()) != spec.at("sha256").get<std::string>())
+    throw std::runtime_error("MapPackage integrity check failed for " + name);
+  return bytes;
+}
+
+std::optional<std::string> verified_atlas(const fs::path& version_dir) {
+  const auto manifest = Json::parse(read_all_bytes(version_dir / "manifest.json"));
+  const auto& files = manifest.at("files");
+  if (!files.contains("atlas_manifest.json")) {
+    if (files.contains("retrieval.cbor") || fs::exists(version_dir / "atlas_manifest.json"))
+      throw std::runtime_error("Cannot use an unverified atlas or standalone neighbour as a map root");
+    return std::nullopt;
+  }
+  const auto bytes = read_verified_file(version_dir, files, "atlas_manifest.json");
+  return std::string(bytes.begin(), bytes.end());
+}
+
 static void write_active_version(const fs::path& root_dir, const std::string& version) {
   const auto ptr_path = root_dir / "active_version.json";
   std::string previous;
   if (fs::exists(ptr_path)) {
     previous = Json::parse(read_all_bytes(ptr_path)).at("active_version").get<std::string>();
     if (version == previous) return;
+  }
+  // Rebuild the human-readable root mirror on activation and rollback. Readers
+  // always resolve the active pointer and verify the authoritative version copy.
+  const auto atlas = verified_atlas(root_dir / "versions" / version);
+  const auto mirror = root_dir / "atlas_manifest.json";
+  if (atlas) {
+    const auto temp = root_dir / ("atlas_manifest.json.tmp." + std::to_string(::getpid()));
+    write_bytes_synced(temp, atlas->data(), atlas->size());
+    fs::rename(temp, mirror);
+  } else if (!previous.empty() && fs::exists(root_dir / "versions" / previous / "atlas_manifest.json")) {
+    fs::remove(mirror);
   }
   const Json ptr = {{"active_version", version}, {"previous_version", previous}};
   const auto bytes = ptr.dump(2);
@@ -451,6 +513,7 @@ void activate_map_package(const fs::path& root_dir, const std::string& version) 
   const auto pkg = load_map_package_dir(root_dir / "versions" / version);
   if (pkg.map_version != version) throw std::invalid_argument("Invalid target map version");
   detail::require_connected_places(detail::places_coverage(pkg, 0.36));
+  SubmapManager(root_dir / "versions" / version).verify_members(pkg.calibration);
   write_active_version(root_dir, version);
 }
 
@@ -497,17 +560,16 @@ MapPackageData load_map_package_dir(const fs::path& version_dir,
 
   const auto& files = manifest.at("files");
   auto check_and_read = [&](const std::string& name) {
-    const auto& spec = files.at(name);
-    const size_t expected_bytes = spec.at("bytes").get<size_t>();
-    const std::string expected_sha = spec.at("sha256").get<std::string>();
-    auto bytes = read_all_bytes(version_dir / name);
-    if (bytes.size() != expected_bytes ||
-        sha256_hex(bytes.data(), bytes.size()) != expected_sha) {
-      throw std::runtime_error("MapPackage integrity check failed for " + name);
-    }
-    return bytes;
+    return read_verified_file(version_dir, files, name);
   };
-
+  if (files.contains("atlas_manifest.json")) {
+    const auto index = Json::parse(check_and_read("atlas_manifest.json"));
+    if (index.at("map_version") != out.map_version || !files.contains("retrieval.cbor"))
+      throw std::runtime_error("Atlas manifest version or retrieval mismatch");
+  }
+  if (files.contains("retrieval.cbor")) (void)check_and_read("retrieval.cbor");
+  if (files.contains("tomogram.f32le") && check_and_read("tomogram.f32le").size() % (7*sizeof(float)))
+    throw std::runtime_error("Invalid tomogram row length");
   const auto dsg_bytes = check_and_read("dsg_with_mesh.bin");
   const auto nav_bytes = check_and_read("navigation_meta.json");
   const auto idx_bytes = check_and_read("visual_index.cbor");
@@ -561,10 +623,17 @@ MapPackageData load_map_package_dir(const fs::path& version_dir,
     kf.T_map_base = decode_isometry(item.at("T_map_base").get<std::array<double, 12>>());
     const int rows = item.at("orb_rows").get<int>();
     const auto& orb_bytes = item.at("orb_bytes").get_binary();
-    if (rows < 0 || orb_bytes.size() != static_cast<size_t>(rows) * 32) {
+    const auto type = item.value("local_type", std::string("orb"));
+    const bool plnet = type == "plnet_f32le";
+    if ((!plnet && type != "orb") || rows < 0 ||
+        orb_bytes.size() != static_cast<size_t>(rows) * (plnet ? 257 * sizeof(float) : 32)) {
       throw std::runtime_error("Corrupted ORB descriptor table in visual_index.cbor");
     }
-    if (rows > 0) {
+    if (rows > 0 && plnet) {
+      const auto values = unpack_f32le(orb_bytes);
+      kf.orb_descriptors = cv::Mat(values).reshape(1, rows).clone();
+      if (!cv::checkRange(kf.orb_descriptors)) throw std::runtime_error("Nonfinite PLNet index");
+    } else if (rows > 0) {
       kf.orb_descriptors = cv::Mat(rows, 32, CV_8UC1);
       std::memcpy(kf.orb_descriptors.data, orb_bytes.data(), orb_bytes.size());
     }
@@ -585,7 +654,7 @@ MapPackageData load_map_package_dir(const fs::path& version_dir,
       kf.bow_words[bow_ids[i].get<uint32_t>()] = bow_weights[i].get<double>();
     }
     kf.global_descriptor = unpack_f32le(item.at("global_desc_f32le").get_binary());
-    kf.depth_lowres_m = decode_lowres_depth_png(item.at("depth_160x120_png").get_binary());
+    kf.depth_lowres_m = decode_lowres_depth_png(item.at(item.contains("depth_212x120_png") ? "depth_212x120_png" : "depth_160x120_png").get_binary());
     kf.is_identity_anchor = item.value("is_identity_anchor", false);
     out.keyframes.push_back(std::move(kf));
   }
@@ -611,11 +680,12 @@ MapPackageData rollback_map_package(const fs::path& root_dir,
   const auto ptr_bytes = read_all_bytes(ptr_path);
   const Json ptr = Json::parse(ptr_bytes.begin(), ptr_bytes.end());
   const std::string previous = ptr.value("previous_version", "");
-  if (previous.empty()) {
+  if (previous.empty() || fs::path(previous).has_parent_path() || previous == "." || previous == "..") {
     throw std::runtime_error("No previous_version available for rollback");
   }
   auto verified = load_map_package_dir(root_dir / "versions" / previous, expected, robot_radius_m);
   if (verified.map_version != previous) throw std::runtime_error("Rollback version mismatch");
+  SubmapManager(root_dir / "versions" / previous).verify_members(verified.calibration);
   write_active_version(root_dir, previous);
   return verified;
 }

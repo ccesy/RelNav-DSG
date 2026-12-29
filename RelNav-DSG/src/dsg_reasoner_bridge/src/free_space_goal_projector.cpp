@@ -141,7 +141,7 @@ ProjectedGoalResult FreeSpaceGoalProjector::project_to_safe_place(
     res.target_place_id = gw_id;
     res.clearance_radius_m = clear_m;
     res.T_map_goal.setIdentity();
-    res.T_map_goal.translation() = Eigen::Vector3d(gw_pos.x(), gw_pos.y(), T_map_base_snap.translation().z());
+    res.T_map_goal.translation() = Eigen::Vector3d(gw_pos.x(), gw_pos.y(), gw_pos.z());
     res.T_map_goal.linear() =
         Eigen::AngleAxisd(yaw_rad, Eigen::Vector3d::UnitZ()).toRotationMatrix();
     res.action_type = SemanticActionType::kExploreFrontier;
@@ -151,6 +151,29 @@ ProjectedGoalResult FreeSpaceGoalProjector::project_to_safe_place(
 
   // Case 2: Relative Object Goal (ROBOT_EGO or BETWEEN_OBJECTS)
   const auto* objects_layer = dsg.findLayer(spark_dsg::DsgLayers::OBJECTS);
+  // A named room can be selected directly, without inventing an
+  // object inside it. Use a reachable Place in that room as the anchor.
+  if (decision.anchor_symbols.size()==1) {
+    const auto target=parse_node_symbol_string(decision.anchor_symbols.front());
+    const auto* rooms=dsg.findLayer(spark_dsg::DsgLayers::ROOMS);
+    if (target && rooms && rooms->hasNode(*target)) {
+      double best=std::numeric_limits<double>::infinity();
+      for (const auto& [id,walk]:reachable_walk_m) {
+        const auto& place=places_layer.getNode(id);
+        const auto* attrs=place.tryAttributes<spark_dsg::PlaceNodeAttributes>();
+        if (place.getParent()!=target || !attrs || attrs->distance<=robot_radius_m_ || walk>=best) continue;
+        best=walk;
+        res.T_map_goal=T_map_base_snap;
+        res.T_map_goal.translation()=attrs->position;
+        res.target_place_id=id;
+        res.clearance_radius_m=attrs->distance;
+      }
+      res.success=std::isfinite(best);
+      if (!res.success) res.error_message="Room has no reachable supported place";
+      return res;
+    }
+  }
+
   if (objects_layer == nullptr || decision.anchor_symbols.empty()) {
     res.error_message = "Missing OBJECTS layer or empty anchor_ids for GOTO_PLACE.";
     return res;
@@ -167,6 +190,16 @@ ProjectedGoalResult FreeSpaceGoalProjector::project_to_safe_place(
     anchors.push_back(&objects_layer->getNode(*oid_opt));
   }
 
+  if (anchors.size()>1) {
+    const auto& first=anchors.front()->attributes().metadata.get();
+    for (const auto* anchor:anchors) {
+      const auto& next=anchor->attributes().metadata.get();
+      if (first.contains("floor_id") && next.contains("floor_id") && first.at("floor_id")!=next.at("floor_id")) {
+        res.error_message="Cannot project a midpoint between different floors";
+        return res;
+      }
+    }
+  }
   const Eigen::Vector2d p_robot_xy = T_map_base_snap.translation().head<2>();
   const Eigen::Vector2d p_obj1_xy = anchors[0]->attributes().position.head<2>();
   Eigen::Vector2d g_ideal_xy = p_obj1_xy;
@@ -218,6 +251,10 @@ ProjectedGoalResult FreeSpaceGoalProjector::project_to_safe_place(
     if (p_attrs == nullptr || p_attrs->distance <= robot_radius_m_) {
       continue;
     }
+    const auto& object_meta=anchors.front()->attributes().metadata.get();
+    const auto& place_meta=p_node->attributes().metadata.get();
+    if (object_meta.contains("submap_id") &&
+        (!place_meta.contains("submap_id") || place_meta.at("submap_id")!=object_meta.at("submap_id"))) continue;
     const Eigen::Vector2d p_xy = p_node->attributes().position.head<2>();
     const double objective = (p_xy - g_ideal_xy).norm() + kGeodesicTieBreakWeight * walk_m;
     if (objective < best_objective) {

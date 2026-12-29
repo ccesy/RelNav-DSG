@@ -46,9 +46,13 @@ find_package(tf2_eigen REQUIRED)
 find_package(hydra_msgs REQUIRED)
 find_package(pose_graph_tools_msgs REQUIRED)
 find_package(relnav_msgs REQUIRED)
+find_package(trt_semseg_ros REQUIRED)
 find_package(spark_dsg REQUIRED)
 find_package(Eigen3 REQUIRED)
 find_package(CUDAToolkit REQUIRED)
+find_path(TENSORRT_INCLUDE_DIR NvInfer.h HINTS ${CUDAToolkit_INCLUDE_DIRS} REQUIRED)
+find_library(TENSORRT_PLUGIN nvinfer_plugin HINTS ${CUDAToolkit_LIBRARY_DIR} /usr/local/cuda/lib64 REQUIRED)
+find_library(TENSORRT_LIBRARY nvinfer HINTS ${CUDAToolkit_LIBRARY_DIR} /usr/local/cuda/lib64 REQUIRED)
 find_package(nlohmann_json REQUIRED)
 find_package(CURL REQUIRED)
 find_package(yaml-cpp REQUIRED)
@@ -89,6 +93,10 @@ target_link_libraries(cuda_dense_align_core PUBLIC
 
 # ROS 2 ComposableNodes Library
 add_library(dsg_reasoner_components SHARED
+  src/salad_trt_extractor.cpp
+  src/airslam_plnet_trt.cpp
+  src/submap_manager.cpp
+  src/apriltag_floor_anchor.cpp
   src/keyframe_bow_component.cpp
   src/odom_covariance_adapter.cpp
   src/dense_loop_verifier.cpp
@@ -105,6 +113,7 @@ target_include_directories(dsg_reasoner_components PUBLIC
   $<INSTALL_INTERFACE:include>
   ${OpenCV_INCLUDE_DIRS}
   ${DBoW2_INCLUDE_DIRS}
+  ${TENSORRT_INCLUDE_DIR}
 )
 target_link_libraries(dsg_reasoner_components PUBLIC
   dsg_reasoner_core
@@ -112,6 +121,8 @@ target_link_libraries(dsg_reasoner_components PUBLIC
   hydra::hydra
   ${OpenCV_LIBS}
   ${DBoW2_LIBRARIES}
+  ${TENSORRT_LIBRARY}
+  ${TENSORRT_PLUGIN}
   yaml-cpp
 )
 ament_target_dependencies(dsg_reasoner_components PUBLIC
@@ -131,6 +142,7 @@ ament_target_dependencies(dsg_reasoner_components PUBLIC
   hydra_msgs
   pose_graph_tools_msgs
   relnav_msgs
+  trt_semseg_ros
 )
 
 if(isaac_ros_nitros_FOUND AND isaac_ros_nitros_image_type_FOUND AND isaac_ros_managed_nitros_FOUND)
@@ -175,12 +187,20 @@ install(TARGETS dsg_reasoner_core cuda_dense_align_core dsg_reasoner_components
 install(DIRECTORY include/
   DESTINATION include
 )
+install(PROGRAMS scripts/prepare_plnet.py scripts/train_salad.py DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY config/
   DESTINATION share/${PROJECT_NAME}/config
 )
 
 if(BUILD_TESTING)
   enable_testing()
+  add_executable(semantic_fixture EXCLUDE_FROM_ALL test/semantic_fixture.cpp)
+  target_link_libraries(semantic_fixture PRIVATE dsg_reasoner_components)
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(vision_recovery_test test/vision_recovery_test.cpp)
+  target_link_libraries(vision_recovery_test dsg_reasoner_components)
+  ament_add_gtest(submap_apriltag_reloc_test test/submap_apriltag_reloc_test.cpp)
+  target_link_libraries(submap_apriltag_reloc_test dsg_reasoner_components)
   add_executable(p2_replay EXCLUDE_FROM_ALL test/p2_replay.cpp)
   target_link_libraries(p2_replay PRIVATE dsg_reasoner_components)
 

@@ -22,7 +22,8 @@ class MapCorrector {
                const Eigen::Isometry3d& base_T_camera, const bool& degraded);
   ~MapCorrector();
   Eigen::Vector3d keyframePositionMap(size_t key, const Eigen::Isometry3d& odom_T_base) const;
-  bool latestSnapshot(Trajectory& poses_out, spark_dsg::DynamicSceneGraph::Ptr& dsg_out) const;
+  bool latestSnapshot(Trajectory& poses_out, spark_dsg::DynamicSceneGraph::Ptr& dsg_out,
+                      RegionGraphs& graphs_out) const;
 
  private:
   using Cameras = geometry_msgs::msg::PoseArray;
@@ -40,6 +41,10 @@ class MapCorrector {
   const bool& degraded_;
   std::filesystem::path output_;
   std::string config_path_, labels_path_;
+  std::string floor_;
+  bool outdoor_{false};
+  double height_{3.0};
+  RegionGraphs latest_regions_;
   rclcpp::Publisher<Update>::SharedPtr publisher_;
   rclcpp::Subscription<Update>::SharedPtr online_;
   rclcpp::Subscription<Cameras>::SharedPtr trajectory_;
@@ -57,6 +62,7 @@ class MapCorrector {
   KeyframeStore::Snapshot frames_;
   Trajectory poses_;
   Trajectory baked_poses_;
+  Trajectory snapshot_poses_;  // Committed with latest_dsg_ and latest_regions_ under mutex_.
   spark_dsg::DynamicSceneGraph::Ptr latest_dsg_;
   sensor_msgs::msg::CameraInfo calibration_;
   Eigen::Isometry3d extrinsics_;

@@ -1,6 +1,13 @@
+#include "submap_manager.hpp"
+#include "localization_vision.hpp"
+#include <cstdlib>
+#include <fcntl.h>
 #include "dsg_reasoner_bridge/global_tsdf_dsg_rebuilder.hpp"
 #include "dsg_reasoner_bridge/map_change_evaluator.hpp"
 #include "places_coverage.hpp"
+#include <topo_planner_exec/pct_tomogram_planner.hpp>
+#include <spark_dsg/mesh.h>
+#include <unistd.h>
 
 #include <DBoW2/DBoW2.h>
 #include <nlohmann/json.hpp>
@@ -26,11 +33,20 @@ Json read_json(const fs::path& path) {
   return Json::parse(in);
 }
 
-void check_route(MapPackageData& pkg, const Json& route) {
+// Require an explicit legacy request to inspect a single-floor mesh via Places.
+// Atlas routes are checked leg by leg against the actual resident neighbours.
+void check_route(MapPackageData& pkg, const Json& route, const fs::path& version_dir = {}) {
+  const auto index = version_dir.empty() ? std::nullopt : verified_atlas(version_dir);
+  const Json atlas = index ? Json::parse(*index) : Json{};
+  std::unique_ptr<SubmapManager> manager;
+  if (index) {
+    manager = std::make_unique<SubmapManager>(version_dir);
+    manager->verify_members(pkg.calibration);
+  }
   if (!route.contains("route_id") || !route.contains("revision") ||
       route.at("map_version") != pkg.map_version || route.at("floor_id") != pkg.floor_id ||
-      !route.at("checkpoints").is_array() || route.at("checkpoints").size() != 5) {
-    throw std::runtime_error("Route requires route_id, revision, matching map version, floor and five checkpoints");
+      !route.at("checkpoints").is_array() || route.at("checkpoints").empty()) {
+    throw std::runtime_error("Route requires route_id, revision, matching map version, floor and one or more checkpoints");
   }
   std::vector<topo_planner_exec::BlockedSphere> zones;
   for (const auto& z : pkg.forbidden_zones) zones.push_back({z.center_map_m, z.radius_m});
@@ -52,6 +68,29 @@ void check_route(MapPackageData& pkg, const Json& route) {
   if (pkg.keyframes.empty()) throw std::runtime_error("Route has no mapped start");
   Eigen::Vector3d start = pkg.keyframes.front().T_map_base.translation();
   std::vector<PatrolCheckpointSpec> visits;
+  std::string source = index ? manager->active() : pkg.floor_id;
+  std::string loaded, source_floor = pkg.floor_id;
+  Json residents;
+  topo_planner_exec::PctTomogramPlanner pct;
+  const bool legacy_places = route.value("legacy_places_only", false);
+  if (index && legacy_places)
+    throw std::invalid_argument("Places-only validation is unavailable for atlas routes");
+  const bool use_mesh = index || (!legacy_places && pkg.dsg->mesh() && pkg.dsg->mesh()->numFaces());
+  const double start_z = start.z();
+  const double height = route.value("base_height_m", .319);
+  std::map<std::string,std::vector<PatrolCheckpointSpec>> visits_by_member;
+  std::map<std::string,std::vector<PatrolCheckpointSpec>> approved;
+  if (index) {
+    // All zone coordinates are already in the common PGO map frame.
+    for (const auto& member : atlas.at("submaps")) {
+      const auto part = load_map_package_dir(version_dir.parent_path().parent_path() /
+          member.at("path").get<std::string>(), pkg.calibration);
+      approved[member.at("submap_id").get<std::string>()] = part.checkpoints;
+      for (const auto& zone : part.forbidden_zones)
+        zones.push_back({zone.center_map_m,zone.radius_m});
+    }
+    planner.set_forbidden_zones(zones);
+  }
   for (const auto& entry : route.at("checkpoints")) {
     PatrolCheckpointSpec cp;
     cp.checkpoint_id = entry.at("checkpoint_id").get<std::string>();
@@ -61,31 +100,82 @@ void check_route(MapPackageData& pkg, const Json& route) {
     cp.T_map_goal.linear() = Eigen::AngleAxisd(entry.value("yaw_rad", 0.0), Eigen::Vector3d::UnitZ()).toRotationMatrix();
     cp.dwell_s = entry.value("dwell_s", 1.0);
     cp.require_photo = entry.value("require_photo", true);
-    if (cp.checkpoint_id.empty() || !cp.T_map_goal.matrix().allFinite()) {
+    if (cp.checkpoint_id.empty() || !cp.T_map_goal.matrix().allFinite() ||
+        !std::isfinite(cp.dwell_s) || cp.dwell_s<0) {
       throw std::invalid_argument("Invalid route checkpoint");
     }
-    const auto from = planner.find_nearest_valid_place(places, start);
-    const auto to = from ? planner.nearest_reachable_place(places, *from, goal) : std::nullopt;
-    if (!to || !planner.plan_route(places, start, *to, goal).success) {
-      throw std::runtime_error("Unreachable route checkpoint: " + cp.checkpoint_id);
+    const std::string floor = entry.value("floor_id", pkg.floor_id);
+    const std::string requested = entry.value("submap_id", "");
+    if (use_mesh) {
+      if (loaded != source) {
+        if (manager) {
+          auto local = manager->load(source);
+          residents = local.dsg->metadata.get().at("resident_submaps");
+          if (!local.dsg->mesh() || !local.dsg->mesh()->numFaces())
+            throw std::runtime_error("Missing atlas support mesh in " + source);
+          // Recompute clearance once on the combined mesh, including seams.
+          pct.rebuild(*local.dsg->mesh(), .36);
+        } else {
+          pct.rebuild(*pkg.dsg->mesh(), .36);
+        }
+        loaded = source;
+      }
+      std::string target;
+      if (manager) {
+        for (const auto& r : residents) {
+          const auto id = r.at("id").get<std::string>();
+          if (r.at("floor") != floor || (!requested.empty() && id != requested)) continue;
+          if (r.at("outdoor").get<bool>()) {
+            if (SubmapManager::outdoor_tile(goal) != id) continue;
+          } else if (std::abs(goal.z()-r.at("z").get<double>()) > r.value("half_height", 1.5)) continue;
+          target = id;
+          break;
+        }
+      } else if (floor == pkg.floor_id && (requested.empty() || requested == pkg.floor_id)) {
+        target = source;
+      }
+      if (target.empty()) throw std::runtime_error("Nonresident or wrong-floor checkpoint " + cp.checkpoint_id);
+      const auto path = pct.plan(start, goal, height, [&](const auto& a, const auto& b) {
+        return planner.segment_blocked(a,b);
+      });
+      if (path.empty() || std::abs(path.back().base.z()-goal.z()) > .35 ||
+          (floor != source_floor && std::none_of(path.begin(),path.end(),[](auto& wp){return wp.stair;}))) {
+        throw std::runtime_error("No continuous supported PCT route to " + cp.checkpoint_id);
+      }
+      source = target;
+      source_floor = floor;
+      start = path.back().base;
+      visits_by_member[target].push_back(cp);
+    } else {
+      const auto from = planner.find_nearest_valid_place(places, start);
+      const auto to = from ? planner.nearest_reachable_place(places, *from, goal) : std::nullopt;
+      if (floor != pkg.floor_id || std::abs(goal.z()-start_z) > .35 ||
+          (!requested.empty() && requested != pkg.floor_id) ||
+          !to || !planner.plan_route(places, start, *to, goal).success) {
+        throw std::runtime_error("Unreachable route checkpoint: " + cp.checkpoint_id);
+      }
+      start = goal;
     }
-    start = goal;
     visits.push_back(std::move(cp));
   }
   // A route may revisit a physical point. Match each approved visit once, in any order.
-  if (!pkg.checkpoints.empty() && !std::is_permutation(
-          visits.begin(), visits.end(), pkg.checkpoints.begin(), pkg.checkpoints.end(),
-          [](const auto& a, const auto& b) {
-            return a.checkpoint_id == b.checkpoint_id && a.T_map_goal.isApprox(b.T_map_goal);
-          })) {
-    throw std::runtime_error("Route visits do not match map checkpoints");
+  const auto verify_visits=[](const auto& actual, const auto& expected) {
+    if (!expected.empty() && !std::is_permutation(
+        actual.begin(), actual.end(), expected.begin(), expected.end(), [](const auto& a, const auto& b) {
+          return a.checkpoint_id == b.checkpoint_id && a.T_map_goal.isApprox(b.T_map_goal);
+        })) throw std::runtime_error("Route visits do not match approved checkpoints");
+  };
+  if (manager) {
+    for (const auto& [id, expected] : approved) verify_visits(visits_by_member[id], expected);
+  } else {
+    verify_visits(visits, pkg.checkpoints);
+    pkg.checkpoints = std::move(visits);
   }
-  pkg.checkpoints = std::move(visits);
 }
 
 // 变化检测从原图采样 (2u, 2v) 处的实测射线。640×480 输入得到 320×240 深度，
 // 调用方同步将焦距和主点除以 2。直接取样可避免前景与背景在物体轮廓处混合。
-// 定位仍单独生成 160×120 索引，两种分辨率的投影不能混用内参。
+// 定位仍单独生成 212×120 或 160×120 索引，两种分辨率的投影不能混用内参。
 cv::Mat change_depth(const cv::Mat& depth) {
   cv::Mat sampled(depth.rows / 2, depth.cols / 2, CV_32F);
   for (int v = 0; v < sampled.rows; ++v) {
@@ -181,24 +271,30 @@ std::vector<Observation> load_reviewed(const MapPackageData& parent, const fs::p
 // 对遮罩后的同一份观测重建 ORB、三维点、词袋及定位深度。三维点的下标必须与描述子行号一致，
 // 因此无法反投影的关键点保留 NaN 占位。清空旧词袋可防止整帧无特征时残留旧检索结果。
 void index_frame(const CompressedKeyframe& frame, const MapCalibrationSpec& cal,
-                 const OrbVocabulary& vocabulary, MapKeyframeRecord& record) {
+                 const OrbVocabulary& vocabulary, MapKeyframeRecord& record,
+                 AirslamPlnetTrt* plnet) {
   cv::Mat rgb, depth, labels, gray;
   frame.decode(rgb, depth, labels);
   cv::cvtColor(rgb, gray, cv::COLOR_RGB2GRAY);
   std::vector<cv::KeyPoint> points;
   cv::ORB::create(cal.num_orb_features)->detectAndCompute(gray, depth > 0, points, record.orb_descriptors);
+  // DBoW2 always consumes ORB. Keep PLNet maps homogeneous after replacing
+  // a reviewed frame, otherwise descriptors cannot be matched across days.
   std::vector<cv::Mat> features;
+  for (int i=0;i<record.orb_descriptors.rows;++i)
+    features.push_back(record.orb_descriptors.row(i));
+  record.bow_words.clear();
+  if (!features.empty()) vocabulary.transform(features, record.bow_words);
+  if (plnet) plnet->detect(gray, points, record.orb_descriptors);
   record.camera_points.clear();
   for (const auto& kp : points) {
     const auto& p = kp.pt;
-    float z = depth.at<float>(cvRound(p.y), cvRound(p.x));
+    const int x=cvRound(p.x), y=cvRound(p.y);
+    float z = x>=0 && y>=0 && x<depth.cols && y<depth.rows ? depth.at<float>(y,x) : 0;
     if (!std::isfinite(z) || z <= 0) z = std::numeric_limits<float>::quiet_NaN();
     record.camera_points.emplace_back((p.x - cal.K[2]) * z / cal.K[0], (p.y - cal.K[5]) * z / cal.K[4], z);
-    features.push_back(record.orb_descriptors.row(features.size()));
   }
-  record.bow_words.clear();
-  if (!features.empty()) vocabulary.transform(features, record.bow_words);
-  cv::resize(frame.depth_m(), record.depth_lowres_m, {160, 120}, 0, 0, cv::INTER_NEAREST);
+  cv::resize(frame.depth_m(), record.depth_lowres_m, {cal.width == 848 ? 212 : 160, 120}, 0, 0, cv::INTER_NEAREST);
 }
 
 // 历史相机在某些方向只记录了远射线，没有可向新图投影的表面。这会让新增物体的轮廓缺失。
@@ -280,15 +376,156 @@ double overlap_cost(const Eigen::Isometry3d& a, const Eigen::Isometry3d& b) {
   return d2 + 4 * (1.0 - cosine);
 }
 
+// Copy only the compressed groups of a member with a bundled archive.
+// A historical map can instead have an operator-managed external archive.
+KeyframeStore::Snapshot bundled_archive(const fs::path& dir, const MapPackageData& pkg) {
+  KeyframeStore::Snapshot result;
+  if (!fs::is_directory(dir / "keyframes")) return result;
+  auto append = [&](const auto& record) {
+    auto frame = CompressedKeyframe::read(dir / "keyframes" / (std::to_string(record.keyframe_id)+".cbor"));
+    if (frame->stamp_ns != record.stamp_ns) throw std::runtime_error("Atlas archive timestamp mismatch");
+    result.push_back(std::move(frame));
+  };
+  if (pkg.fusion_order.empty()) for (const auto& record : pkg.keyframes) append(record);
+  else for (const auto& record : pkg.fusion_order) append(record);
+  return result;
+}
+
+// Do not mix member versions within a single localization session. Build an
+// immutable copy, preserving the original anchors and every parallel link.
+// The primary is installed last and only a separate "switch" updates the pointer.
+fs::path stage_atlas(const fs::path& root, Json atlas, const std::string& selected,
+                     const MapPackageData& replacement, const KeyframeStore::Snapshot& archive,
+                     const Json& route) {
+  const auto& next = replacement.map_version;
+  if (next.empty() || next=="." || next==".." || fs::path(next).has_parent_path() ||
+      next==atlas.at("map_version") || replacement.parent_version!=atlas.at("map_version"))
+    throw std::runtime_error("Candidate requires new version and current parent_version");
+  const auto primary = atlas.at("primary").get<std::string>();
+  atlas["map_version"] = next;
+  atlas["updated_submap"] = selected;
+  auto& members = atlas.at("submaps");
+  auto member_dir=[&](const std::string& id) {
+    return id==primary ? fs::path() : fs::path("submaps") / id;
+  };
+  std::vector<std::string> order;
+  bool found = false;
+  for (const auto& member : members) {
+    const auto id = member.at("submap_id").get<std::string>();
+    if (id==selected) {
+      if (member.at("floor_id")!=replacement.floor_id) throw std::runtime_error("Wrong replacement floor");
+      found = true;
+    }
+    if (fs::exists(root / member_dir(id) / "versions" / next))
+      throw std::runtime_error("Immutable version already exists for " + id);
+    if (id!=primary) order.push_back(id);
+  }
+  if (!found) throw std::runtime_error("Unknown submap " + selected);
+  order.push_back(primary);
+  const auto temp = root / (".atlas_candidate_" + std::to_string(::getpid()));
+  if (!fs::create_directory(temp)) throw std::runtime_error("Candidate staging path already in use");
+  struct Cleanup {
+    fs::path path;
+    ~Cleanup() { std::error_code ec; fs::remove_all(path,ec); }
+  } cleanup{temp};
+  for (const auto& id : order) {
+    auto& member = *std::find_if(members.begin(),members.end(),
+        [&](const auto& m){return m.at("submap_id")==id;});
+    const auto prior_dir = root / member.at("path").get<std::string>();
+    auto part = id==selected ? replacement : load_map_package_dir(prior_dir,replacement.calibration);
+    auto old_archive = id==selected ? KeyframeStore::Snapshot{} : bundled_archive(prior_dir,part);
+    part.parent_version = replacement.parent_version;
+    part.map_version = next;
+    Json descriptors=Json::array();
+    Eigen::AlignedBox3d bounds;
+    for (const auto& k : part.keyframes) {
+      bounds.extend(k.T_map_base.translation());
+      descriptors.push_back(k.global_descriptor);
+    }
+    if (part.keyframes.empty()) throw std::runtime_error("Empty replacement visual index");
+    if (const auto& mesh=part.dsg->mesh()) {
+      for (size_t i=0;i<mesh->numVertices();++i) bounds.extend(mesh->pos(i).cast<double>());
+    }
+    member["aabb_min"]={bounds.min().x(),bounds.min().y(),bounds.min().z()};
+    member["aabb_max"]={bounds.max().x(),bounds.max().y(),bounds.max().z()};
+    auto bytes=Json::to_cbor(descriptors);
+    member["path"]=(member_dir(id)/"versions"/next).string();
+    member["retrieval_sha256"]=sha256_hex(bytes.data(),bytes.size());
+    const AtlasFiles files{id==primary ? atlas.dump(2) : std::string{},std::move(bytes)};
+    stage_map_package(temp/member_dir(id),part,.36,id==selected ? archive : old_archive,files);
+  }
+  const auto head=fs::path("versions")/next;
+  auto pkg=load_map_package_dir(temp/head,replacement.calibration);
+  check_route(pkg,route,temp/head);
+  for (const auto& id:order) {
+    const auto dest=root/member_dir(id)/head;
+    fs::create_directories(dest.parent_path());
+    fs::rename(temp/member_dir(id)/head,dest);
+    // Persist the directory entry as well as the content synced by stage_map_package.
+    const int fd=::open(dest.parent_path().c_str(), O_DIRECTORY | O_RDONLY);
+    if (fd<0) throw std::runtime_error("Cannot open installed candidate directory");
+    const int result=::fsync(fd);
+    ::close(fd);
+    if (result!=0) throw std::runtime_error("Cannot sync installed candidate directory");
+  }
+  return root/head;
+}
+
+Json checked_atlas(const fs::path& root, const MapPackageData& primary) {
+  const auto dir = root/"versions"/primary.map_version;
+  const auto data=verified_atlas(dir);
+  if (!data) return {};
+  SubmapManager(dir).verify_members(primary.calibration);
+  return Json::parse(*data);
+}
+
+fs::path selected_dir(const fs::path& root, const Json& index, const std::string& selected) {
+  for (const auto& m:index.at("submaps"))
+    if (m.at("submap_id")==selected) return root/m.at("path").get<std::string>();
+  throw std::runtime_error("Unknown submap " + selected);
+}
+
 // 生成候选版本，保持父版本和活动指针不变。先用原始深度确认变化，再分别遮罩新旧观测。
 // 全量归档供 TSDF 重融，紧凑索引供定位。两条路径共享相同的观测 ID、位姿及遮罩结果。
 void rebuild(const fs::path& root, const std::string& version, const fs::path& archive,
              const fs::path& reviewed, const Json& route, const char* config, const char* labels,
-             const char* vocab_path) {
+             const char* vocab_path, std::string selected) {
   auto parent = load_active_map_package(root);
+  const auto atlas=checked_atlas(root,parent);
+  if (!atlas.is_null()) {
+    if (selected.empty() && atlas.at("submaps").size()>1)
+      throw std::runtime_error("Select a member with --submap ID");
+    if (selected.empty()) selected=atlas.at("primary").get<std::string>();
+    parent=load_map_package_dir(selected_dir(root,atlas,selected),parent.calibration);
+  } else if (!selected.empty()) throw std::runtime_error("Legacy single map has no submaps");
   const auto& cal = parent.calibration;
+  std::unique_ptr<AirslamPlnetTrt> plnet;
+  if (std::any_of(parent.keyframes.begin(),parent.keyframes.end(),[](const auto& k){
+        return k.orb_descriptors.type()==CV_32F;
+      })) {
+    const char* configured=std::getenv("RELNAV_PLNET_ENGINE");
+    fs::path model = configured ? configured : ".runtime/models/plnet.engine";
+    if (!configured && !fs::exists(model) && std::getenv("HOME"))
+      model=fs::path(std::getenv("HOME"))/".cache/relnav-dsg/plnet.engine";
+    if (!fs::is_regular_file(model))
+      throw std::runtime_error("Set RELNAV_PLNET_ENGINE to rebuild a PLNet map");
+    plnet=std::make_unique<AirslamPlnetTrt>(model.string());
+  }
   MapChangeAggregator aggregator;
   auto observations = load_reviewed(parent, archive, reviewed, aggregator);
+  // floor_id alone is insufficient to identify an outdoor review. Enforce
+  // the same 40 m extent and half-storey overlap as the original publisher.
+  if (!atlas.is_null()) {
+    for (const auto& member:atlas.at("submaps")) {
+      if (member.at("submap_id")!=selected) continue;
+      const auto xyz=member.at("center").get<std::array<double,3>>();
+      const Eigen::Vector3d center(xyz.data());
+      const RegionLayout layout{center,parent.floor_id,member.at("outdoor"),atlas.value("floor_height_m",3.)};
+      for (const auto& obs:observations)
+        if (!layout.inside(center,obs.record.T_map_base.translation()))
+          throw std::runtime_error("Reviewed pose outside selected atlas region");
+    }
+  }
   auto changes = aggregator.confirmed_changes();
   extend_additions(parent, observations, changes);
   for (auto& obs : observations) {
@@ -305,6 +542,14 @@ void rebuild(const fs::path& root, const std::string& version, const fs::path& a
   KeyframeStore::Snapshot frames;
   Trajectory poses;
   uint64_t next_id = 0;
+  if (!atlas.is_null()) {
+    // Keyframe IDs also identify overlap duplicates across tile boundaries.
+    for (const auto& member:atlas.at("submaps")) {
+      const auto part=load_map_package_dir(root/member.at("path").get<std::string>(),cal);
+      for (const auto& k:part.keyframes) next_id=std::max(next_id,k.keyframe_id+1);
+      for (const auto& f:part.fusion_order) next_id=std::max(next_id,f.keyframe_id+1);
+    }
+  }
   // indexed 只指向父图已有的视觉记录，affected 记录本次实际被遮罩的旧索引 ID。
   // 新增记录暂存在独立容器中，避免扩容使这里保存的指针失效。
   std::unordered_map<uint64_t, MapKeyframeRecord*> indexed;
@@ -321,6 +566,11 @@ void rebuild(const fs::path& root, const std::string& version, const fs::path& a
     if (frame->stamp_ns != record.stamp_ns || frame->depth_m().size() != cv::Size(cal.width, cal.height)) {
       throw std::runtime_error("Archive mismatch at keyframe " + std::to_string(record.keyframe_id));
     }
+    // A clipped regional archive can start midway through the global route
+    // or re-enter after a gap. Do not interpolate from an unrelated tile.
+    if (legacy && !atlas.is_null() && (frames.empty() ||
+        record.keyframe_id != parent.fusion_order[frames.size()-1].keyframe_id + 1))
+      frame->mapping_before.clear();
     // 中间曝光也会融合进 TSDF。使用与重融器相同的前后关键帧和位姿插值，
     // 否则旧障碍会从未遮罩的中间帧重新进入地图。复制后再修改，保留原归档组的只读语义。
     for (auto& sample : frame->mapping_before) {
@@ -336,7 +586,7 @@ void rebuild(const fs::path& root, const std::string& version, const fs::path& a
     // 全局描述子来自整幅旧图，无法按像素更新，所以在发生遮罩时失效。
     if (mask_revision_depth(*frame, record.T_map_base, cal, changes)) {
       if (auto it = indexed.find(record.keyframe_id); it != indexed.end()) {
-        index_frame(*frame, cal, vocabulary, *it->second);
+        index_frame(*frame, cal, vocabulary, *it->second, plnet.get());
         it->second->global_descriptor.clear();
         affected.insert(record.keyframe_id);
       }
@@ -357,7 +607,7 @@ void rebuild(const fs::path& root, const std::string& version, const fs::path& a
     frames.push_back(obs.frame);
     poses.push_back(record.T_map_base);
     parent.fusion_order.push_back({record.keyframe_id, record.stamp_ns, record.T_map_base, obs.session});
-    cv::resize(obs.frame->depth_m(), record.depth_lowres_m, {160, 120}, 0, 0, cv::INTER_NEAREST);
+    cv::resize(obs.frame->depth_m(), record.depth_lowres_m, {cal.width == 848 ? 212 : 160, 120}, 0, 0, cv::INTER_NEAREST);
     if (!sees_change(record, cal, changes)) continue;
     const auto cam = record.T_map_base * cal.T_base_camera;
     size_t slot = parent.keyframes.size();
@@ -386,12 +636,12 @@ void rebuild(const fs::path& root, const std::string& version, const fs::path& a
     if (std::any_of(added.begin(), added.end(), [&](const auto& kf) {
           return std::isfinite(overlap_cost(cam, kf.T_map_base * cal.T_base_camera));
         })) continue;
-    index_frame(*obs.frame, cal, vocabulary, record);
+    index_frame(*obs.frame, cal, vocabulary, record, plnet.get());
     added.push_back(std::move(record));
   }
   for (const auto& [slot, choice] : replacements) {
     auto& obs = observations[choice.second];
-    index_frame(*obs.frame, cal, vocabulary, obs.record);
+    index_frame(*obs.frame, cal, vocabulary, obs.record, plnet.get());
     // 继承旧位置的锚点标记。新记录使用自己的 ID、时间戳和位姿，才能准确找到对应的重融归档。
     obs.record.is_identity_anchor = parent.keyframes[slot].is_identity_anchor;
     parent.keyframes[slot] = std::move(obs.record);
@@ -407,8 +657,9 @@ void rebuild(const fs::path& root, const std::string& version, const fs::path& a
   // 归档遮罩和索引重建已经处理过本轮变化。此处传空变化列表，避免旧版低分辨率填充逻辑
   // 再次修改深度，尤其不能把被遮挡的未知像素改成穿过新增物体的远射线。
   auto candidate = build_candidate_map_revision(parent, version, {}, added);
-  check_route(candidate, route);
-  const auto path = stage_map_package(root, candidate, 0.36, frames);
+  if (atlas.is_null()) check_route(candidate, route);
+  const auto path = atlas.is_null() ? stage_map_package(root, candidate, 0.36, frames) :
+                                    stage_atlas(root,atlas,selected,candidate,frames,route);
   std::cout << "Candidate " << path << " parent=" << parent.map_version << " confirmed_voxels="
             << changes.size() << " reviewed=" << observations.size() << " masked_old=" << affected.size()
             << " replaced=" << replacements.size() << " appended=" << added.size()
@@ -418,7 +669,8 @@ void rebuild(const fs::path& root, const std::string& version, const fs::path& a
 
 int main(int argc, char** argv) try {
   if (argc < 2 || std::string(argv[1]) == "--help") {
-    std::cout << "relnav_map_maintain rebuild-candidate ROOT VERSION OLD_ARCHIVE APPROVED_DIR ROUTE HYDRA_YAML LABEL_YAML VOCAB\n"
+    std::cout << "relnav_map_maintain rebuild-candidate ROOT VERSION OLD_ARCHIVE APPROVED_DIR ROUTE HYDRA_YAML LABEL_YAML VOCAB [--submap ID]\n"
+              << "relnav_map_maintain stage-submap ROOT ID CANDIDATE_DIR ROUTE\n"
               << "relnav_map_maintain places-report VERSION_DIR [REBUILT_DSG]\n"
               << "relnav_map_maintain switch ROOT VERSION ROUTE\n"
               << "relnav_map_maintain rollback ROOT ROUTE\n"
@@ -438,8 +690,28 @@ int main(int argc, char** argv) try {
     detail::require_connected_places(report);
     return 0;
   }
-  if (command == "rebuild-candidate" && argc == 10) {
-    rebuild(argv[2], argv[3], argv[4], argv[5], read_json(argv[6]), argv[7], argv[8], argv[9]);
+  if (command=="stage-submap" && argc==6) {
+    const fs::path root=argv[2], dir=argv[4];
+    const auto parent=load_active_map_package(root);
+    const auto atlas=checked_atlas(root,parent);
+    if (atlas.is_null()) throw std::runtime_error("Expected atlas root");
+    const auto old=load_map_package_dir(selected_dir(root,atlas,argv[3]),parent.calibration);
+    const auto candidate=load_map_package_dir(dir,parent.calibration);
+    // Imported replacements must retain a metric tie to the selected member.
+    const bool anchored=std::any_of(candidate.keyframes.begin(),candidate.keyframes.end(),[&](const auto& k){
+      return std::any_of(old.keyframes.begin(),old.keyframes.end(),[&](const auto& ref){
+        return k.keyframe_id==ref.keyframe_id && k.stamp_ns==ref.stamp_ns &&
+               k.T_map_base.isApprox(ref.T_map_base,1e-5);
+      });
+    });
+    if (!anchored) throw std::runtime_error("No unchanged metric anchor in selected submap");
+    const auto path=stage_atlas(root,atlas,argv[3],candidate,bundled_archive(dir,candidate),read_json(argv[5]));
+    std::cout << "Staged " << path << '\n';
+    return 0;
+  }
+  if (command == "rebuild-candidate" && (argc == 10 || (argc==12 && std::string(argv[10])=="--submap"))) {
+    rebuild(argv[2], argv[3], argv[4], argv[5], read_json(argv[6]), argv[7], argv[8], argv[9],
+            argc==12 ? argv[11] : "");
     return 0;
   }
   const bool rollback = command == "rollback";
@@ -456,11 +728,14 @@ int main(int argc, char** argv) try {
   }
   auto pkg = load_map_package_dir(root / "versions" / version);
   if (pkg.map_version != version) throw std::runtime_error("Version directory mismatch");
-  check_route(pkg, read_json(argv[argc - 1]));
+  check_route(pkg, read_json(argv[argc - 1]), root/"versions"/version);
   const auto report = detail::places_coverage(pkg, 0.36);
   if (preflight) std::cout << report.dump(2) << '\n';
   detail::require_connected_places(report);
-  if (preflight) return 0;
+  if (preflight) {
+    SubmapManager(root / "versions" / version).verify_members(pkg.calibration);
+    return 0;
+  }
   if (rollback) rollback_map_package(root, pkg.calibration);
   else activate_map_package(root, version);
   std::cout << "Activated " << version << " floor=" << pkg.floor_id << '\n';

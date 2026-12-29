@@ -42,11 +42,11 @@ struct MapKeyframeRecord {
   uint64_t keyframe_id{0};
   int64_t stamp_ns{0};
   Eigen::Isometry3d T_map_base{Eigen::Isometry3d::Identity()};
-  cv::Mat orb_descriptors;                  // CV_8UC1 [N x 32], exact raw ORB bytes
+  cv::Mat orb_descriptors;                  // legacy name: ORB u8[N,32] or PLNet f32[N,257]
   std::vector<cv::Point3f> camera_points;   // length N, optical camera frame (meters, NaN if invalid)
   DBoW2::BowVector bow_words;
   std::vector<float> global_descriptor;     // optional L2-normalized float32 global vector (e.g. 512-D)
-  cv::Mat depth_lowres_m;                   // CV_32FC1 [120 x 160], >= 5.5 m preserved for free-space check
+  cv::Mat depth_lowres_m;                   // CV_32FC1 [120 x (160 or 212)], >= 5.5 m preserved for free-space check
   bool is_identity_anchor{false};
 };
 
@@ -76,10 +76,20 @@ struct MapPackageData {
 
 std::string sha256_hex(const void* data, size_t size);
 
+// Read exactly the bytes covered by the version manifest. A missing atlas
+// is valid only for a legacy package, never for a declared atlas member.
+std::optional<std::string> verified_atlas(const std::filesystem::path& version_dir);
+
+struct AtlasFiles {
+  std::string index;  // primary only
+  std::vector<uint8_t> retrieval;
+};
+
 // An offline rebuild publishes an immutable directory without changing the live pointer.
 std::filesystem::path stage_map_package(const std::filesystem::path& root_dir,
                                         const MapPackageData& data, double robot_radius_m = 0.36,
-                                        const KeyframeStore::Snapshot& archive = {});
+                                        const KeyframeStore::Snapshot& archive = {},
+                                        const AtlasFiles& atlas = {});
 void activate_map_package(const std::filesystem::path& root_dir, const std::string& version);
 
 // Atomically writes, fsyncs, self-verifies and publishes a versioned read-only map package.

@@ -63,8 +63,8 @@ SubgraphSerializer::SubgraphSerializer(
     double robot_radius_m,
     std::unordered_map<uint32_t, std::string> semantic_label_names)
     : query_walk_radius_m_(query_walk_radius_m),
-      near_object_dist_m_(near_object_dist_m),
       robot_radius_m_(robot_radius_m),
+      near_object_dist_m_(near_object_dist_m),
       semantic_label_names_(std::move(semantic_label_names)) {}
 
 std::unordered_map<spark_dsg::NodeId, double>
@@ -285,7 +285,9 @@ std::string SubgraphSerializer::serialize_egocentric_subgraph(
             r_name = r_sem->name;
           }
         }
-        rooms_json.push_back({{"id", format_node_symbol(rid)}, {"name", r_name}});
+        const auto& meta=r_node->attributes().metadata.get();
+        rooms_json.push_back({{"id", format_node_symbol(rid)}, {"name", r_name},
+                              {"floor_id",meta.contains("floor_id") ? meta.at("floor_id").get<std::string>() : ""}});
       }
     }
   }
@@ -376,6 +378,8 @@ std::string SubgraphSerializer::serialize_egocentric_subgraph(
     objects_json.push_back({
         {"id", obj.symbol},
         {"class", obj.class_name},
+        {"floor_id", dsg.getNode(obj.id).attributes().metadata.get().contains("floor_id") ?
+            dsg.getNode(obj.id).attributes().metadata.get().at("floor_id").get<std::string>() : ""},
         {"room", obj.room_symbol},
         {"ego_polar_m_deg", {round_to_centimeter(obj.rho_m), round_to_degree(obj.bearing_deg)}},
         {"dir", bearing_to_octant_label(obj.bearing_deg)},

@@ -1,5 +1,6 @@
 #include "dsg_reasoner_bridge/map_localizer.hpp"
 
+#include "localization_vision.hpp"
 #include <opencv2/calib3d.hpp>
 #include <opencv2/features2d.hpp>
 #include <opencv2/imgproc.hpp>
@@ -52,14 +53,14 @@ double global_cosine_score(const std::vector<float>& a, const std::vector<float>
   return dot / std::sqrt(na * nb);
 }
 
-cv::Mat to_lowres_160x120(const cv::Mat& depth) {
+cv::Mat to_lowres(const cv::Mat& depth, int width) {
   if (depth.empty()) return {};
   cv::Mat f32;
   if (depth.type() == CV_32FC1) f32 = depth;
   else depth.convertTo(f32, CV_32FC1);
-  if (f32.cols == 160 && f32.rows == 120) return f32.isContinuous() ? f32.clone() : f32.clone();
+  if (f32.cols == width && f32.rows == 120) return f32.clone();
   cv::Mat out;
-  cv::resize(f32, out, cv::Size(160, 120), 0, 0, cv::INTER_NEAREST);
+  cv::resize(f32, out, cv::Size(width, 120), 0, 0, cv::INTER_NEAREST);
   return out;
 }
 
@@ -89,23 +90,25 @@ std::vector<float> spatial_gradient_descriptor(const cv::Mat& rgb) {
 MapLocalizer::MapLocalizer(MapPackageData map_pkg, LocalizerConfig cfg)
     : map_(std::move(map_pkg)), cfg_(cfg), gpu_aligner_(64) {
   // 每张地图只为有深度的参考帧计算一次边缘掩膜。后续多个滑窗、多个位姿假设共享同一份结果。
-  // 底层投影按 v * 160 + u 访问，含行间距的 OpenCV 子图需先复制为连续数组。
+  // 底层投影按 v * width + u 访问，含行间距的 OpenCV 子图需先复制为连续数组。
+  const int width = map_.calibration.width == 848 ? 212 : 160;
+  lowres_K_.width = width;
   reference_edges_.reserve(map_.keyframes.size());
   candidates_.reserve(map_.keyframes.size());
   for (auto& kf : map_.keyframes) {
     if (kf.depth_lowres_m.empty()) continue;
-    if (kf.depth_lowres_m.type() != CV_32FC1 || kf.depth_lowres_m.size() != cv::Size(160, 120)) {
-      throw std::invalid_argument("Expected 160x120 float reference depth");
+    if (kf.depth_lowres_m.type() != CV_32FC1 || kf.depth_lowres_m.size() != cv::Size(width, 120)) {
+      throw std::invalid_argument("Reference depth must be float32 and match the calibrated 1/4 grid");
     }
     if (!kf.depth_lowres_m.isContinuous()) kf.depth_lowres_m = kf.depth_lowres_m.clone();
     const auto* depth = kf.depth_lowres_m.ptr<float>();
-    reference_edges_.push_back(depth_edge_mask_160x120(depth));
+    reference_edges_.push_back(depth_edge_mask(depth, width));
     candidates_.push_back({kf.keyframe_id, kf.T_map_base * map_.calibration.T_base_camera,
                            depth, reference_edges_.back().data()});
     candidate_records_.push_back(&kf);
   }
   const auto& cal = map_.calibration;
-  const double sx = 160.0 / std::max<uint32_t>(1, cal.width);
+  const double sx = double(width) / std::max<uint32_t>(1, cal.width);
   const double sy = 120.0 / std::max<uint32_t>(1, cal.height);
   lowres_K_.fx = cal.K[0] * sx;
   lowres_K_.fy = cal.K[4] * sy;
@@ -114,6 +117,29 @@ MapLocalizer::MapLocalizer(MapPackageData map_pkg, LocalizerConfig cfg)
   full_K_ = cv::Matx33d(cal.K[0], cal.K[1], cal.K[2],
                         cal.K[3], cal.K[4], cal.K[5],
                         cal.K[6], cal.K[7], cal.K[8]);
+}
+
+void MapLocalizer::handover_from_tracking(MapLocalizer& previous) {
+  if (previous.state_!=RelocState::TRACKING || previous.map_.map_version!=map_.map_version ||
+      !previous.session_id_ || previous.session_id_!=session_id_)
+    throw std::invalid_argument("Unverified atlas handover");
+  state_=RelocState::TRACKING;
+  active_T_map_odom_=previous.active_T_map_odom_;
+  last_strong_stamp_ns_=previous.last_strong_stamp_ns_;
+  distance_since_strong_m_=previous.distance_since_strong_m_;
+  distance_anchor_xy_=previous.distance_anchor_xy_;
+  stair_since_fix_=previous.stair_since_fix_;
+  last_uncertainty_m_=previous.last_uncertainty_m_;
+  window_=std::move(previous.window_);
+  for (auto& frame:window_) {
+    frame.tracking_views.reset();
+    frame.matches.clear();
+  }
+}
+
+double MapLocalizer::propagation_limit(const LocalizerQueryFrame& frame) const {
+  if (frame.on_stairs || stair_since_fix_) return cfg_.alignment_stair_m;
+  return frame.outdoor ? cfg_.alignment_outdoor_m : cfg_.alignment_indoor_m;
 }
 
 void MapLocalizer::reset_session(uint64_t new_session_id) {
@@ -125,6 +151,7 @@ void MapLocalizer::reset_session(uint64_t new_session_id) {
   active_T_map_odom_ = Eigen::Isometry3d::Identity();
   consecutive_losses_ = 0;
   last_strong_stamp_ns_ = 0;
+  stair_since_fix_ = false;
   distance_since_strong_m_ = 0.0;
   has_disambig_origin_ = false;
   max_disambig_dist_m_ = 0.0;
@@ -218,43 +245,57 @@ const std::vector<cv::DMatch>& MapLocalizer::WindowEntry::match(const MapKeyfram
   // 只缓存双向一致的原始匹配。EPnP 和跟踪各自执行深度、距离和几何检查，位姿变化不要求重新匹配描述子。
   auto [it, inserted] = matches.try_emplace(ref.keyframe_id);
   if (inserted && !ref.orb_descriptors.empty() && !orb_descriptors.empty()) {
-    cv::BFMatcher(cv::NORM_HAMMING, true).match(ref.orb_descriptors, orb_descriptors, it->second);
+    it->second = local_matches(ref.orb_descriptors, orb_descriptors);
   }
   return it->second;
 }
 
 bool MapLocalizer::estimate_cluster_seed(size_t cluster_center_idx, const WindowEntry& query,
-                                         Eigen::Isometry3d& X_seed_out) {
+                                         Eigen::Isometry3d& X_seed_out, bool sparse) {
+  const int required = sparse ? std::max(20,cfg_.min_pnp_inliers) : cfg_.min_pnp_inliers;
+  const bool two_way = sparse || state_==RelocState::TRACKING;
   const auto& ref = map_.keyframes[cluster_center_idx];
   const Eigen::Isometry3d& E = map_.calibration.T_base_camera;
 
-  // 1. Two-way ORB + EPnP seed when sparse correspondences are available.
+  // 1. Two-way PLNet point/line endpoints (legacy ORB) + EPnP seed when sparse correspondences are available.
   if (!ref.orb_descriptors.empty() && !query.orb_descriptors.empty() &&
       !ref.camera_points.empty() && !query.keypoints.empty()) {
     const auto& matches = query.match(ref);
     std::vector<cv::Point3f> pts3d;
     std::vector<cv::Point2f> px2d;
-    std::vector<int> query_indices;
+    std::vector<int> query_indices, reference_indices;
     for (const auto& m : matches) {
-      if (m.distance > 55) continue;
+      if (m.distance > 55 || size_t(m.queryIdx)>=ref.camera_points.size() ||
+          size_t(m.trainIdx)>=query.keypoints.size()) continue;
+      const auto& pixel = query.keypoints[m.trainIdx].pt;
+      if (!(pixel.x>=0 && pixel.y>=0 && pixel.x<map_.calibration.width &&
+            pixel.y<map_.calibration.height)) continue;
       const auto& p3 = ref.camera_points[m.queryIdx];
-      if (!std::isfinite(p3.z) || p3.z <= 0.25f) continue;
-      if (state_ == RelocState::TRACKING) {
+      if (!std::isfinite(p3.x) || !std::isfinite(p3.y) ||
+          !(p3.z>.25f && p3.z<=30.f)) continue;
+      if (sparse && (size_t(m.trainIdx)>=query.triangulated.size() ||
+                     !query.triangulated[m.trainIdx])) continue;
+      if (two_way) {
+        if (size_t(m.trainIdx)>=query.camera_points.size()) continue;
         const auto& point = query.camera_points[m.trainIdx];
-        if (!(point.z() > 0.25) || !point.allFinite()) continue;
+        if (!(point.z() > 0.25) || !point.allFinite() ||
+            (sparse && (point.z()<.5 || point.z()>30.))) continue;
         query_indices.push_back(m.trainIdx);
       }
+      reference_indices.push_back(m.queryIdx);
       pts3d.push_back(p3);
       px2d.push_back(query.keypoints[m.trainIdx].pt);
     }
-    if (static_cast<int>(pts3d.size()) >= cfg_.min_pnp_inliers) {
+    if (static_cast<int>(pts3d.size()) >= required) {
       cv::Mat rvec, tvec, inliers;
-      const double limit = state_ == RelocState::TRACKING ?
+      const double limit = two_way ?
           SharedAlignOptions::max_reprojection_px : cfg_.pnp_reproj_px;
       const bool ok = cv::solvePnPRansac(pts3d, px2d, full_K_, cv::noArray(), rvec, tvec,
                                          false, 100, limit, 0.99, inliers,
                                          cv::SOLVEPNP_EPNP);
-      if (ok && inliers.rows >= cfg_.min_pnp_inliers) {
+      if (ok) inliers=verify_line_inliers(ref.orb_descriptors,reference_indices,
+          pts3d,px2d,full_K_,rvec,tvec,inliers,limit);
+      if (ok && inliers.rows >= required) {
         std::vector<cv::Point3f> in3;
         std::vector<cv::Point2f> in2;
         for (int i = 0; i < inliers.rows; ++i) {
@@ -269,7 +310,7 @@ bool MapLocalizer::estimate_cluster_seed(size_t cluster_center_idx, const Window
           T_qcam_rcam.translation()[r] = tvec.at<double>(r);
           for (int c = 0; c < 3; ++c) T_qcam_rcam.linear()(r, c) = R_mat.at<double>(r, c);
         }
-        if (state_ == RelocState::TRACKING) {
+        if (two_way) {
           // A forward-only PnP solution can cross a depth edge. Require
           // the same two-way pixel support as in the joint solve.
           const Eigen::Vector2d focal(full_K_(0, 0), full_K_(1, 1));
@@ -287,7 +328,34 @@ bool MapLocalizer::estimate_cluster_seed(size_t cluster_center_idx, const Window
               ++supported;
             }
           }
-          if (supported < cfg_.min_pnp_inliers) return false;
+          if (supported < required) return false;
+          if (sparse) {
+            // Validate both 3D-to-image directions on the same consensus.
+            // A feature on the wrong side of an edge can fit forward EPnP
+            // while its live triangulation projects far outside the map pixel.
+            std::vector<cv::Point3f> reverse3;
+            std::vector<cv::Point2f> reverse2;
+            for (int i=0;i<inliers.rows;++i) {
+              const int j=inliers.at<int>(i);
+              const auto& q=query.camera_points[query_indices[j]];
+              const auto& r=pts3d[j];
+              reverse3.emplace_back(q.x(),q.y(),q.z());
+              reverse2.emplace_back(full_K_(0,0)*r.x/r.z+full_K_(0,2),
+                                    full_K_(1,1)*r.y/r.z+full_K_(1,2));
+            }
+            cv::Mat rv,tv,idx,rot;
+            if (!cv::solvePnPRansac(reverse3,reverse2,full_K_,cv::noArray(),rv,tv,false,
+                                    100,limit,.99,idx,cv::SOLVEPNP_EPNP) || idx.rows<required) return false;
+            cv::Rodrigues(rv,rot);
+            Eigen::Isometry3d reverse=Eigen::Isometry3d::Identity();
+            for (int i=0;i<3;++i) {
+              reverse.translation()[i]=tv.at<double>(i);
+              for(int j=0;j<3;++j) reverse.linear()(i,j)=rot.at<double>(i,j);
+            }
+            const auto cycle=reverse*T_qcam_rcam;
+            if (!(cycle.translation().norm()<.08 && Eigen::AngleAxisd(cycle.linear()).angle()<M_PI/60))
+              return false;
+          }
         }
         const Eigen::Isometry3d Z_base = E * T_qcam_rcam.inverse() * E.inverse();
         X_seed_out = ref.T_map_base * Z_base * query.T_odom_base.inverse();
@@ -296,7 +364,7 @@ bool MapLocalizer::estimate_cluster_seed(size_t cluster_center_idx, const Window
     }
   }
 
-  if (state_ == RelocState::TRACKING) return false;
+  if (two_way) return false;
   // 2. Fallback anchor yaw-grid seed around reference pose when global descriptor recalled
   //    under cross-day illumination or textureless geometry.
   if (ref.depth_lowres_m.empty() || query.depth_160x120.empty()) return false;
@@ -325,14 +393,100 @@ void MapLocalizer::match_tracking_view(const WindowEntry& frame, const MapKeyfra
   if (frame.camera_points.empty() || ref.orb_descriptors.empty()) return;
   const auto& matches = frame.match(ref);
   for (const auto& match : matches) {
-    if (match.distance > 55) continue;  // Same descriptor bound as the EPnP seed.
+    if (match.distance>55 || size_t(match.queryIdx)>=ref.camera_points.size() ||
+        size_t(match.trainIdx)>=frame.camera_points.size()) continue;
     const auto& p = ref.camera_points[match.queryIdx];
     const auto& q = frame.camera_points[match.trainIdx];
     // MapPackage retains metric ORB depths beyond the 5.5 m dense
     // surface band. Their angular information is still useful on a turn.
-    if (!(p.z > 0.25 && q.z() > 0.25) || !std::isfinite(p.z) || !std::isfinite(q.z())) continue;
+    if (!(p.z>.25 && q.z()>.25) || !std::isfinite(p.x) || !std::isfinite(p.y) ||
+        !std::isfinite(p.z) || !q.allFinite()) continue;
     query.matches.push_back({slot, {p.x, p.y, p.z}, q});
   }
+}
+
+bool MapLocalizer::stereo_consensus(Eigen::Isometry3d& result, bool& ambiguous) {
+  if (window_.size()<2) return false;
+  const auto& a=window_[window_.size()-2];
+  const auto& b=window_.back();
+  if (b.stamp_ns<=a.stamp_ns || b.stamp_ns-a.stamp_ns>2000000000LL) return false;
+  // Independently solve the last two exposures against the union of BoW and
+  // SALAD candidates. A second spatially separate solution blocks a cold lock.
+  std::vector<Eigen::Isometry3d> prior;
+  for (size_t idx:retrieve_candidate_clusters(a)) {
+    Eigen::Isometry3d seed;
+    if (estimate_cluster_seed(idx,a,seed,true)) prior.push_back(seed);
+  }
+  if (prior.empty()) return false;
+  bool found=false;
+  const bool near_depth=cv::countNonZero((b.depth_160x120>.25f)&(b.depth_160x120<5.5f))>=300;
+  for (size_t idx:retrieve_candidate_clusters(b)) {
+    Eigen::Isometry3d seed;
+    if (!estimate_cluster_seed(idx,b,seed,true)) continue;
+    // Dense rank loss is expected over level ground. A contradiction in
+    // observed free space at the stereo pose remains negative evidence.
+    const auto& ref=map_.keyframes[idx];
+    if (near_depth && !ref.depth_lowres_m.empty()) {
+      ReferenceViewInput reference{ref.keyframe_id, ref.T_map_base*map_.calibration.T_base_camera,
+                                   ref.depth_lowres_m.ptr<float>()};
+      QueryViewInput live{b.T_odom_cam, b.depth_160x120.ptr<float>()};
+      live.edges=b.edges.data();
+      const auto check=gpu_aligner_.evaluate(lowres_K_, {reference}, {live}, seed, cfg_.align_opts);
+      if (std::any_of(check.pairs.begin(),check.pairs.end(),[&](const auto& pair) {
+            return (pair.forward_visible>=300 &&
+                    pair.unexplained_conflicts>=cfg_.align_opts.max_occlusion_ratio*pair.forward_visible) ||
+                   (pair.reverse_visible>=300 &&
+                    pair.reverse_conflicts>=cfg_.align_opts.max_occlusion_ratio*pair.reverse_visible);
+          })) continue;
+    }
+    const auto now=seed*b.T_odom_base;
+    if (state_==RelocState::TRACKING) {
+      const auto deviation=(active_T_map_odom_*b.T_odom_base).inverse()*now;
+      if (deviation.translation().norm()>.35 || Eigen::AngleAxisd(deviation.linear()).angle()>.20) continue;
+    } else if (in_ambiguous_zone(now.translation())) {
+      ambiguous=true;
+      return false;
+    }
+    for (const auto& prev:prior) {
+      const auto residual=(prev*b.T_odom_base).inverse()*now;
+      if (!(residual.translation().norm()<.08 && Eigen::AngleAxisd(residual.linear()).angle()<M_PI/60)) continue;
+      if (found) {
+        const auto delta=(result*b.T_odom_base).inverse()*now;
+        if (delta.translation().norm()>.35 || Eigen::AngleAxisd(delta.linear()).angle()>.20) {
+          ambiguous=true;
+          return false;
+        }
+      }
+      result=seed;
+      found=true;
+    }
+  }
+  return found;
+}
+
+// Count all intermediate turns, including steps below the odometry jitter
+// threshold at the end of the sequence. Use the same gate before switching maps.
+static bool advance_tracking_path(const LocalizerQueryFrame& frame, int64_t stamp,
+                                  Eigen::Vector2d& anchor, double& distance, double limit) {
+  if (frame.stamp_ns < stamp || !(limit>0 && std::isfinite(limit))) return false;
+  auto advance = [&](const Eigen::Vector3d& p) {
+    const double step = (p.head<2>() - anchor).norm();
+    if (!p.allFinite() || distance + step > limit) return false;
+    if (step >= .05) {
+      distance += step;
+      anchor = p.head<2>();
+    }
+    return true;
+  };
+  for (const auto& p : frame.intermediate_odom_positions) if (!advance(p)) return false;
+  return advance(frame.T_odom_base.translation());
+}
+
+bool MapLocalizer::can_propagate(const LocalizerQueryFrame& frame) const {
+  auto anchor = distance_anchor_xy_;
+  double distance = distance_since_strong_m_;
+  return state_ == RelocState::TRACKING && frame.session_id == session_id_ && !frame.vio_degraded &&
+         advance_tracking_path(frame, last_strong_stamp_ns_, anchor, distance, propagation_limit(frame));
 }
 
 LocalizerDecision MapLocalizer::observe(const LocalizerQueryFrame& frame) {
@@ -358,7 +512,13 @@ LocalizerDecision MapLocalizer::observe(const LocalizerQueryFrame& frame) {
     out.reason = "VIO degraded";
     return out;
   }
-  if (map_.keyframes.empty() || frame.depth_full_or_lowres_m.empty()) {
+  if (frame.atlas_ambiguous) {
+    reset_session(session_id_);
+    out.state = state_ = RelocState::AMBIGUOUS;
+    out.reason = frame.atlas_reason;
+    return out;
+  }
+  if (map_.keyframes.empty() || (frame.depth_full_or_lowres_m.empty() && !frame.outdoor)) {
     out.valid = false;
     out.state = RelocState::UNINITIALIZED;
     out.reason = "Empty map index or missing depth";
@@ -373,17 +533,35 @@ LocalizerDecision MapLocalizer::observe(const LocalizerQueryFrame& frame) {
   // 上游可以在下一帧复用描述子缓冲区。滑窗保留独立副本，保证历史匹配的行号仍对应同一批关键点。
   entry.orb_descriptors = frame.orb_descriptors.clone();
   entry.keypoints = frame.keypoints;
+  // Offline callers can supply their own triangulated 3-D point arrays.
+  // Native RGB-D backprojections alone must not satisfy the stereo fallback.
+  if (frame.outdoor && frame.camera_points.size()==frame.keypoints.size()) {
+    entry.triangulated=frame.triangulated;
+    if (entry.triangulated.empty()) entry.triangulated.assign(frame.camera_points.size(),1);
+  }
   entry.bow_words = frame.bow_words;
   entry.global_descriptor = frame.global_descriptor;
-  entry.depth_160x120 = to_lowres_160x120(frame.depth_full_or_lowres_m);
-  entry.edges = depth_edge_mask_160x120(entry.depth_160x120.ptr<float>());
+  entry.depth_160x120 = to_lowres(frame.depth_full_or_lowres_m, lowres_K_.width);
+  if (entry.depth_160x120.empty()) entry.depth_160x120=cv::Mat::zeros(120,lowres_K_.width,CV_32F);
+  entry.edges = depth_edge_mask(entry.depth_160x120.ptr<float>(), lowres_K_.width);
   if (!entry.orb_descriptors.empty()) {
     // Sample the original aligned depth while the RGB-D buffer is alive.
     // The map stores the same optical-frame points for its ORB rows.
     const auto& depth = frame.depth_full_or_lowres_m;
     const auto& cal = map_.calibration;
     entry.camera_points.reserve(entry.keypoints.size());
-    for (const auto& kp : entry.keypoints) {
+    for (size_t i=0;i<entry.keypoints.size();++i) {
+      if (frame.camera_points.size()==entry.keypoints.size()) {
+        const auto& pt=frame.camera_points[i];
+        entry.camera_points.emplace_back(pt.x,pt.y,pt.z);
+        continue;
+      }
+      const auto& kp=entry.keypoints[i];
+      if (depth.empty() || !std::isfinite(kp.pt.x) || !std::isfinite(kp.pt.y) ||
+          kp.pt.x<0 || kp.pt.y<0 || kp.pt.x>=cal.width || kp.pt.y>=cal.height) {
+        entry.camera_points.emplace_back(NAN,NAN,NAN);
+        continue;
+      }
       const int u = std::min(depth.cols - 1, cvRound(kp.pt.x * depth.cols / cal.width));
       const int v = std::min(depth.rows - 1, cvRound(kp.pt.y * depth.rows / cal.height));
       const double z = depth.at<float>(v, u);
@@ -396,6 +574,105 @@ LocalizerDecision MapLocalizer::observe(const LocalizerQueryFrame& frame) {
     window_.pop_front();
   }
 
+  stair_since_fix_ |= frame.on_stairs;
+  if (state_==RelocState::TRACKING &&
+      !advance_tracking_path(frame,last_strong_stamp_ns_,distance_anchor_xy_,
+                             distance_since_strong_m_,propagation_limit(frame))) {
+    reset_session(session_id_);
+    out.state=state_=RelocState::LOST;
+    out.reason="Odometry propagation distance exhausted";
+    return out;
+  }
+
+  if (frame.atlas_seed) {
+    // Verify the metric seed in the chosen submap on the very first exposure.
+    // Bound the correction at the camera, independent of odometry origin.
+    const auto& live = window_.back();
+    QueryViewInput q{live.T_odom_cam, live.depth_160x120.ptr<float>()};
+    q.edges = live.edges.data();
+    std::vector<ReferenceViewInput> refs;
+    for (size_t index : select_complementary_views(lowres_K_, candidates_, q,
+         *frame.atlas_seed, cfg_.complementary_views_k)) refs.push_back(candidates_[index]);
+    if (!refs.empty()) {
+      const auto solution = gpu_aligner_.solve(lowres_K_, refs, {q}, *frame.atlas_seed, cfg_.align_opts);
+      const auto delta = (*frame.atlas_seed * live.T_odom_cam).inverse() * solution.T_map_odom * live.T_odom_cam;
+      // Only a registered station supplies independent metric evidence on a
+      // degenerate surface. An odometry-only seed must pass observability too.
+      if ((solution.accepted || frame.registered_station) && solution.geometry_consistent &&
+          solution.valid_query_pixels >= 300 &&
+          delta.translation().norm() < .20 && Eigen::AngleAxisd(delta.linear()).angle() < .12) {
+        active_hypotheses_.clear();
+        active_T_map_odom_ = solution.accepted ? solution.T_map_odom : *frame.atlas_seed;
+        last_strong_stamp_ns_ = frame.stamp_ns;
+        consecutive_losses_ = 0;
+        distance_since_strong_m_ = 0;
+        distance_anchor_xy_ = frame.T_odom_base.translation().head<2>();
+        out.valid = true;
+        out.state = state_ = RelocState::TRACKING;
+        out.T_map_odom = active_T_map_odom_;
+        out.joint_coverage = solution.joint_coverage;
+        out.xy_uncertainty_m = solution.accepted ? solution.xy_uncertainty_m : .20;
+        last_uncertainty_m_=out.xy_uncertainty_m;
+        stair_since_fix_=frame.on_stairs;
+        out.reason = frame.atlas_reason + " verified with depth";
+        return out;
+      }
+    }
+    if (state_!=RelocState::TRACKING) {
+      reset_session(session_id_);
+      out.state = state_ = RelocState::AMBIGUOUS;
+      out.reason = frame.atlas_reason + " failed dense verification";
+      return out;
+    }
+  }
+  // A downward-looking camera can see thousands of valid ground pixels
+  // without constraining XY or yaw. Try stereo once per exposure, either
+  // immediately in a dropout or after the dense solver finds no strong fit.
+  bool stereo_attempted=false;
+  auto try_stereo = [&]() {
+    if (!frame.outdoor || stereo_attempted || window_.size()<2) return false;
+    stereo_attempted=true;
+    Eigen::Isometry3d solution;
+    bool disputed=false;
+    if (stereo_consensus(solution,disputed)) {
+      last_strong_stamp_ns_=frame.stamp_ns;
+      distance_since_strong_m_=0;
+      distance_anchor_xy_=frame.T_odom_base.translation().head<2>();
+      stair_since_fix_=frame.on_stairs;
+      consecutive_losses_=0;
+      active_hypotheses_.clear();
+      has_disambig_origin_=false;
+      max_disambig_dist_m_=max_disambig_yaw_rad_=0;
+      out.valid=true;
+      out.publish_alignment=true;
+      out.last_alignment_stamp_ns=frame.stamp_ns;
+      out.T_map_odom=active_T_map_odom_=solution;
+      out.state=state_=RelocState::TRACKING;
+      out.xy_uncertainty_m=last_uncertainty_m_=.08;
+      out.competing_hypotheses=1;
+      out.reason="Two-frame bidirectional stereo EPnP";
+      return true;
+    }
+    if (!disputed) return false;
+    reset_session(session_id_);
+    out.state=state_=RelocState::AMBIGUOUS;
+    out.reason="Competing stereo matches";
+    return true;
+  };
+  if (frame.outdoor) {
+    const auto& depth=window_.back().depth_160x120;
+    const int pixels=cv::countNonZero((depth>.25f)&(depth<5.5f));
+    if (pixels<300 && try_stereo()) return out;
+  }
+  if (window_.size() < 3 && state_ == RelocState::TRACKING) {
+    out.state = state_;
+    out.valid = true;
+    out.xy_uncertainty_m=last_uncertainty_m_;
+    out.publish_alignment = false;
+    out.last_alignment_stamp_ns = last_strong_stamp_ns_;
+    out.T_map_odom = active_T_map_odom_;
+    return out;
+  }
   if (window_.size() < 3) {
     state_ = RelocState::AMBIGUOUS;
     out.state = state_;
@@ -530,24 +807,17 @@ LocalizerDecision MapLocalizer::observe(const LocalizerQueryFrame& frame) {
     distance_anchor_xy_ = frame.T_odom_base.translation().head<2>();
   };
   if (tracking) {
-    // Keep the full-rate turning points. Only commit a horizontal step
-    // outside the jitter radius, but check even the unfinished last step.
-    bool expired = frame.stamp_ns - last_strong_stamp_ns_ > 5000000000LL;
-    auto advance = [&](const Eigen::Vector3d& p) {
-      const double step = (p.head<2>() - distance_anchor_xy_).norm();
-      if (distance_since_strong_m_ + step > 3.0) expired = true;
-      if (step >= 0.05) {
-        distance_since_strong_m_ += step;
-        distance_anchor_xy_ = p.head<2>();
-      }
-    };
-    for (const auto& position : frame.intermediate_odom_positions) advance(position);
-    advance(frame.T_odom_base.translation());
+
     for (bool expand : {false, true}) {
-      if (expired) break;
+
       Hypothesis attempt;
       if (!try_alignment(active_T_map_odom_, expand, attempt)) continue;
-      if (attempt.fit.accepted) record_strong_alignment();
+      if (!attempt.fit.accepted && try_stereo()) return out;
+      if (attempt.fit.accepted) {
+        record_strong_alignment();
+        last_uncertainty_m_=attempt.fit.xy_uncertainty_m;
+        stair_since_fix_=frame.on_stairs;
+      }
       out.last_alignment_stamp_ns = last_strong_stamp_ns_;
       active_T_map_odom_ = attempt.T_map_odom;
       consecutive_losses_ = 0;
@@ -555,7 +825,7 @@ LocalizerDecision MapLocalizer::observe(const LocalizerQueryFrame& frame) {
       out.state = RelocState::TRACKING;
       out.T_map_odom = active_T_map_odom_;
       out.joint_coverage = attempt.verify.joint_coverage;
-      out.xy_uncertainty_m = attempt.fit.xy_uncertainty_m;
+      out.xy_uncertainty_m = last_uncertainty_m_;
       out.competing_hypotheses = 1;
       out.reason = expand ? "Recovered with expanded history-map references" :
                             "Continuous history-map tracking";
@@ -563,21 +833,23 @@ LocalizerDecision MapLocalizer::observe(const LocalizerQueryFrame& frame) {
     }
     // A displaced but visible exposure becomes the next fit. Only an
     // entirely foreground-occluded exposure has no useful map geometry.
+    // Distinguish an actually blocked lens from missing/weak depth on
+    // reflective ground. Never use lack of returns as evidence of occlusion.
+    const auto& d=window_.back().depth_160x120;
+    const bool blocked=fully_occluded && cv::countNonZero((d>.25f)&(d<.50f)) > int(d.total()*.8);
+    if (!blocked && try_stereo()) return out;
+    consecutive_losses_=blocked ? consecutive_losses_+1 : 0;
     if (fully_occluded) window_.pop_back();
-    if (expired || ++consecutive_losses_ >= cfg_.max_consecutive_track_losses) {
-      state_ = RelocState::LOST;
-      active_hypotheses_.clear();
-      has_disambig_origin_ = false;
-      max_disambig_dist_m_ = 0.0;
-      max_disambig_yaw_rad_ = 0.0;
-      out.valid = false;
-      out.publish_alignment = true;
-      out.state = RelocState::LOST;
-      out.reason = expired ? "Strong map alignment expired" :
-                             "Lost continuous map support; revoking motion authorization";
+    if (consecutive_losses_>=4) {
+      reset_session(session_id_);
+      out.state=state_=RelocState::LOST;
+      out.reason="Sensor blocked by sustained near foreground";
       return out;
     }
+    // Failure count and elapsed wall time alone cannot invalidate a
+    // stationary lock. Distance, VIO health and explicit ambiguity still do.
     out.valid = true;
+    out.xy_uncertainty_m=last_uncertainty_m_;
     out.publish_alignment = false;
     out.last_alignment_stamp_ns = last_strong_stamp_ns_;
     out.state = RelocState::TRACKING;
@@ -669,16 +941,19 @@ LocalizerDecision MapLocalizer::observe(const LocalizerQueryFrame& frame) {
   });
   out.state = state_ = state_ == RelocState::LOST ? RelocState::LOST : RelocState::AMBIGUOUS;
   if (survivors.empty()) {
+    if (try_stereo()) return out;
     out.reason = "No hypothesis passed geometric coverage and free-space verification (H0)";
     return out;
   }
   const auto& best = survivors.front();
   out.joint_coverage = best.verify.joint_coverage;
-  out.xy_uncertainty_m = best.fit.xy_uncertainty_m;
+  out.xy_uncertainty_m = last_uncertainty_m_ = best.fit.xy_uncertainty_m;
   const bool strict = best.fit.accepted &&
       best.fit.min_planar_eigenvalue >= cfg_.min_cold_planar_eigenvalue &&
       best.fit.planar_condition <= cfg_.max_cold_planar_condition;
   if (!best.fit.accepted || (best.contested && !strict)) {
+    // No sparse shortcut past competing regions or an ambiguous corridor.
+    if (!best.contested && !best.fit.accepted && try_stereo()) return out;
     out.reason = "Insufficient planar observability for cold start (H0)";
     return out;
   }

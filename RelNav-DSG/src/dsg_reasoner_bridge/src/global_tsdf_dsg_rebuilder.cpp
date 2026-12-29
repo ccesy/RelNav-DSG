@@ -1,6 +1,8 @@
 #include "dsg_reasoner_bridge/global_tsdf_dsg_rebuilder.hpp"
 
 #include <config_utilities/parsing/yaml.h>
+#include <atomic>
+#include <unistd.h>
 #include <hydra/backend/dsg_updater.h>
 #include <hydra/common/pipeline_queues.h>
 #include <hydra/frontend/graph_builder.h>
@@ -15,9 +17,19 @@
 namespace dsg_reasoner_bridge {
 using namespace spark_dsg;
 
+cv::Mat static_depth_for_fusion(const cv::Mat& depth_m, const cv::Mat& person_mask) {
+  if (depth_m.type() != CV_32FC1 || person_mask.type() != CV_8UC1 ||
+      depth_m.size() != person_mask.size() || person_mask.empty()) {
+    throw std::invalid_argument("Expected registered RGB-D depth and mono8 person mask");
+  }
+  auto result = depth_m.clone();
+  result.setTo(0.0f, person_mask);  // Missing measurement, never an open ray.
+  return result;
+}
+
 GlobalTsdfDsgRebuilder::GlobalTsdfDsgRebuilder(
     const std::string& path, const std::string& labels, const sensor_msgs::msg::CameraInfo& info,
-    const Eigen::Isometry3d& base_T_camera) : config_path_(path) {
+    const Eigen::Isometry3d& base_T_camera) : config_path_(path), calibration_(info), base_camera_(base_T_camera) {
   auto pipeline = config::fromYamlFile<hydra::PipelineConfig>(labels);
   // A global GVD must not archive blocks outside Hydra’s 8 m online window.
   pipeline.map_window = config::VirtualConfig<hydra::VolumetricWindow>();
@@ -85,8 +97,39 @@ void GlobalTsdfDsgRebuilder::integrate(const KeyframeStore::Snapshot& frames, co
     data.world_T_body = pose;
     cv::Mat labels;
     frame.decode(data.color_image, data.depth_image, labels);
+    // The online mask has already been applied before archive compression.
+    // Retain masked zeros through offline reintegration and remove stale semantic labels.
+    labels.setTo(0, data.depth_image == 0);
     labels.convertTo(data.label_image, CV_32S);
     if (!camera_->finalizeRepresentations(data, false)) throw std::runtime_error("Invalid depth frame");
+    // Decay only a previously occupied surface contradicted by a valid
+    // deeper return. Test a neighbourhood to reject silhouettes and holes.
+    // The following integrator writes the new free-space measurement.
+    const auto cam_world=(pose*base_camera_).inverse().cast<float>();
+    const float voxel=map_->config.voxel_size, max_range=camera_->getConfig().max_range;
+    for (auto& block:map_->getTsdfLayer()) {
+      const auto centre=cam_world*block.getVoxelPosition(block.numVoxels()/2);
+      if (centre.z() < -2*map_->blockSize() || centre.norm()>max_range+2*map_->blockSize()) continue;
+      for (size_t i=0;i<block.numVoxels();++i) {
+        auto& cell=block.getVoxel(i);
+        if (!(cell.weight>0 && std::abs(cell.distance)<voxel)) continue;
+        const Eigen::Vector3f p=cam_world*block.getVoxelPosition(i);
+        if (p.z()<.25f || p.z()>max_range) continue;
+        int x=cvRound(calibration_.k[0]*p.x()/p.z()+calibration_.k[2]);
+        int y=cvRound(calibration_.k[4]*p.y()/p.z()+calibration_.k[5]);
+        if (x<1 || y<1 || x+1>=data.depth_image.cols || y+1>=data.depth_image.rows) continue;
+        bool clear=true;
+        for (int dy=-1;dy<=1;++dy) for (int dx=-1;dx<=1;++dx) {
+          float z=data.depth_image.at<float>(y+dy,x+dx);
+          clear &= z>p.z()+std::max(.15f,2*voxel) && z<=max_range;
+        }
+        if (!clear) continue;
+        cell.weight*=.5f;
+        block.setUpdated();
+        if (cell.weight<.1f)
+          if (auto* sem=map_->getSemanticLayer()->getVoxelPtr(block.getVoxelPosition(i))) *sem={};
+      }
+    }
     tsdf_->updateMap(data, *map_, true);
   };
   for (size_t k = integrated_.size(); k < poses.size(); ++k) {
@@ -103,6 +146,69 @@ void GlobalTsdfDsgRebuilder::integrate(const KeyframeStore::Snapshot& frames, co
     }
     integrated_.push_back(poses[k]);
   }
+}
+
+Graph::Ptr GlobalTsdfDsgRebuilder::rebuild_regions(const KeyframeStore::Snapshot& frames,
+    const Trajectory& poses, const RegionLayout& layout, const std::filesystem::path& scratch,
+    RegionGraphs& graphs) {
+  if (frames.size() != poses.size() || frames.empty()) throw std::invalid_argument("Invalid regional trajectory");
+  std::map<std::string, Eigen::Vector3d> centers;
+  for (const auto& pose : poses) centers[layout.owner(pose.translation())] = layout.center(pose.translation());
+  const auto active = layout.owner(poses.back().translation());
+  std::filesystem::create_directories(scratch);
+  static std::atomic<uint64_t> serial{0};
+  RegionGraphs result;
+  Graph::Ptr live;
+  for (const auto& [id, c] : centers) {
+    KeyframeStore::Snapshot selected;
+    Trajectory path;
+    for (size_t k = 0; k < frames.size(); ++k) {
+      if (!layout.inside(c, poses[k].translation())) continue;
+      auto frame = frames[k];
+      if (k && !layout.inside(c, poses[k - 1].translation())) {
+        // A discontinuous visit has no previous local interpolation anchor.
+        // Never interpolate a missing section of trajectory across a tile boundary.
+        auto first = frame->archive.empty() ? std::make_shared<CompressedKeyframe>(*frame)
+                                            : CompressedKeyframe::read(frame->archive);
+        first->mapping_before.clear();
+        frame = first;
+      }
+      selected.push_back(frame);
+      path.push_back(poses[k]);
+    }
+    auto& old=baked_[id];
+    std::vector<int64_t> stamps;
+    for (const auto& frame:selected) stamps.push_back(frame->stamp_ns);
+    auto cached=old.file.lock();
+    bool same=cached && old.stamps==stamps && old.poses.size()==path.size();
+    for (size_t i=0;same && i<path.size();++i) {
+      const auto delta=old.poses[i].inverse()*path[i];
+      same=delta.translation().norm()<.05 && Eigen::AngleAxisd(delta.linear()).angle()<2*M_PI/180;
+    }
+    // Compare to the actual baked poses, never a sequence of individually
+    // small updates. Movement across a tile boundary changes the stamp list.
+    if (same && std::filesystem::exists(*cached)) {
+      result[id]=cached;
+      if (id==active) live=Graph::load(*cached);
+      continue;
+    }
+    reset();
+    integrate(selected, path);
+    auto graph = extract(selected);
+    const auto path_on_disk = scratch / (std::to_string(::getpid()) + "_" + std::to_string(serial++) + ".sparkdsg");
+    auto snapshot = std::shared_ptr<const std::filesystem::path>(new std::filesystem::path(path_on_disk),
+        [](const auto* p) {
+          std::error_code ignored;
+          std::filesystem::remove(*p, ignored);
+          delete p;
+        });
+    graph->save(path_on_disk, true);
+    old={std::move(stamps),path,snapshot};
+    result.emplace(id, std::move(snapshot));
+    if (id == active) live = std::move(graph);
+  }
+  graphs = std::move(result);
+  return live;
 }
 
 Graph::Ptr GlobalTsdfDsgRebuilder::extract(const KeyframeStore::Snapshot& frames) {

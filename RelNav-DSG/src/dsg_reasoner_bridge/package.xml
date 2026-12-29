@@ -29,12 +29,15 @@
   <depend>hydra_msgs</depend>
   <depend>pose_graph_tools_msgs</depend>
   <depend>relnav_msgs</depend>
+  <depend>trt_semseg_ros</depend>
+  <depend>libopencv-contrib-dev</depend>
   <depend>topo_planner_exec</depend>
   <depend>spark_dsg</depend>
   <depend>yaml-cpp</depend>
   <depend>nlohmann_json</depend>
   <depend>libcurl-dev</depend>
 
+  <test_depend>ament_cmake_gtest</test_depend>
   <export>
     <build_type>ament_cmake</build_type>
   </export>

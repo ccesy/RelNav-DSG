@@ -255,6 +255,33 @@ int main(int, char** argv) {
     throw std::runtime_error("Trajectory deformation");
   }
 
+  // A forced two-floor rebuild archives each regional mesh independently.
+  {
+    auto first = Eigen::Isometry3d::Identity();
+    auto second = first;
+    second.translation().z() = 3.;
+    RegionGraphs regions;
+    const auto temp = std::filesystem::temp_directory_path() / "relnav_region_graphs";
+    auto active = builder.rebuild_regions(room.frames(), {first, second},
+        {first.translation(), "F1", false, 3.}, temp, regions);
+    if (regions.size() != 2 || !active->mesh()->numVertices())
+      throw std::runtime_error("Missing active regional mesh");
+    const auto inactive = *regions.at("F1");
+    auto saved = Graph::load(inactive);
+    if (saved->mesh()->numVertices() != first_vertices ||
+        active->mesh()->pos(0).z() < saved->mesh()->pos(0).z() + 2.9)
+      throw std::runtime_error("Cross-floor TSDF contamination");
+    const auto upstairs=*regions.at("F2");
+    // Only the F2 pose has changed by more than five centimetres.
+    second.translation().x()+=.06;
+    builder.rebuild_regions(room.frames(),{first,second},
+        {first.translation(),"F1",false,3.},temp,regions);
+    if (*regions.at("F1")!=inactive || *regions.at("F2")==upstairs)
+      throw std::runtime_error("Regional replay did not isolate the changed submap");
+    regions.clear();
+    if (std::filesystem::exists(inactive)) throw std::runtime_error("Stale scratch graph");
+  }
+
   // Stage 2 MapPackage: atomic publish, checksum/calibration verification, and rollback.
   {
     namespace fs = std::filesystem;
