@@ -1,0 +1,16 @@
+# 专用仿真命名空间，避免与现有 Go2 速度话题及定位里程计混用。
+- ros_topic_name: /simulation/ri/cmd_vel
+  gz_topic_name: /ri/cmd_vel
+  ros_type_name: geometry_msgs/msg/Twist
+  gz_type_name: ignition.msgs.Twist
+  direction: ROS_TO_GZ
+- ros_topic_name: /simulation/ri/odom
+  gz_topic_name: /ri/odom
+  ros_type_name: nav_msgs/msg/Odometry
+  gz_type_name: ignition.msgs.Odometry
+  direction: GZ_TO_ROS
+- ros_topic_name: /simulation/ri/joint_states
+  gz_topic_name: /ri/joint_states
+  ros_type_name: sensor_msgs/msg/JointState
+  gz_type_name: ignition.msgs.Model
+  direction: GZ_TO_ROS

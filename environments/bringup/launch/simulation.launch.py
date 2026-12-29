@@ -47,13 +47,13 @@ def launch_simulation(context):
 
     site = Path(get_package_share_directory('indoor_site'))
     robot = value('robot')
-    if robot not in ('car', 'go2'):
-        raise ValueError('robot must be car or go2')
+    if robot not in ('car', 'go2', 'ri4438'):
+        raise ValueError('robot must be car, go2 or ri4438')
     domain = claim_simulation_domain(context)
     # A fresh transport partition also protects against orphaned servers from
     # earlier launches. Honor an explicitly chosen partition for external tools.
     partition = os.environ.get('IGN_PARTITION') or f'indoor_{os.getuid()}_{domain}_{uuid.uuid4().hex[:12]}'
-    robot_share = Path(get_package_share_directory('indoor_' + robot))
+    robot_share = Path(get_package_share_directory('indoor_' + ('go2' if robot=='ri4438' else robot)))
     bringup = Path(get_package_share_directory('indoor_bringup'))
     # Supervise server and GUI separately. The combined CLI forks children;
     # killing that wrapper can otherwise leave its server publishing /clock.
@@ -76,6 +76,31 @@ def launch_simulation(context):
     world = site / 'worlds' / variants[profile]
     if not world.is_file():
         raise FileNotFoundError(f'{world} missing. Run ./environments/run.sh build')
+    if robot == 'ri4438':
+        # 仿真资源与插件属于环境工作区。RI 直接嵌入场景，避免重复生成 Go2。
+        import sys
+        scripts = Path(__file__).resolve().parents[2] / 'ri/scripts'
+        sys.path.insert(0, str(scripts))
+        try:
+            from ri_stack import prepare
+            world, robot_actions = prepare(context, world, value, robot_share)
+        finally:
+            sys.path.pop(0)
+    else:
+        robot_actions = [
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(str(robot_share / 'launch' / (robot + '.launch.py'))),
+                launch_arguments={
+                    'world': world_name, 'use_sim_time': 'true',
+                    'locomotion': value('locomotion'),
+                    'ground_truth_topics': value('ground_truth_topics'),
+                    **{name: value(name) for name in ('x', 'y', 'z', 'yaw',
+                       'camera_width', 'camera_height', 'camera_rate', 'imu_rate', 'velocity_policy',
+                       'lidar_samples', 'lidar_channels', 'lidar_rate',
+                       'lidar_min_angle', 'lidar_max_angle')},
+                    # z is a ground-clearance offset; Go2 launch adds standing height.
+                }.items())
+        ]
     command.append(str(world))
     resources = os.pathsep.join([str(site / 'models'),str(robot_share.parent),
                                 os.environ.get('IGN_GAZEBO_RESOURCE_PATH', '')])
@@ -101,18 +126,7 @@ def launch_simulation(context):
              # Bridge only this world's clock, including the isolated campus.
              arguments=[f'/world/{world_name}/clock@rosgraph_msgs/msg/Clock[ignition.msgs.Clock'],
              remappings=[(f'/world/{world_name}/clock', '/clock')]),
-        IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(str(robot_share / 'launch' / (robot + '.launch.py'))),
-            launch_arguments={
-                'world': world_name, 'use_sim_time': 'true',
-                'locomotion': value('locomotion'),
-                'ground_truth_topics': value('ground_truth_topics'),
-                **{name: value(name) for name in ('x', 'y', 'z', 'yaw',
-                   'camera_width', 'camera_height', 'camera_rate', 'imu_rate', 'velocity_policy',
-                   'lidar_samples', 'lidar_channels', 'lidar_rate',
-                   'lidar_min_angle', 'lidar_max_angle')},
-                # z is a ground-clearance offset; Go2 launch adds standing height.
-            }.items()),
+        *robot_actions,
     ]
     if enabled('gui'):
         gui = ExecuteProcess(cmd=['ign','gazebo','-g','-v','2'],output='screen',
@@ -136,7 +150,11 @@ def launch_simulation(context):
 
 def generate_launch_description():
     defaults = {
-        'robot': ('car', 'Robot model: car or go2 (articulated quadruped with head D435i)'),
+        'robot': ('car', 'Robot model: car, go2 or ri4438'),
+        'ri_display': ('false', 'RI corridor landmark: false or chair'),
+        'ri_actor': ('false', 'Add an unlabelled walking actor to the RI test corridor'),
+        'ri_camera_pitch_deg': ('10', 'RI simulated camera downward tilt'),
+        'locomotion_backend': ('sm50k', 'RI policy: sm50k or trot25k'),
         'world_profile': ('standard', 'Indoor world: standard, fast, near_texture, near_texture_fast or campus'),
         'locomotion': ('false', 'Enable the Go2 joint-torque velocity policy'),
         'ground_truth_topics': ('false', 'Publish Go2 simulator odometry/TF only under /simulation for estimator evaluation'),

@@ -29,6 +29,15 @@ action="${1:-run}"
 [[ $# -eq 0 ]] || shift
 case "$action" in
   build) build ;;
+  build-ri) exec "$ENV_ROOT/ri/build.sh" ;;
+  ri|check-ri|smoke-ri)
+    # RI 使用独立插件、模型和通信域，默认 Go2 与小车不加载其依赖。
+    root="$ENV_ROOT/ri"
+    if [[ ! -f "$root/.build/libri_locomotion.so" ]]; then "$root/build.sh"; fi
+    args=()
+    if [[ "$action" == ri ]]; then args+=(--live); fi
+    if [[ "$action" == smoke-ri ]]; then args+=(--ros-test); fi
+    exec "$root/.venv/bin/python" -B "$root/scripts/gazebo_check.py" "${args[@]}" "$@" ;;
   run) overlay; exec ros2 launch indoor_bringup simulation.launch.py "$@" ;;
   headless) overlay; exec ros2 launch indoor_bringup simulation.launch.py gui:=false headless_rendering:=true "$@" ;;
   check) exec /usr/bin/python3 "$ENV_ROOT/scripts/validate_assets.py" "$@" ;;
@@ -36,5 +45,5 @@ case "$action" in
   check-go2) overlay; exec /usr/bin/python3 "$ENV_ROOT/scripts/validate_go2.py" "$@" ;;
   smoke-go2) overlay; exec /usr/bin/python3 "$ENV_ROOT/scripts/smoke_go2.py" "$@" ;;
   teleop) overlay; exec ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args "$@" ;;
-  *) echo "用法: $0 {build|run|headless|check|smoke|check-go2|smoke-go2|teleop} [参数]" >&2; exit 2 ;;
+  *) echo "用法: $0 {build|run|headless|check|smoke|check-go2|smoke-go2|build-ri|ri|check-ri|smoke-ri|teleop} [参数]" >&2; exit 2 ;;
 esac
