@@ -1,35 +1,11 @@
 <?xml version="1.0"?>
-<!-- Strictly single-parent static URDF rooted at base_link (FLU: +X front, +Y left, +Z up).
-     Optical camera frames follow RDF (+X right, +Y down, +Z forward): Ry(15 deg) * Rz(-pi/2) * Rx(-pi/2).
-     Rotate the IMU and all optical centres together to preserve T_imu_cam. -->
 <robot name="relnav_robot">
   <link name="base_link"/>
-  <link name="imu_link"/>
-  <link name="camera_infra1_optical_frame"/>
-  <link name="camera_infra2_optical_frame"/>
-  <link name="camera_color_optical_frame"/>
+  <link name="camera_link"/>
 
-  <joint name="base_to_imu" type="fixed">
+  <joint name="base_to_camera" type="fixed">
     <parent link="base_link"/>
-    <child link="imu_link"/>
-    <origin xyz="0.120 0.000 0.250" rpy="0.0 0.261799387799 0.0"/>
-  </joint>
-
-  <joint name="base_to_infra1_optical" type="fixed">
-    <parent link="base_link"/>
-    <child link="camera_infra1_optical_frame"/>
-    <origin xyz="0.13095335349 0.025 0.25224143868" rpy="-1.832595714594 0.0 -1.57079632679"/>
-  </joint>
-
-  <joint name="base_to_infra2_optical" type="fixed">
-    <parent link="base_link"/>
-    <child link="camera_infra2_optical_frame"/>
-    <origin xyz="0.13095335349 -0.025 0.25224143868" rpy="-1.832595714594 0.0 -1.57079632679"/>
-  </joint>
-
-  <joint name="base_to_color_optical" type="fixed">
-    <parent link="base_link"/>
-    <child link="camera_color_optical_frame"/>
-    <origin xyz="0.13095335349 0.040 0.25224143868" rpy="-1.832595714594 0.0 -1.57079632679"/>
+    <child link="camera_link"/>
+    <origin xyz="0.177200 0.017500 0.035850" rpy="0.0 0.488692191 0.0"/>
   </joint>
 </robot>

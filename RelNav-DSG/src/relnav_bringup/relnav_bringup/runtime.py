@@ -4,6 +4,35 @@ import math
 import os
 from pathlib import Path
 import time
+import xml.etree.ElementTree as ET
+
+
+def resolve_hw_rig(urdf_path: Path, xyz_override: str = '', pitch_deg_override: str = ''):
+    root = ET.fromstring(urdf_path.read_text(encoding='utf-8'))
+    target_origin = None
+    for target in ('camera_link', 'imu_link'):
+        for joint in root.findall('joint'):
+            parent, child = joint.find('parent'), joint.find('child')
+            if (parent is not None and child is not None
+                    and parent.get('link') == 'base_link' and child.get('link') == target):
+                target_origin = joint.find('origin')
+                if target_origin is None:
+                    target_origin = ET.SubElement(joint, 'origin')
+                break
+        if target_origin is not None:
+            break
+    if target_origin is None:
+        raise ValueError(f'No base_link -> camera_link (or imu_link) joint in {urdf_path}')
+    xyz = [float(v) for v in (xyz_override.strip() or target_origin.get('xyz', '0 0 0')).split()]
+    rpy = [float(v) for v in target_origin.get('rpy', '0 0 0').split()]
+    if len(xyz) != 3 or len(rpy) != 3 or not all(math.isfinite(v) for v in (*xyz, *rpy)):
+        raise ValueError(f'Invalid base->camera origin in {urdf_path}')
+    pitch = math.radians(float(pitch_deg_override)) if pitch_deg_override.strip() else rpy[1]
+    if not math.isfinite(pitch) or abs(rpy[0]) > 1e-4 or abs(rpy[2]) > 1e-4:
+        raise ValueError(f'Expected pure pitch mount (roll=0, yaw=0), got rpy={rpy}')
+    target_origin.set('xyz', f'{xyz[0]:.6f} {xyz[1]:.6f} {xyz[2]:.6f}')
+    target_origin.set('rpy', f'0.0 {pitch:.9f} 0.0')
+    return ET.tostring(root, encoding='unicode'), xyz, pitch
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
@@ -162,10 +191,13 @@ def build_actions(context, *, sim):
     # 这里只切换相机支架的 base_link → IMU 变换，与仿真 TF 保持一致。
     robot = value('robot') if sim else ''
     ri = robot == 'ri4438'
-    imu_xyz = [0.327, 0.0, 0.055] if sim else [0.120, 0.0, 0.250]
-    if ri:
-        imu_xyz = [0.170, 0.0, 0.040]
-    pitch = math.radians(float(value('ri_camera_pitch_deg')) if ri else 15)
+    if sim:
+        imu_xyz = [0.170, 0.0, 0.040] if ri else [0.327, 0.0, 0.055]
+        pitch = math.radians(float(value('ri_camera_pitch_deg')) if ri else 15)
+        hw_urdf_xml = ''
+    else:
+        hw_urdf_xml, imu_xyz, pitch = resolve_hw_rig(
+            Path(value('sensor_rig_urdf')), value('base_camera_xyz_m'), value('base_camera_pitch_deg'))
     rig = {'T_base_imu_xyz_m': imu_xyz, 'T_base_imu_pitch_rad': pitch}
     # RI 平地站稳后约 0.25 m。显式高度覆盖仍同时应用于高程、PCT 和跟随。
     height_arg = value('base_height_m')
@@ -185,7 +217,7 @@ def build_actions(context, *, sim):
                                               str(share/'config/fastdds_image_transport.xml')))
     if not sim:
         actions.append(Node(package='robot_state_publisher', executable='robot_state_publisher',
-                            parameters=[{'robot_description': (share/'config/relnav_sensor_rig.urdf').read_text()}]))
+                            parameters=[{'robot_description': hw_urdf_xml}]))
     elif value('start_simulation').lower() == 'true':
         sim_share = Path(get_package_share_directory('indoor_bringup'))
         actions.append(IncludeLaunchDescription(
@@ -467,6 +499,8 @@ def description(sim):
                 'apriltag_size_m': '0.16', 'floor_height_m': '3.0',
                 'dino_engine_path': model('dinov2'), 'trackwam_engine_path': model('trackwam'),
                 'salad_engine_path': model('salad'), 'plnet_engine_path': model('plnet'),
+                'sensor_rig_urdf': str(config / 'relnav_sensor_rig.urdf'),
+                'base_camera_xyz_m': '', 'base_camera_pitch_deg': '',
                 'camchain_path': str(config / ('go2_camchain.yaml' if sim else 'kalibr_camchain_imucam.yaml')), 'frontend': 'cuvslam', 'cuvslam_site_packages': str(cuv / 'lib/python3.10/site-packages'),
                 'world_profile': 'fast', 'vx_max': 'auto', 'start_simulation': 'true' if sim else 'false', 'gui': 'true',
                 'enable_vio': 'true', 'enable_control': 'true', 'use_taskset': 'true',
