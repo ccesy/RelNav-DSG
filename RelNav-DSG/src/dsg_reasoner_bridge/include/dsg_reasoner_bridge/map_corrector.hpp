@@ -5,6 +5,7 @@
 #include <hydra_msgs/msg/dsg_update.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <std_srvs/srv/trigger.hpp>
+#include <atomic>
 #include <condition_variable>
 #include <thread>
 
@@ -24,6 +25,8 @@ class MapCorrector {
   Eigen::Vector3d keyframePositionMap(size_t key, const Eigen::Isometry3d& odom_T_base) const;
   bool latestSnapshot(Trajectory& poses_out, spark_dsg::DynamicSceneGraph::Ptr& dsg_out,
                       RegionGraphs& graphs_out) const;
+  bool enabled() const noexcept { return !config_path_.empty(); }
+  bool isGlobalActive() const noexcept { return global_active_.load(std::memory_order_relaxed); }
 
  private:
   using Cameras = geometry_msgs::msg::PoseArray;
@@ -54,6 +57,7 @@ class MapCorrector {
   std::condition_variable ready_;
   std::thread worker_;
   bool stop_ = false, rebuild_ = false, global_ = false, deform_ = false, dirty_ = false;
+  std::atomic<bool> global_active_{false};
   uint64_t revision_ = 0, saved_revision_ = 0;
   size_t saved_size_ = 0;
   std::chrono::steady_clock::time_point last_global_extract_{};

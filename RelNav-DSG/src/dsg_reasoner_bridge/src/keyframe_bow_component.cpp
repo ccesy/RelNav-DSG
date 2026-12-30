@@ -908,21 +908,40 @@ class KeyframeBowComponent final : public rclcpp::Node {
       throw std::invalid_argument("Expected aligned MONO16 labels");
     }
     const auto mask = cv_bridge::toCvShare(label);
+    bool publish_online = !map_corrector_ || !map_corrector_->enabled();
     if (!store_.frames().empty()) {
-      const auto last = store_.frames().back()->stamp_ns;
+      const auto& back = *store_.frames().back();
+      const auto last = back.stamp_ns;
       if (stamp == last) {
         store_.attachLabels(stamp, mask->image);
-      } else if (stamp > last && (last_intermediate_ns_ <= 0 ||
-                 (stamp - last_intermediate_ns_) * 1e-9 >= 1.0 / mapping_intermediate_rate_hz_)) {
-        store_.insertMappingFrame(stamp, sample.pose, sample.color->image, sample.meters, mask->image);
-        last_intermediate_ns_ = stamp;
+        publish_online = true;
+      } else if (stamp > last && !back.skip_tsdf &&
+                 store_.pending_size() < kMaxIntermediatePerKeyframe &&
+                 (last_intermediate_ns_ <= 0 ||
+                  (stamp - last_intermediate_ns_) * 1e-9 >= 1.0 / mapping_intermediate_rate_hz_)) {
+        const Eigen::Isometry3d& ref =
+            has_last_mapping_pose_ ? last_mapping_T_odom_base_ : back.odom_T_base;
+        const Eigen::Isometry3d delta = ref.inverse() * sample.pose;
+        if (delta.translation().norm() >= kMinIntermediateTranslationM ||
+            Eigen::AngleAxisd(delta.linear()).angle() >= kMinIntermediateAngleRad) {
+          store_.insertMappingFrame(stamp, sample.pose, sample.color->image, sample.meters, mask->image);
+          last_intermediate_ns_ = stamp;
+          last_mapping_T_odom_base_ = sample.pose;
+          has_last_mapping_pose_ = true;
+          publish_online = true;
+        }
       }
+    }
+    if (map_corrector_ && map_corrector_->isGlobalActive()) {
+      publish_online = false;
     }
     // Hydra receives an exact-stamp triplet; delayed segmentation cannot accidentally
     // integrate the following raw depth (which could contain a moving pedestrian).
-    static_rgb_->publish(*sample.color->toImageMsg());
-    static_depth_->publish(*cv_bridge::CvImage(label->header, "32FC1", sample.meters).toImageMsg());
-    online_labels_->publish(*label);
+    if (publish_online) {
+      static_rgb_->publish(*sample.color->toImageMsg());
+      static_depth_->publish(*cv_bridge::CvImage(label->header, "32FC1", sample.meters).toImageMsg());
+      online_labels_->publish(*label);
+    }
     recent_.erase(it);
   }
 
@@ -1011,7 +1030,11 @@ class KeyframeBowComponent final : public rclcpp::Node {
     // Split the normal motion interval in two for cross-frame evidence.
     const bool moved = step_m >= 0.5 * min_keyframe_translation_m_ ||
                        step_yaw_rad >= 0.5 * min_keyframe_yaw_rad_;
-    const bool revisit = !depth.empty() && moved && next_pose_id_ >= 8 &&
+    const Eigen::Isometry3d probe_step = last_revisit_T_odom_base_.inverse() * T_odom_base;
+    const bool distinct_probe = !has_revisit_probe_ ||
+        probe_step.translation().norm() >= 0.25 * min_keyframe_translation_m_ ||
+        std::abs(extract_yaw_rad(probe_step.linear())) >= 0.25 * min_keyframe_yaw_rad_;
+    const bool revisit = !depth.empty() && moved && distinct_probe && next_pose_id_ >= 8 &&
                          consecutive_loop_frames_ < 2;
     if (!nominal && !revisit) return true;
     const uint64_t keyframe_key = next_pose_id_;
@@ -1045,6 +1068,10 @@ class KeyframeBowComponent final : public rclcpp::Node {
       loops = find_loop_closures(keyframe_key, exact_stamp, keypoints, descriptors, words,
                                  depth, info, dist, yaw, global, points, triangulated);
     }
+    if (!nominal) {
+      last_revisit_T_odom_base_ = T_odom_base;
+      has_revisit_probe_ = true;
+    }
     if (!nominal && loops.empty() && consecutive_loop_frames_ != 1) return true;
     ++next_pose_id_;
     force_keyframe_=false;
@@ -1073,6 +1100,8 @@ class KeyframeBowComponent final : public rclcpp::Node {
       }
       // Hydra label zero means unknown until the segmentation result arrives.
       store_.insert(time_ns, T_odom_base, rgb, depth, cv::Mat::zeros(depth.size(), CV_16U), info.velocity_jump);
+      last_mapping_T_odom_base_ = T_odom_base;
+      has_last_mapping_pose_ = true;
       const cv::Matx33d K(camera_info_.k.data());
       auto observations = detect_station_tags(gray_img, K, tag_size_m_);
       if (!observations.empty()) tag_observations_[keyframe_key] = std::move(observations);
@@ -1099,6 +1128,7 @@ class KeyframeBowComponent final : public rclcpp::Node {
     last_keyframe_T_odom_base_ = T_odom_base;
     last_keyframe_stamp_ = exact_stamp;
     has_last_keyframe_ = true;
+    has_revisit_probe_ = false;
     if (degraded_) {
       RCLCPP_ERROR(get_logger(), "Sustained/catastrophic velocity jump (%.2f m, streak=%zu) at key %lu, suspending map input",
                    step_m, consecutive_jumps_, keyframe_key);
@@ -1432,8 +1462,15 @@ class KeyframeBowComponent final : public rclcpp::Node {
   double loop_min_score_{0.025}, loop_reprojection_px_{3.0};
   double cumulative_dist_m_{0.0}, cumulative_yaw_rad_{0.0};
   int loop_min_inliers_{15};
+  static constexpr double kMinIntermediateTranslationM = 0.06;
+  static constexpr double kMinIntermediateAngleRad = 0.0436332313;  // 2.5 deg
+  static constexpr size_t kMaxIntermediatePerKeyframe = 16;
   bool has_last_keyframe_{false};
   Eigen::Isometry3d last_keyframe_T_odom_base_{Eigen::Isometry3d::Identity()};
+  bool has_last_mapping_pose_{false};
+  Eigen::Isometry3d last_mapping_T_odom_base_{Eigen::Isometry3d::Identity()};
+  bool has_revisit_probe_{false};
+  Eigen::Isometry3d last_revisit_T_odom_base_{Eigen::Isometry3d::Identity()};
 
   rclcpp::Publisher<Image>::SharedPtr online_labels_;
 #if RELNAV_HAS_NITROS

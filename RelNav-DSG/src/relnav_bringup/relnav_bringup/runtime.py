@@ -134,10 +134,19 @@ def build_actions(context, *, sim):
     use_taskset = value('use_taskset').lower() == 'true'
     enable_vio = value('enable_vio').lower() == 'true'
     enable_control = value('enable_control').lower() == 'true'
+    total_cores = os.cpu_count() or 8
+    active_nav = enable_control and task != 'manual'
+    vio_cores = '0,1'
+    ctrl_cores = '5' if total_cores > 5 else str(max(0, total_cores - 1))
+    if total_cores <= 4:
+        work_cores = f'0-{total_cores - 1}'
+    elif active_nav and total_cores > 6:
+        work_cores = f'2-4,6-{total_cores - 1}'
+    else:
+        work_cores = f'2-{total_cores - 1}'
 
-    def pin(cores):
-        rt = {'0,1': 'chrt -f 70 ', '2,3,4': 'nice -n -5 ', '5': 'chrt -f 50 '}
-        prefix = rt.get(cores, '') if value('enable_realtime_affinity').lower() == 'true' else ''
+    def pin(cores, rt_cmd=''):
+        prefix = rt_cmd if value('enable_realtime_affinity').lower() == 'true' else ''
         return prefix + (f'taskset -c {cores}' if use_taskset else '')
 
     vx_max = resolve_vx_max(task, value('vx_max'))
@@ -212,7 +221,7 @@ def build_actions(context, *, sim):
         libraries = [str(packages / 'nvidia' / name / 'lib')
                      for name in ('cublas', 'cusolver', 'cusparse', 'nvjitlink', 'cuda_runtime')]
         actions.append(Node(
-            package='relnav_bringup', executable='cuvslam_odom.py', prefix=pin('0,1'), output='screen',
+            package='relnav_bringup', executable='cuvslam_odom.py', prefix=pin(vio_cores, 'chrt -f 70 '), output='screen',
             remappings=[('/relnav/odom_base', odom_topic)],
             additional_env={'PYTHONPATH': str(packages) + ':' + os.environ.get('PYTHONPATH', ''),
                             'LD_LIBRARY_PATH': ':'.join(libraries + [os.environ.get('LD_LIBRARY_PATH', '')]),
@@ -224,7 +233,7 @@ def build_actions(context, *, sim):
         actions.append(Node(
             package='ov_msckf', executable='run_subscribe_msckf', name='ov_msckf',
             remappings=[('/ov_msckf/odom_base', odom_topic)],
-            namespace='ov_msckf', prefix=pin('0,1'), output='screen', parameters=[{
+            namespace='ov_msckf', prefix=pin(vio_cores, 'chrt -f 70 '), output='screen', parameters=[{
                 'use_sim_time': sim, 'config_path': value('openvins_config_path'),
                 'odom_frame_id': 'odom', 'base_frame_id': 'base_link',
                 'T_base_imu_xyz_m': imu_xyz,
@@ -239,7 +248,7 @@ def build_actions(context, *, sim):
         # A live mapping task uses the same session/map/floor checks as localization.
         pgo_params.update({'map_version': resolved_ver, 'floor_id': resolved_floor})
         actions.append(Node(package='relnav_pgo', executable='relnav_pgo_node',
-                        prefix=pin('5'), remappings=[('/relnav/odom_base', odom_topic)], parameters=[pgo_params], output='screen'))
+                        prefix=pin(ctrl_cores, 'chrt -f 50 '), remappings=[('/relnav/odom_base', odom_topic)], parameters=[pgo_params], output='screen'))
 
     def component(package, plugin, name, parameters):
         return ComposableNode(package=package, plugin=plugin, name=name,
@@ -248,7 +257,7 @@ def build_actions(context, *, sim):
 
     # Keep the relay alive independently of TensorRT deserialization and inference.
     actions.append(Node(package='trt_semseg_ros', executable='rgbd_sync_relay_node',
-                        prefix=pin('6,7'), output='screen', parameters=[{
+                        prefix=pin(work_cores), output='screen', parameters=[{
                             'use_sim_time': sim, 'rgb_topic': value('raw_image_topic'),
                             'depth_topic': value('raw_depth_topic'), 'max_sync_error_ns': 8000000}]))
     perception = []
@@ -258,7 +267,7 @@ def build_actions(context, *, sim):
                       'rgb_topic': '/perception/synced_rgb', 'target_rate_hz': 5.0 if low_rate_person else 10.0}
         if cpu:
             actions.append(Node(package='relnav_cpu_semseg', executable='cpu_seg',
-                                prefix=pin('6,7'), output='screen', parameters=[seg_params, {
+                                prefix=pin(work_cores), output='screen', parameters=[seg_params, {
                                     'use_sim_time': sim, 'onnx_path': value('onnx_path'),
                                     'depth_topic': '/perception/synced_depth'}]))
         else:
@@ -301,7 +310,7 @@ def build_actions(context, *, sim):
                                         'follow_mode': value('follow_mode'), 'camera_info_topic': camera}))
     if perception:
         actions.append(ComposableNodeContainer(
-            name='relnav_perception_container', prefix=pin('6,7'), namespace='', package='rclcpp_components',
+            name='relnav_perception_container', prefix=pin(work_cores), namespace='', package='rclcpp_components',
             executable='component_container_mt', output='screen', composable_node_descriptions=perception))
     if hydra:
         hydra_ros = Path(get_package_share_directory('hydra_ros'))
@@ -315,7 +324,7 @@ def build_actions(context, *, sim):
         hydra_args += ['--config-utilities-yaml',
                       '{enable_lcd: false, robot_id: 0, odom_frame: odom, robot_frame: base_link, map_frame: map}',
                       '--config-utilities-yaml', '{log_path: "' + value('hydra_log_path') + '/online", glog_verbosity: 2}']
-        actions.append(Node(package='hydra_ros', executable='hydra_ros_node', name='hydra', prefix=pin('2,3,4'),
+        actions.append(Node(package='hydra_ros', executable='hydra_ros_node', name='hydra', prefix=pin(work_cores),
                             parameters=[{'use_sim_time': sim}], arguments=hydra_args, output='screen',
                             remappings=[('/hydra/backend/dsg', '/relnav/online/dsg'),
                                         ('/hydra/backend/pose_graph', '/relnav/online/pose_graph'),
@@ -348,7 +357,7 @@ def build_actions(context, *, sim):
         source_file=str(share / 'config/nav2_local_odom_only.yaml'), root_key='',
         param_rewrites=nav_rewrites,
         convert_types=True), allow_substs=True)
-    controls = [Node(package=package, executable=executable, name=name, prefix=pin('5'),
+    controls = [Node(package=package, executable=executable, name=name, prefix=pin(ctrl_cores, 'chrt -f 50 '),
                      parameters=[nav_parameters], output='screen',
                      remappings=[('/odom', odom_topic), ('/cmd_vel', '/relnav/controller_cmd_vel')])
                 for package, executable, name in [('nav2_controller', 'controller_server', 'controller_server'),
@@ -370,7 +379,7 @@ def build_actions(context, *, sim):
             'require_follow_localization': is_loc and task == 'follow', 'multi_floor': multi_floor,
             'nominal_speed_mps': vx_max, 'follow_mode': task == 'follow'}))
     controls.append(ComposableNodeContainer(
-        name='relnav_control_container', prefix=pin('5'), namespace='', package='rclcpp_components',
+        name='relnav_control_container', prefix=pin(ctrl_cores, 'chrt -f 50 '), namespace='', package='rclcpp_components',
         executable='component_container_mt', output='screen', composable_node_descriptions=control_nodes))
     if task == 'click':
         controls.append(Node(package='relnav_bringup', executable='click_goal.py',

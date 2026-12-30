@@ -1,6 +1,7 @@
 #include "dsg_reasoner_bridge/global_tsdf_dsg_rebuilder.hpp"
 
 #include <config_utilities/parsing/yaml.h>
+#include <algorithm>
 #include <atomic>
 #include <unistd.h>
 #include <hydra/backend/dsg_updater.h>
@@ -34,7 +35,8 @@ GlobalTsdfDsgRebuilder::GlobalTsdfDsgRebuilder(
   // A global GVD must not archive blocks outside Hydra’s 8 m online window.
   pipeline.map_window = config::VirtualConfig<hydra::VolumetricWindow>();
   pipeline.map_window.setOptional();
-  pipeline.default_num_threads = 2;
+  const long cores = ::sysconf(_SC_NPROCESSORS_ONLN);
+  pipeline.default_num_threads = cores > 4 ? static_cast<int>(std::min<long>(cores - 2, 6)) : 2;
   pipeline.timing_disabled = true;
   hydra::GlobalInfo::init(pipeline);
   const auto config = YAML::LoadFile(path);
