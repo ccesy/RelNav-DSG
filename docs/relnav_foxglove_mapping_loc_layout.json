@@ -1,0 +1,409 @@
+{
+  "configById": {
+    "3D!maploc3d": {
+      "cameraState": {
+        "perspective": true,
+        "distance": 10.5,
+        "phi": 52,
+        "thetaOffset": 180,
+        "targetOffset": [
+          2.0,
+          0.0,
+          0.0
+        ],
+        "target": [
+          0,
+          0,
+          0
+        ],
+        "targetOrientation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "fovy": 45,
+        "near": 0.05,
+        "far": 300
+      },
+      "followMode": "follow-none",
+      "followTf": "map",
+      "scene": {
+        "backgroundColor": "#16181d",
+        "enableStats": false
+      },
+      "transforms": {
+        "showLabel": true,
+        "editable": false,
+        "axisScale": 0.4
+      },
+      "topics": {
+        "/relnav/foxglove/mesh": {
+          "visible": true
+        },
+        "/relnav/foxglove/scene_graph": {
+          "visible": true,
+          "namespaces": {
+            "places_nodes": {
+              "visible": true
+            },
+            "places_edges": {
+              "visible": true
+            },
+            "objects_boxes": {
+              "visible": true
+            },
+            "objects_nodes": {
+              "visible": true
+            },
+            "objects_labels": {
+              "visible": true
+            },
+            "rooms_nodes": {
+              "visible": true
+            },
+            "rooms_labels": {
+              "visible": true
+            },
+            "agents_trajectory": {
+              "visible": true
+            }
+          }
+        },
+        "/relnav/foxglove/topo_route": {
+          "visible": true
+        },
+        "/relnav/local_obstacle_points": {
+          "visible": true,
+          "pointSize": 3,
+          "colorMode": "colormap",
+          "colorField": "z",
+          "colorMap": "turbo"
+        },
+        "/relnav/pgo/camera_poses": {
+          "visible": true,
+          "type": "arrow",
+          "color": "#0aff3c"
+        },
+        "/relnav/local_odom_plan": {
+          "visible": true,
+          "lineWidth": 0.06,
+          "color": "#ffb400"
+        },
+        "/relnav/odom_base": {
+          "visible": true,
+          "type": "arrow",
+          "arrowScale": [
+            0.45,
+            0.08,
+            0.08
+          ],
+          "color": "#00d2ff"
+        },
+        "/goal_pose": {
+          "visible": true,
+          "type": "arrow",
+          "color": "#ff4d6d"
+        }
+      },
+      "layers": {
+        "map-xy-grid-layer": {
+          "visible": true,
+          "frameLocked": true,
+          "label": "map 全局地面网格 (1m/格)",
+          "instanceId": "map-xy-grid-layer",
+          "layerId": "foxglove.Grid",
+          "frameId": "map",
+          "size": 30,
+          "divisions": 30,
+          "lineWidth": 1,
+          "color": "#2b3a55",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "order": 1
+        }
+      },
+      "publish": {
+        "type": "pose",
+        "poseTopic": "/goal_pose",
+        "pointTopic": "/clicked_point",
+        "poseEstimateTopic": "/initialpose",
+        "poseEstimateXDeviation": 0.5,
+        "poseEstimateYDeviation": 0.5,
+        "poseEstimateThetaDeviation": 0.26179939
+      },
+      "imageMode": {},
+      "foxglovePanelTitle": "3D 全局建图与重定位视图 (map 系 · 彩色三维网格 / DSG 语义拓扑 / 规划路径)"
+    },
+    "TransformTree!tftree": {
+      "foxglovePanelTitle": "TF 坐标树 (map → odom → base_link → camera_link)"
+    },
+    "Tab!view3d": {
+      "activeTabIdx": 0,
+      "tabs": [
+        {
+          "title": "3D 建图与定位全图 (map)",
+          "layout": "3D!maploc3d"
+        },
+        {
+          "title": "TF 坐标树拓扑",
+          "layout": "TransformTree!tftree"
+        }
+      ]
+    },
+    "Image!rgbcomp": {
+      "imageMode": {
+        "imageTopic": "/camera/color/image_raw/compressed"
+      },
+      "foxglovePanelTitle": "彩色相机压缩流 (/camera/color/image_raw/compressed)"
+    },
+    "Image!syncedrgb": {
+      "imageMode": {
+        "imageTopic": "/perception/synced_rgb"
+      },
+      "foxglovePanelTitle": "同步 RGB 原图 (/perception/synced_rgb)"
+    },
+    "Image!semseg": {
+      "imageMode": {
+        "imageTopic": "/semantic/label_image"
+      },
+      "foxglovePanelTitle": "TensorRT 语义分割 (/semantic/label_image)"
+    },
+    "Image!staticdepth": {
+      "imageMode": {
+        "imageTopic": "/relnav/online/static_depth"
+      },
+      "foxglovePanelTitle": "动态掩码滤除后静态深度 (/relnav/online/static_depth)"
+    },
+    "Tab!camtabs": {
+      "activeTabIdx": 0,
+      "tabs": [
+        {
+          "title": "彩色(压缩)",
+          "layout": "Image!rgbcomp"
+        },
+        {
+          "title": "同步RGB",
+          "layout": "Image!syncedrgb"
+        },
+        {
+          "title": "语义分割",
+          "layout": "Image!semseg"
+        },
+        {
+          "title": "建图静态深度",
+          "layout": "Image!staticdepth"
+        }
+      ]
+    },
+    "RawMessages!locstatus": {
+      "topicPath": "/relnav/localization_status",
+      "foxglovePanelTitle": "重定位与对齐状态 (/relnav/localization_status · valid / state / submap)"
+    },
+    "RawMessages!mapalign": {
+      "topicPath": "/relnav/map_alignment",
+      "foxglovePanelTitle": "视觉地图匹配详情 (/relnav/map_alignment)"
+    },
+    "RawMessages!kfinfo": {
+      "topicPath": "/relnav/pgo/keyframe_info",
+      "foxglovePanelTitle": "建图关键帧与回环证据 (/relnav/pgo/keyframe_info)"
+    },
+    "RawMessages!execstatus": {
+      "topicPath": "/relnav/execution_status",
+      "foxglovePanelTitle": "拓扑/语义导航执行状态 (/relnav/execution_status)"
+    },
+    "RawMessages!terrain": {
+      "topicPath": "/relnav/terrain_status",
+      "foxglovePanelTitle": "高程与楼梯/断崖状态 (/relnav/terrain_status)"
+    },
+    "Tab!maploctabs": {
+      "activeTabIdx": 0,
+      "tabs": [
+        {
+          "title": "定位状态",
+          "layout": "RawMessages!locstatus"
+        },
+        {
+          "title": "地图匹配",
+          "layout": "RawMessages!mapalign"
+        },
+        {
+          "title": "关键帧/回环",
+          "layout": "RawMessages!kfinfo"
+        },
+        {
+          "title": "导航执行",
+          "layout": "RawMessages!execstatus"
+        },
+        {
+          "title": "地形状态",
+          "layout": "RawMessages!terrain"
+        }
+      ]
+    },
+    "CallService!rebuildmap": {
+      "serviceName": "/relnav/rebuild_global_map",
+      "requestPayload": "{}",
+      "layout": "vertical",
+      "timeoutSeconds": 120,
+      "foxglovePanelTitle": "① 全局建图重融 (/relnav/rebuild_global_map)"
+    },
+    "CallService!publishmap": {
+      "serviceName": "/relnav/publish_map_package",
+      "requestPayload": "{}",
+      "layout": "vertical",
+      "timeoutSeconds": 60,
+      "foxglovePanelTitle": "② 发布保存地图包 (/relnav/publish_map_package)"
+    },
+    "CallService!cancelgoal": {
+      "serviceName": "/relnav/cancel_click",
+      "requestPayload": "{}",
+      "layout": "vertical",
+      "timeoutSeconds": 15,
+      "foxglovePanelTitle": "③ 取消点击导航目标 (/relnav/cancel_click)"
+    },
+    "RosOut!roslogs": {
+      "foxglovePanelTitle": "ROS 2 建图重融与重定位实时日志 (/rosout)"
+    },
+    "Plot!odomplot": {
+      "paths": [
+        {
+          "value": "/relnav/odom_base.twist.twist.linear.x",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "color": "#00d2ff",
+          "label": "VIO vx (m/s)"
+        },
+        {
+          "value": "/relnav/odom_base.twist.twist.angular.z",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "color": "#f7b955",
+          "label": "VIO wz (rad/s)"
+        },
+        {
+          "value": "/relnav/odom_base.pose.pose.position.z",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "color": "#ff6b6b",
+          "label": "Z 高度 (m)"
+        }
+      ],
+      "showLegend": true,
+      "isSynced": true,
+      "xAxisDisplayMethod": "relative",
+      "foxglovePanelTitle": "VIO 速度与高度曲线 (/relnav/odom_base)"
+    },
+    "Plot!locuncert": {
+      "paths": [
+        {
+          "value": "/relnav/localization_status.xy_uncertainty_m",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "color": "#51cf66",
+          "label": "定位平面不确定度 xy_uncertainty_m"
+        },
+        {
+          "value": "/relnav/localization_status.joint_coverage",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "color": "#339af0",
+          "label": "视觉几何联合覆盖率 joint_coverage"
+        }
+      ],
+      "showLegend": true,
+      "isSynced": true,
+      "xAxisDisplayMethod": "relative",
+      "foxglovePanelTitle": "定位不确定度与匹配覆盖率曲线"
+    },
+    "Plot!cmdvelplot": {
+      "paths": [
+        {
+          "value": "/cmd_vel.linear.x",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "color": "#2ecc71",
+          "label": "cmd_vel.linear.x (m/s)"
+        },
+        {
+          "value": "/cmd_vel.angular.z",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "color": "#e67e22",
+          "label": "cmd_vel.angular.z (rad/s)"
+        }
+      ],
+      "showLegend": true,
+      "isSynced": true,
+      "xAxisDisplayMethod": "relative",
+      "foxglovePanelTitle": "底盘控制速度 (/cmd_vel)"
+    },
+    "Tab!mainroot": {
+      "activeTabIdx": 0,
+      "tabs": [
+        {
+          "title": "1. 三维建图与重定位工作台",
+          "layout": {
+            "direction": "row",
+            "splitPercentage": 65,
+            "first": "Tab!view3d",
+            "second": {
+              "direction": "column",
+              "splitPercentage": 40,
+              "first": "Tab!camtabs",
+              "second": {
+                "direction": "column",
+                "splitPercentage": 54,
+                "first": "Tab!maploctabs",
+                "second": {
+                  "direction": "column",
+                  "splitPercentage": 64,
+                  "first": {
+                    "direction": "row",
+                    "splitPercentage": 50,
+                    "first": "CallService!rebuildmap",
+                    "second": "CallService!publishmap"
+                  },
+                  "second": "CallService!cancelgoal"
+                }
+              }
+            }
+          }
+        },
+        {
+          "title": "2. 建图/定位质量曲线与节点日志",
+          "layout": {
+            "direction": "row",
+            "splitPercentage": 54,
+            "first": "RosOut!roslogs",
+            "second": {
+              "direction": "column",
+              "splitPercentage": 34,
+              "first": "Plot!locuncert",
+              "second": {
+                "direction": "column",
+                "splitPercentage": 50,
+                "first": "Plot!odomplot",
+                "second": "Plot!cmdvelplot"
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "globalVariables": {},
+  "userNodes": {},
+  "playbackConfig": {
+    "speed": 1.0
+  },
+  "layout": "Tab!mainroot"
+}

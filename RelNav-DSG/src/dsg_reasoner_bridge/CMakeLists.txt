@@ -39,6 +39,7 @@ find_package(sensor_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(message_filters REQUIRED)
 find_package(geometry_msgs REQUIRED)
+find_package(visualization_msgs REQUIRED)
 find_package(cv_bridge REQUIRED)
 find_package(tf2 REQUIRED)
 find_package(tf2_ros REQUIRED)
@@ -177,7 +178,19 @@ rclcpp_components_register_node(dsg_reasoner_components
 add_executable(relnav_map_maintain src/relnav_map_maintain.cpp)
 target_link_libraries(relnav_map_maintain PRIVATE dsg_reasoner_components)
 ament_target_dependencies(relnav_map_maintain PUBLIC topo_planner_exec)
-install(TARGETS relnav_map_maintain DESTINATION lib/${PROJECT_NAME})
+
+add_executable(foxglove_dsg_viz_node src/foxglove_dsg_viz_node.cpp)
+target_link_libraries(foxglove_dsg_viz_node PRIVATE dsg_reasoner_core yaml-cpp)
+ament_target_dependencies(foxglove_dsg_viz_node PUBLIC
+  rclcpp
+  hydra_msgs
+  relnav_msgs
+  visualization_msgs
+  geometry_msgs
+  std_msgs
+)
+
+install(TARGETS relnav_map_maintain foxglove_dsg_viz_node DESTINATION lib/${PROJECT_NAME})
 
 install(TARGETS dsg_reasoner_core cuda_dense_align_core dsg_reasoner_components
   ARCHIVE DESTINATION lib

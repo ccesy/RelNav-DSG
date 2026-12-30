@@ -4,6 +4,7 @@ import math
 import os
 from pathlib import Path
 import time
+import yaml
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
@@ -67,6 +68,27 @@ def _resolve_localization_binding(map_package_root: str, map_version_arg: str, f
     if map_version_arg and floor_id_arg:
         return map_version_arg, floor_id_arg
     raise ValueError('Cannot resolve map_version/floor_id from map_package_root')
+
+
+def _should_start_foxglove_viz(mode: str, viz_arg: str, cfg_path: str) -> bool:
+    if mode not in ('mapping', 'localization'):
+        return False
+    flag = viz_arg.strip().lower()
+    if flag == 'false':
+        return False
+    if flag == 'true':
+        return True
+    if flag != 'auto':
+        raise ValueError("foxglove_viz must be 'auto', 'true', or 'false'")
+    if not cfg_path:
+        return True
+    cfg = yaml.safe_load(Path(cfg_path).read_text(encoding='utf-8')) or {}
+    if not isinstance(cfg, dict):
+        raise ValueError('foxglove_viz_config must contain a YAML mapping')
+    if not bool(cfg.get('enabled', True)):
+        return False
+    key = 'publish_in_mapping' if mode == 'mapping' else 'publish_in_localization'
+    return bool(cfg.get(key, True))
 
 
 def build_actions(context, *, sim):
@@ -333,6 +355,17 @@ def build_actions(context, *, sim):
                                         ('/hydra/input/camera/semantic/image_raw', '/relnav/online/label_image'),
                                         ('/hydra/input/camera/rgb/camera_info', camera)]))
 
+    if _should_start_foxglove_viz(mode, value('foxglove_viz'), value('foxglove_viz_config')):
+        viz_params = {'use_sim_time': sim,
+                      'config_path': value('foxglove_viz_config'),
+                      'label_space_yaml': label_config}
+        if value('foxglove_viz').strip().lower() == 'true':
+            viz_params['enabled'] = True
+        actions.append(Node(
+            package='dsg_reasoner_bridge', executable='foxglove_dsg_viz_node',
+            name='foxglove_dsg_viz_node', prefix=pin(work_cores), output='screen',
+            parameters=[viz_params]))
+
     # RI 原始加速度含落足冲击。高程节点可选用自身已有的曝光时刻 VIO 姿态，
     # 此时仅将其可选重力输入隔离到私有话题。原始 IMU 仍按标定供前端订阅。
     terrain_imu = value('imu_topic')
@@ -477,7 +510,9 @@ def description(sim):
                 'bow_vocabulary_path': str(asset('ORBvoc.yml.gz')),
                 'llama_server_bin': os.getenv('LLAMA_SERVER_BIN', ''),
                 'llama_model_path': str(asset('qwen2.5-3b-instruct-q4_k_m.gguf')),
-                'hydra_log_path': '/tmp/relnav_go2_hydra'}
+                'hydra_log_path': '/tmp/relnav_go2_hydra',
+                'foxglove_viz': 'auto',
+                'foxglove_viz_config': str(config / 'foxglove_viz.yaml')}
     if sim:
         defaults.update(robot='go2', locomotion_backend='sm50k', ri_camera_pitch_deg='10', ri_actor='false', ri_display='false',
                         ri_elevation_attitude='vio')
@@ -498,6 +533,8 @@ def description(sim):
         'map_package_root': 'Writable atlas root in mapping, read-only root in localization.',
         'patrol_route_path': 'Route JSON. Patrol stays idle if no route is available.',
         'braking_deceleration_mps2': 'Positive braking deceleration for the forward range speed cap.',
+        'foxglove_viz': 'Foxglove 3D mesh/DSG visualizer: auto (follow foxglove_viz.yaml), true, or false.',
+        'foxglove_viz_config': 'YAML file controlling Foxglove 3D mesh and DSG layer switches.',
     }
     return LaunchDescription([*[DeclareLaunchArgument(k, default_value=v, description=help_text.get(k, ''))
                                 for k, v in defaults.items()],
