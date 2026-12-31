@@ -1,0 +1,20 @@
+---
+# RelNav-DSG Foxglove Studio 三维建图与重定位可视化参数配置
+# 修改此文件后重启 launch（或单独重启 foxglove_dsg_viz_node）生效；
+# 也可在 ros2 launch 时通过 foxglove_viz:=true|false|auto 临时覆盖总开关。
+
+enabled: true                  # 总开关：设为 false 时不启动 foxglove_dsg_viz_node（零进程 / 零 CPU / 零带宽开销）
+publish_in_mapping: true       # 建图模式 (mode:=mapping) 下自动启用实时三维网格与场景图可视化
+publish_in_localization: true  # 定位模式 (mode:=localization) 下自动加载并发布已保存地图包的三维网格与场景图
+
+min_publish_period_s: 1.5      # 在线增量最小刷新间隔（秒），防止高频刷图挤占 Orin Wi-Fi 带宽（尾帧保证不丢）
+max_mesh_triangles: 60000      # 单帧网格最大三角面上限（超出时均匀步长抽稀，设为 0 表示不限制）
+mesh_alpha: 0.92               # 三维彩色网格不透明度 (0.0 ~ 1.0)
+
+layers:
+  mesh: true                   # 三维彩色墙地面三角网格 (/relnav/foxglove/mesh)
+  places: true                 # 可通行自由空间拓扑路网 (/relnav/foxglove/scene_graph: places_*)
+  objects: true                # 语义物体 3D 包围盒与类别标签 (/relnav/foxglove/scene_graph: objects_*)
+  rooms: true                  # 房间分区节点与标签 (/relnav/foxglove/scene_graph: rooms_*)
+  agents: true                 # 历史关键帧轨迹节点 (/relnav/foxglove/scene_graph: agents_*)
+  topo_route: true             # 全局拓扑规划路径高亮 (/relnav/foxglove/topo_route)
