@@ -4,6 +4,8 @@ import numpy as np
 import yaml
 from scipy.spatial.transform import Rotation
 
+R_FLU_RDF = np.array([[0.0, 0.0, 1.0], [-1.0, 0.0, 0.0], [0.0, -1.0, 0.0]])
+
 
 def load(config, name):
     return yaml.safe_load((config / name).read_text().removeprefix("%YAML:1.0"))
@@ -16,11 +18,14 @@ def pose(T):
 def setup(config, inertial, slam_config=None, *, camchain="go2_camchain.yaml",
           imu_xyz=(.327, 0., .055), pitch_rad=np.deg2rad(15), imu_config="go2_imu.yaml"):
     cameras = load(config, camchain)
-    imu_from_left = np.array(cameras["cam0"]["T_imu_cam"])
+    imu_from_left = np.array(cameras["cam0"]["T_imu_cam"], dtype=float)
     left_from_imu = np.linalg.inv(imu_from_left)
     base_from_imu = np.eye(4)
-    # The camera and its IMU tilt together. Keep the original optical lever arm.
-    base_from_imu[:3, :3] = Rotation.from_euler('y', pitch_rad).as_matrix()
+    # Optical camchains express T_imu_cam in RDF; rotate into FLU base_link before pitch.
+    mount_rot = Rotation.from_euler('y', pitch_rad).as_matrix()
+    if np.trace(imu_from_left[:3, :3]) > 2.0:
+        mount_rot = mount_rot @ R_FLU_RDF
+    base_from_imu[:3, :3] = mount_rot
     base_from_imu[:3, 3] = imu_xyz
     base_from_left = base_from_imu @ imu_from_left
     cams = []
@@ -42,7 +47,6 @@ def setup(config, inertial, slam_config=None, *, camchain="go2_camchain.yaml",
     cfg = cv.Tracker.OdometryConfig(odometry_mode=modes.Inertial if inertial else modes.Multicamera,
                                     use_gpu=True, async_sba=False, rectified_stereo_camera=True)
     return cv.Tracker(cv.Rig(cams, imus), cfg, slam_config), base_from_left
-
 
 
 def body_pose(pose, base_from_left, left_from_base):

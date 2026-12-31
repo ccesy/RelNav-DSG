@@ -12,9 +12,9 @@ import rclpy
 from ament_index_python.packages import get_package_share_directory
 from geometry_msgs.msg import TransformStamped
 from nav_msgs.msg import Odometry
-from rclpy.node import Node
 from rclpy.executors import ExternalShutdownException
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.node import Node
+from rclpy.qos import QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from rclpy.time import Time
 from scipy.spatial.transform import Rotation
 from sensor_msgs.msg import Image, Imu
@@ -69,16 +69,29 @@ class StereoOdometry(Node):
         self.tracker, self.base_from_left = setup(config, inertial=inertial, camchain=camchain,
                                                  imu_xyz=imu_xyz, pitch_rad=pitch, imu_config=imu_config)
         self.imu = deque(maxlen=500)
+        self.await_gravity = inertial
         self.last_input_ns = -1
+        cameras = load(config, camchain)
+        self.resolution = cameras['cam0']['resolution']
+        baseline = float((np.linalg.inv(np.array(cameras['cam0']['T_imu_cam'], dtype=float))
+                          @ np.array(cameras['cam1']['T_imu_cam'], dtype=float))[0, 3])
+        imu_desc = ''
         if inertial:
-            topic = self.declare_parameter('imu_topic', load(config, imu_config)['imu0']['rostopic']).value
-            self.create_subscription(Imu, topic, self.on_imu, qos_profile_sensor_data)
+            info = load(config, imu_config)['imu0']
+            topic = self.declare_parameter('imu_topic', info['rostopic']).value
+            # Retain IMU bursts while the single-threaded executor runs stereo tracking.
+            self.create_subscription(
+                Imu, topic, self.on_imu,
+                QoSProfile(depth=100, reliability=ReliabilityPolicy.BEST_EFFORT))
+            imu_desc = f" imu={topic}@{info['update_rate']}Hz"
+        self.get_logger().info(
+            f"cuVSLAM start: mode={'inertial' if inertial else 'stereo'} "
+            f"stereo={self.resolution[0]}x{self.resolution[1]} baseline={baseline:.4f}m "
+            f"pitch={np.rad2deg(pitch):.1f}deg{imu_desc}")
         self.left_from_base = np.linalg.inv(self.base_from_left)
         self.previous = None
         self.broadcaster = TransformBroadcaster(self)
         self.odometry = self.create_publisher(Odometry, '/relnav/odom_base', 10)
-        cameras = load(config, camchain)
-        self.resolution = cameras['cam0']['resolution']
         inputs = [message_filters.Subscriber(self, Image, cameras[name]['rostopic'],
                                               qos_profile=qos_profile_sensor_data)
                   for name in ('cam0', 'cam1')]
@@ -108,6 +121,12 @@ class StereoOdometry(Node):
             self.tracker.register_imu_measurement(0, measurement)
         self.last_input_ns = stamp_ns
         odom, _ = self.tracker.track(stamp_ns, [mono(left), mono(right)])
+        if self.await_gravity:
+            gravity = self.tracker.get_last_gravity()
+            if gravity is not None and np.isfinite(gravity).all() and np.linalg.norm(gravity) > 0:
+                self.get_logger().info(
+                    f'cuVSLAM gravity initialized in rig frame (m/s^2): [{gravity[0]:.3f}, {gravity[1]:.3f}, {gravity[2]:.3f}]')
+                self.await_gravity = False
         if odom.world_from_rig is None:
             self.get_logger().warning(f'Stereo tracking lost at {stamp_ns}')
             return

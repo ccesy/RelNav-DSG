@@ -153,7 +153,8 @@ class KeyframeBowComponent final : public rclcpp::Node {
       chain_ = YAML::Load(file);
       if (outdoor_ && chain_["cam1"]) {
         const auto left = chain_["cam0"], right = chain_["cam1"];
-        baseline_m_ = left["T_imu_cam"][1][3].as<double>() - right["T_imu_cam"][1][3].as<double>();
+        baseline_m_ = (parse_camchain_transform(left["T_imu_cam"]).inverse() *
+                       parse_camchain_transform(right["T_imu_cam"])).translation().x();
         stereo_K_ = left["intrinsics"].as<std::vector<double>>();
         if (stereo_K_ != right["intrinsics"].as<std::vector<double>>() || stereo_K_.size() != 4)
           throw std::invalid_argument("Sparse stereo requires rectified matching intrinsics");
@@ -794,21 +795,35 @@ class KeyframeBowComponent final : public rclcpp::Node {
     fs::rename(base + ".json.partial", base + ".json");
   }
 
+  static Eigen::Isometry3d parse_camchain_transform(const YAML::Node& node) {
+    Eigen::Isometry3d T = Eigen::Isometry3d::Identity();
+    for (int r = 0; r < 3; ++r) {
+      for (int c = 0; c < 4; ++c) T.matrix()(r, c) = node[r][c].as<double>();
+    }
+    return T;
+  }
+
   void check_extrinsics() {
     if (camchain_path_.empty()) return;
-    const auto calibration = chain_["cam0"]["T_imu_cam"];
-    Eigen::Isometry3d expected = Eigen::Isometry3d::Identity();
-    for (int r = 0; r < 3; ++r) {
-      for (int c = 0; c < 4; ++c) expected.matrix()(r, c) = calibration[r][c].as<double>();
-
+    const Eigen::Isometry3d T_imu_cam0 = parse_camchain_transform(chain_["cam0"]["T_imu_cam"]);
+    Eigen::Matrix3d mount_rot =
+        Eigen::AngleAxisd(base_imu_pitch_rad_, Eigen::Vector3d::UnitY()).toRotationMatrix();
+    if (T_imu_cam0.linear().trace() > 2.0) {
+      Eigen::Matrix3d R_flu_rdf;
+      R_flu_rdf << 0.0, 0.0, 1.0,
+                  -1.0, 0.0, 0.0,
+                   0.0, -1.0, 0.0;
+      mount_rot = mount_rot * R_flu_rdf;
     }
-    expected.translation().y() += color_offset_;
-    // Rotate the complete calibrated rig around the IMU mount, including the RGB baseline.
-    expected = Eigen::Translation3d(base_imu_xyz_.at(0), base_imu_xyz_.at(1), base_imu_xyz_.at(2)) *
-               Eigen::AngleAxisd(base_imu_pitch_rad_, Eigen::Vector3d::UnitY()) * expected;
-    if (!expected.matrix().isApprox(base_T_camera_.matrix(), 1e-6)) {
+    Eigen::Isometry3d T_base_imu = Eigen::Isometry3d::Identity();
+    T_base_imu.linear() = mount_rot;
+    T_base_imu.translation() =
+        Eigen::Vector3d(base_imu_xyz_.at(0), base_imu_xyz_.at(1), base_imu_xyz_.at(2));
+    const Eigen::Isometry3d expected =
+        T_base_imu * T_imu_cam0 * Eigen::Translation3d(-color_offset_, 0.0, 0.0);
+    if (!expected.matrix().isApprox(base_T_camera_.matrix(), 1e-5)) {
       const auto delta = expected.inverse() * base_T_camera_;
-      RCLCPP_WARN(get_logger(), "Optical TF differs from OpenVINS cam0 plus RGB baseline by %.6f m, %.6f rad",
+      RCLCPP_WARN(get_logger(), "Optical TF differs from cam0 plus RGB baseline by %.6f m, %.6f rad",
                   delta.translation().norm(), Eigen::AngleAxisd(delta.linear()).angle());
     }
   }

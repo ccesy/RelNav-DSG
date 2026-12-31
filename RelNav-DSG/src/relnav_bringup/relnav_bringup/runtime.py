@@ -7,9 +7,37 @@ import time
 import xml.etree.ElementTree as ET
 import yaml
 
-def resolve_hw_rig(urdf_path: Path, xyz_override: str = '', pitch_deg_override: str = ''):
+def resolve_imu_extrinsics(mount_link: str, mount_xyz: list, pitch: float, camchain_path: str = ''):
+    c_half, s_half = math.cos(pitch / 2.0), math.sin(pitch / 2.0)
+    optical_imu = False
+    p_imu_cam0 = (0.0, 0.0, 0.0)
+    if camchain_path and Path(camchain_path).is_file():
+        raw = Path(camchain_path).read_text(encoding='utf-8').removeprefix('%YAML:1.0')
+        T = ((yaml.safe_load(raw) or {}).get('cam0') or {}).get('T_imu_cam')
+        if T:
+            optical_imu = (float(T[0][0]) + float(T[1][1]) + float(T[2][2])) > 2.0
+            p_imu_cam0 = (float(T[0][3]), float(T[1][3]), float(T[2][3]))
+    cp, sp = math.cos(pitch), math.sin(pitch)
+    if optical_imu:
+        # R_base_imu = Ry(pitch) @ R_FLU_RDF for RealSense optical IMU frames.
+        R = ((0.0, -sp, cp), (-1.0, 0.0, 0.0), (0.0, -cp, -sp))
+        quat_xyzw = [-0.5 * (c_half + s_half), 0.5 * (c_half + s_half),
+                     0.5 * (s_half - c_half), 0.5 * (c_half - s_half)]
+    else:
+        R = ((cp, 0.0, sp), (0.0, 1.0, 0.0), (-sp, 0.0, cp))
+        quat_xyzw = [0.0, s_half, 0.0, c_half]
+    if mount_link == 'camera_link':
+        imu_xyz = [mount_xyz[i] - sum(R[i][j] * p_imu_cam0[j] for j in range(3)) for i in range(3)]
+    else:
+        imu_xyz = list(mount_xyz)
+    return imu_xyz, quat_xyzw
+
+
+def resolve_hw_rig(urdf_path: Path, xyz_override: str = '', pitch_deg_override: str = '',
+                   camchain_path: str = ''):
     root = ET.fromstring(urdf_path.read_text(encoding='utf-8'))
     target_origin = None
+    matched_link = ''
     for target in ('camera_link', 'imu_link'):
         for joint in root.findall('joint'):
             parent, child = joint.find('parent'), joint.find('child')
@@ -18,6 +46,7 @@ def resolve_hw_rig(urdf_path: Path, xyz_override: str = '', pitch_deg_override: 
                 target_origin = joint.find('origin')
                 if target_origin is None:
                     target_origin = ET.SubElement(joint, 'origin')
+                matched_link = target
                 break
         if target_origin is not None:
             break
@@ -32,7 +61,8 @@ def resolve_hw_rig(urdf_path: Path, xyz_override: str = '', pitch_deg_override: 
         raise ValueError(f'Expected pure pitch mount (roll=0, yaw=0), got rpy={rpy}')
     target_origin.set('xyz', f'{xyz[0]:.6f} {xyz[1]:.6f} {xyz[2]:.6f}')
     target_origin.set('rpy', f'0.0 {pitch:.9f} 0.0')
-    return ET.tostring(root, encoding='unicode'), xyz, pitch
+    imu_xyz, imu_quat = resolve_imu_extrinsics(matched_link, xyz, pitch, camchain_path)
+    return ET.tostring(root, encoding='unicode'), imu_xyz, pitch, imu_quat
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
@@ -215,10 +245,12 @@ def build_actions(context, *, sim):
     if sim:
         imu_xyz = [0.170, 0.0, 0.040] if ri else [0.327, 0.0, 0.055]
         pitch = math.radians(float(value('ri_camera_pitch_deg')) if ri else 15)
+        imu_quat = [0.0, math.sin(pitch / 2.0), 0.0, math.cos(pitch / 2.0)]
         hw_urdf_xml = ''
     else:
-        hw_urdf_xml, imu_xyz, pitch = resolve_hw_rig(
-            Path(value('sensor_rig_urdf')), value('base_camera_xyz_m'), value('base_camera_pitch_deg'))
+        hw_urdf_xml, imu_xyz, pitch, imu_quat = resolve_hw_rig(
+            Path(value('sensor_rig_urdf')), value('base_camera_xyz_m'),
+            value('base_camera_pitch_deg'), value('camchain_path'))
     rig = {'T_base_imu_xyz_m': imu_xyz, 'T_base_imu_pitch_rad': pitch}
     # RI 平地站稳后约 0.25 m。显式高度覆盖仍同时应用于高程、PCT 和跟随。
     height_arg = value('base_height_m')
@@ -290,7 +322,7 @@ def build_actions(context, *, sim):
                 'use_sim_time': sim, 'config_path': value('openvins_config_path'),
                 'odom_frame_id': 'odom', 'base_frame_id': 'base_link',
                 'T_base_imu_xyz_m': imu_xyz,
-                'T_base_imu_quat_xyzw': [0.0, math.sin(pitch/2), 0.0, math.cos(pitch/2)],
+                'T_base_imu_quat_xyzw': imu_quat,
                 'publish_global_to_imu_tf': True, 'publish_calibration_tf': False}]))
 
     elif enable_vio:
@@ -524,7 +556,7 @@ def description(sim):
                 'raw_depth_topic': camera+('/depth/image_rect_raw' if sim else '/aligned_depth_to_color/image_raw'),
                 'bow_image_topic': '/perception/synced_rgb', 'bow_depth_topic': '/perception/synced_depth',
                 'bow_camera_info_topic': camera+'/color/camera_info',
-                'imu_topic': camera+'/imu', 'cuvslam_imu': 'false',
+                'imu_topic': camera+'/imu', 'cuvslam_imu': 'false' if sim else 'true',
                 'imu_calibration_path': str(config / ('go2_imu.yaml' if sim else 'kalibr_imu_noise.yaml')),
                 'base_height_m': 'auto' if sim else '0.319', 'enable_realtime_affinity': 'false', 'start_hydra': 'true',
                 'velocity_policy': '', 'follow_mode': 'rgb', 'outdoor_tiles': 'false',
